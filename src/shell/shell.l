@@ -18,11 +18,16 @@
 void accumulateText(char* text);
 char* finishAccumulateText();
 int keywordOrID();
-extern int lineNumber;
-extern char* savedVarName;
-extern char* savedString;
-extern int savedInt;
-extern bool returnedEOFAlready;
+#define lineNumber ks_lineNumber
+extern int ks_lineNumber;
+#define savedVarName ks_savedVarName
+extern char* ks_savedVarName;
+#define savedString ks_savedString
+extern char* ks_savedString;
+#define savedInt ks_savedInt
+extern int ks_savedInt;
+#define returnedEOFAlready ks_returnedEOFAlready
+extern bool ks_returnedEOFAlready;
 }
 
 VARIABLE         \$[_a-zA-Z0-9]+

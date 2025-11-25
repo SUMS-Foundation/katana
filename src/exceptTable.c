@@ -143,8 +143,8 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
           else
           {
             //we'll just choose to write the next action next. In that case the offset is 1 byte.
-            byte offset=1;
-            addToGrowingBuffer(&actionBuf,&offset,1);
+            sword_t offset=1;
+            addSlebToGrowingBuffer(&actionBuf,offset);
             //the next iteration of this while loop will continue writing this chain
             idx=action->nextAction;
           }
@@ -152,8 +152,8 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
         else
         {
           //just write a zero to show there is no next action
-          byte nextAction=0;
-          addToGrowingBuffer(&actionBuf,&nextAction,1);
+          sword_t nextAction=0;
+          addSlebToGrowingBuffer(&actionBuf,nextAction);
           //and don't need to write out any actions in this chain.
           break;
         }
@@ -287,7 +287,7 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
       {
         //it appears empirically that this is the format the type table
         //takes. Not really governed by any standard.
-        addr_t pointerLocation=cfi->exceptTableAddress+buf->len+j*ttEntrySize;
+        addr_t pointerLocation=cfi->exceptTableAddress+buf->len;
         int numBytesOut;
         addr_t typeinfo=encodeEHPointerFromEncoding(lsda->typeTable[j],
                                                     lsda->ttEncoding,

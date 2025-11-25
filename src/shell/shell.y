@@ -34,10 +34,15 @@ extern "C"
   extern Dictionary* shellVariables;  
   
   //saved values from lexing
-  int lineNumber=1;
-  char* savedVarName=NULL;
-  char* savedString=NULL;
-  int savedInt=0;
+  int ks_lineNumber=1;
+  char* ks_savedVarName=NULL;
+  char* ks_savedString=NULL;
+  int ks_savedInt=0;
+  #define lineNumber ks_lineNumber
+  #define savedVarName ks_savedVarName
+  #define savedString ks_savedString
+  #define savedInt ks_savedInt
+  #define returnedEOFAlready ks_returnedEOFAlready
 }
 
 
