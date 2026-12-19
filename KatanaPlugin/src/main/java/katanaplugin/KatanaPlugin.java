@@ -19,7 +19,6 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.Console;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -30,12 +29,9 @@ import java.nio.file.StandardCopyOption;
 
 import javax.swing.*;
 
-import docking.ActionContext;
 import docking.ComponentProvider;
 import docking.WindowPosition;
-import docking.action.DockingAction;
-import docking.action.ToolBarData;
-import ghidra.app.ExamplesPluginPackage;
+import ghidra.MiscellaneousPluginPackage;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
 import ghidra.app.util.importer.MessageLog;
@@ -43,19 +39,20 @@ import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.program.model.listing.Program;
 import ghidra.util.HelpLocation;
-import ghidra.util.Msg;
-import resources.Icons;
 
 /**
- * Provide class-level documentation that describes what this plugin does.
+ * Runs Katana on the current program. Emit shows the program's .eh_frame
+ * as Dwarfscript, Replace compiles the edited Dwarfscript back into a copy
+ * of the ELF file, Import opens that copy, and Shell opens a Katana shell
+ * with the program loaded.
  */
 //@formatter:off
 @PluginInfo(
 	status = PluginStatus.STABLE,
-	packageName = ExamplesPluginPackage.NAME,
-	category = PluginCategoryNames.EXAMPLES,
+	packageName = MiscellaneousPluginPackage.NAME,
+	category = PluginCategoryNames.ANALYSIS,
 	shortDescription = "Katana Plugin.",
-	description = "Katana Plugin: Enable .eh_frame(decompilation/edit/replace and katana shell."
+	description = "Katana Plugin: emit, edit and replace .eh_frame as Dwarfscript, and open a Katana shell."
 )
 //@formatter:on
 public class KatanaPlugin extends ProgramPlugin {
@@ -70,11 +67,9 @@ public class KatanaPlugin extends ProgramPlugin {
 	public KatanaPlugin(PluginTool tool) {
 		super(tool);
 
-		// Customize provider (or remove if a provider is not desired)
 		String pluginName = getName();
 		provider = new KatanaProvider(this, pluginName);
 
-		// Customize help (or remove if help is not desired)
 		String topicName = this.getClass().getPackage().getName();
 		String anchorName = "HelpAnchor";
 		provider.setHelpLocation(new HelpLocation(topicName, anchorName));
@@ -83,14 +78,11 @@ public class KatanaPlugin extends ProgramPlugin {
 	@Override
 	public void init() {
 		super.init();
-		System.out.println("[katana plugin] init()");
-		System.out.println(getCurrentProgram());
 		provider.setProgram(getCurrentProgram());
 	}
     
 	@Override
     protected void programActivated(Program program) {
-		System.out.println("[katana plugin] progActivated");
         provider.setProgram(program); 
     }
 	
@@ -133,7 +125,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	    
 	    private boolean prepareSourceElf() {
 	        if (program == null) {
-	            status.setText("Nenhum programa ativo.");
+	            status.setText("No active program.");
 	            return false;
 	        }
 	        try {
@@ -147,7 +139,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	            dumpProgramBytes(program, srcElf);
 	            return true;
 	        } catch (Exception ex) {
-	            status.setText("prepareSourceElf falhou: " + ex.getMessage());
+	            status.setText("Cannot prepare the ELF file: " + ex.getMessage());
 	            ex.printStackTrace();
 	            return false;
 	        }
@@ -172,7 +164,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	        }
 	    }
 	    private String runKatana(String scriptBody, String tag) throws IOException, InterruptedException {
-	        if (workDir == null) throw new IOException("workDir não inicializado");
+	        if (workDir == null) throw new IOException("Work directory not initialized");
 
 	        Path scriptPath = workDir.resolve(tag + "_input.ds");
 	        Files.writeString(scriptPath, scriptBody);
@@ -223,7 +215,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	        status.setText("Replace clicked");
 	        try {
 	            if (!prepareSourceElf()) {
-	                status.setText("Sem ELF ativo para replace.");
+	                status.setText("No active ELF to replace sections in.");
 	                return;
 	            }
 
@@ -243,7 +235,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	            long sz = Files.size(patchedElf);
 	            status.setText("Replace+Save OK → " + patchedElf.getFileName() + " (" + sz + " bytes)");
 	        } catch (Exception e) {
-	            status.setText("Replace falhou: " + e.getMessage());
+	            status.setText("Replace failed: " + e.getMessage());
 	            e.printStackTrace();
 	        }
 	    }
@@ -282,8 +274,6 @@ public class KatanaPlugin extends ProgramPlugin {
 	        }
 	    }
 	    
-	    private void shellHandler() {}
-
 	    private void appendConsole(String s) {
 	        SwingUtilities.invokeLater(() -> {
 	            consoleOut.append(s);
@@ -305,7 +295,6 @@ public class KatanaPlugin extends ProgramPlugin {
 	    
 	    private void closeShell() {
 	        try {
-	            // pede saída limpa
 	            writeToShell("quit\n");
 	        } catch (Exception ignored) {}
 
@@ -318,22 +307,20 @@ public class KatanaPlugin extends ProgramPlugin {
 	        shellPump = null;
 	        shellOpen = false;
 
-	        // volta console -> editor
 	        panel.remove(consolePanel);
 	        panel.add(editorScroll, BorderLayout.CENTER);
 	        panel.revalidate(); panel.repaint();
 	        btnShell.setText("Shell");
-	        status.setText("Shell fechada.");
+	        status.setText("Shell closed.");
 	    }
 
 	    
 	    private void openShell() {
 	        try {
 	            if (!prepareSourceElf()) {
-	                status.setText("Sem ELF ativo para shell.");
+	                status.setText("No active ELF for the shell.");
 	                return;
 	            }
-	            // troca editor -> console
 	            panel.remove(editorScroll);
 	            panel.add(consolePanel, BorderLayout.CENTER);
 	            panel.revalidate(); panel.repaint();
@@ -341,14 +328,12 @@ public class KatanaPlugin extends ProgramPlugin {
 	            shellOpen = true;
 	            status.setText("Running katana shell");
 
-	            // inicia o processo
 	            ProcessBuilder pb = new ProcessBuilder(KATANA_BIN);
 	            pb.directory(workDir.toFile());
 	            pb.redirectErrorStream(true);
 	            shellProc = pb.start();
 	            shellStdin = new BufferedWriter(new OutputStreamWriter(shellProc.getOutputStream()));
 
-	            // pump de saída
 	            shellPump = new Thread(() -> {
 	                try (BufferedReader r = new BufferedReader(new InputStreamReader(shellProc.getInputStream()))) {
 	                    String line;
@@ -358,21 +343,19 @@ public class KatanaPlugin extends ProgramPlugin {
 	                } catch (IOException ignored) {
 	                } finally {
 	                    SwingUtilities.invokeLater(() -> {
-	                        if (shellOpen) status.setText("Shell finalizada.");
+	                        if (shellOpen) status.setText("Shell exited.");
 	                    });
 	                }
 	            }, "katana-shell-pump");
 	            shellPump.setDaemon(true);
 	            shellPump.start();
 
-	            // pré-carrega o ELF atual
 	            writeToShell("$elf = load \"" + srcElf.toString() + "\"\n");
 	            appendConsole("[loaded ELF] " + srcElf + "\n");
 
 	        } catch (Exception ex) {
-	            status.setText("Falha ao abrir shell: " + ex.getMessage());
+	            status.setText("Cannot open the shell: " + ex.getMessage());
 	            ex.printStackTrace();
-	            // se falhar, garante estado consistente
 	            try { closeShell(); } catch (Exception ignore) {}
 	        }
 	    }
@@ -438,7 +421,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	        btnShell.addActionListener(e -> {
 	            if (!shellOpen) openShell();
 	            else closeShell();
-	            System.out.println("[KatanaPlugin] Import clicked");
+	            System.out.println("[KatanaPlugin] Shell clicked");
 	        });
 	        setVisible(true);
 	        setDefaultWindowPosition(WindowPosition.LEFT);

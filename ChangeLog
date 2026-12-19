@@ -8,6 +8,10 @@
 	mode.
 	* src/shell/shell.cpp (doShell): Line-buffer stdout when stdin is
 	not a terminal.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java: List the
+	plugin in the Miscellaneous package and the Analysis category. Show
+	status messages in English. Log the Shell button as "Shell clicked".
+	Remove the unused shellHandler method and unused imports.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
