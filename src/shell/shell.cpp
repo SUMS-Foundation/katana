@@ -165,8 +165,9 @@ bool doShellCommand(char* cmdString)
   return true;
 }
 
-void doShell(char* inputFilename)
+int doShell(char* inputFilename)
 {
+  int status=0;
   char historyPath[512];
   snprintf(historyPath,512,"%s/.katana_history",getenv("HOME"));
   shellVariables=dictCreate(100);//todo: sensible number not arbitrary number 100
@@ -200,19 +201,23 @@ void doShell(char* inputFilename)
     if(!file)
     {
       logprintf(ELL_ERR,ELS_SHELL,"Cannot open shell input file %s\n",inputFilename);
-      return;
+      return 1;
     }
     yyin=file;
     bool parseSuccess = (0==yyparse());
     if(!parseSuccess)
     {
       printf("Unable to parse file %s\n",inputFilename);
-      return;
+      return 1;
     }
     fclose(file);
     assert(rootParseNode.type==PNT_LIST);
     CommandList* list=rootParseNode.u.listItem;
-    doCommandList(list);
+    if(!doCommandList(list))
+    {
+      status=1;
+    }
   }
   dictDelete(shellVariables,ShellVariable::deleteShellVariable);
+  return status;
 }

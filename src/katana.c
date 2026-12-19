@@ -130,7 +130,7 @@ int main(int argc,char** argv)
   configureFromCommandLine(argc,argv);
   if(EKM_SHELL==config.mode)
   {
-    doShell(config.inputFile);
+    return doShell(config.inputFile);
   }
   else if(EKM_GEN_PATCH==config.mode)
   {

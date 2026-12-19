@@ -1,5 +1,14 @@
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	* src/shell/shell.cpp (doShell): Return 1 in file mode when the
+	file cannot be opened or parsed, or when a command fails, and 0
+	otherwise. Interactive and pipe mode return 0.
+	* src/shell/shell.h (doShell): Return int.
+	* src/katana.c (main): Exit with the status of doShell in shell
+	mode.
+
+2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
 	Version 0.3.0d.
 
 	* configure.ac (AC_INIT): Set the version to 0.3.0d.
