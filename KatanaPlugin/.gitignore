@@ -1,0 +1,9 @@
+# Eclipse project files (regenerate with GhidraDev)
+.classpath
+.project
+.settings/
+# Build output
+bin/
+build/
+dist/
+.gradle/
