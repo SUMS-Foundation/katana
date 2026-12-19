@@ -179,6 +179,12 @@ int doShell(char* inputFilename)
     char* line;
     char* prompt=(char*)"> ";
     bool isInputTty=isatty(fileno(stdin));
+    if(!isInputTty)
+    {
+      //a program on the other end of a pipe needs each line as it is
+      //printed, and stdout to a pipe is fully buffered by default
+      setvbuf(stdout,NULL,_IOLBF,0);
+    }
     while((line=rlgets(prompt,isInputTty)))
     {
       returnedEOFAlready=false;

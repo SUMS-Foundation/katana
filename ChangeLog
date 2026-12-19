@@ -6,6 +6,8 @@
 	* src/shell/shell.h (doShell): Return int.
 	* src/katana.c (main): Exit with the status of doShell in shell
 	mode.
+	* src/shell/shell.cpp (doShell): Line-buffer stdout when stdin is
+	not a terminal.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
