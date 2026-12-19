@@ -30,7 +30,7 @@ AC_DEFUN([fndlibPlaceholder],[
 
 
 
-AC_INIT([katana],[0.3.0b],[electron100@gmail.com])
+AC_INIT([katana],[0.3.0d],[electron100@gmail.com])
 
 
 AC_CANONICAL_TARGET

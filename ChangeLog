@@ -1,1 +1,3145 @@
-See the git log
+2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Version 0.3.0d.
+
+	* configure.ac (AC_INIT): Set the version to 0.3.0d.
+	* configure: Regenerate.
+	* KatanaPlugin/README.md: Describe the plugin and how to build it.
+
+2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	* KatanaPlugin: New Ghidra extension. It adds a panel that runs
+	Katana on the current program to emit, edit and replace .eh_frame
+	as Dwarfscript, and opens a Katana shell.
+
+2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	* src/exceptTable.c (buildExceptTableRawData): Compute the location
+	of each type-table entry from the current buffer offset, so that
+	every DW_EH_PE_pcrel entry decodes to its own type_info. A function
+	with four catch clauses runs correctly after a Dwarfscript round
+	trip (tested with GCC 13.3.0 on x86_64, PIE).
+	Encode the forward displacement of action records with
+	addSlebToGrowingBuffer, as for backward displacements.
+	* src/shell/shell.l, src/shell/shell.y: Rename the shell lexer
+	globals lineNumber, savedVarName, savedString, savedInt and
+	returnedEOFAlready to ks_* with #define. The dwarfscript parser
+	defines savedString and savedInt too, and the two definitions fail
+	to link under the -fno-common default of GCC 10 and later.
+	* configure, aclocal.m4, config.guess, config.sub, compile, depcomp,
+	install-sh, missing, test-driver, Makefile.in: Regenerate with
+	autoconf 2.71 and automake 1.16.5.
+
+2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Version 0.3.0c.
+
+2018-01-27  James Oakley  <electron100@gmail.com>
+
+	Fix typo
+
+2018-01-27  James Oakley  <electron100@gmail.com>
+
+	Minor updates to README
+
+2018-01-27  James Oakley  <electron100@gmail.com>
+
+	Still emit dwarfscript even if .eh_frame_hdr is missing
+
+	Note that a missing .eh_frame_hdr may indicate that you are working
+	with a relocatable object file instead of a program. Katana has only
+	been tested modifying executable programs
+
+2017-12-17  James Oakley  <electron100@gmail.com>
+
+	Remove my Dartmouth email, it is no longer valid
+
+2016-10-26  James Oakley  <electron100@gmail.com>
+
+	Fix bitrot, do not define min and max if compiling C++
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	addressed issues if breakpoint is needed in the current frame
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	moved setcap_katana
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	added script for setcap
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	added warning about cap_sys_ptrace
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	produce 64-bit patch objects properly
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	refactor writeUnsafety into its own function
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	minor code cleanup
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	make a NoDeath function actually behave as advertised
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	reduce change of invalid access in locateSymbolInLinkMap
+
+2015-12-06  James Oakley  <electron100@gmail.com>
+
+	improve support for DW_CFA_restore in fderead
+
+2015-09-13  James Oakley  <electron100@gmail.com>
+
+	Updated manpage for setcap instructions
+
+2015-09-13  James Oakley  <electron100@gmail.com>
+
+	Improved some logging of ptrace failures
+
+2015-09-13  James Oakley  <electron100@gmail.com>
+
+	Fixed some DW_FORM handling
+
+2015-05-25  James Oakley  <electron100@gmail.com>
+
+	Fix some compiler warnings
+
+2015-05-25  James Oakley  <electron100@gmail.com>
+
+	Removed hardcoded addition of /usr/local/lib to the library search
+	path
+
+2015-04-07  James Oakley  <electron100@gmail.com>
+
+	update Makefile.in files from a fresh run of automake
+
+2015-04-07  James Oakley  <electron100@gmail.com>
+
+	fix dist target for rename to katana_config.h
+
+2015-04-07  James Oakley  <electron100@gmail.com>
+
+	keep aclocal.m4 in source control so people without automake can build
+
+2015-04-07  James Oakley  <electron100@gmail.com>
+
+	fix bitrot due to incompatible changes in libdwarf (confusingingly,
+	libdwarf doesn't use regular version numbers and so did not change the
+	major version)
+
+2015-04-07  James Oakley  <electron100@gmail.com>
+
+	fix some config code that wasn't compiling, I'm not sure how it
+	compiled before.
+
+2014-11-17  James Oakley  <electron100@gmail.com>
+
+	build fixes so katana can build in a separate target directory
+
+2014-11-17  James Oakley  <electron100@gmail.com>
+
+	Do not use -Werror and re-run automake. Add _DEFAULT_SOURCE but do not
+	remove _BSD_SOURCE even though current gcc (4.9.2) complains about its
+	deprecation as I believe it is still needed for older gcc versions. I
+	should look into removing it for current versions to avoid the
+	warning.
+
+2013-08-30  James Oakley  <electron100@gmail.com>
+
+	update for compatibility with newer autoconf versions
+
+2012-11-08  James Oakley  <electron100@gmail.com>
+
+	added support for DW_CFA_GNU_args_size and DW_CFA_def_cfa_offset_sf
+
+2012-11-03  James Oakley  <electron100@gmail.com>
+
+	-added support for DW_offset_extended and DW_offset_extended_sf
+	-writing dwarfscript no longer blows up on ELFs which don't have a
+	.symtab
+
+2012-07-26  James Oakley  <electron100@gmail.com>
+
+	release target now pushes to sourceforge as well as to savannah
+
+2012-07-26  James Oakley  <electron100@gmail.com>
+
+	Version 0.3.0b.
+
+2012-07-26  James Oakley  <electron100@gmail.com>
+
+	minor updates to documentation
+
+2012-07-26  James Oakley  <electron100@gmail.com>
+
+	updated a Makefile.am to make a newer version of the steaming pile of
+	crap that is automake happier
+
+2012-07-10  James Oakley  <electron100@gmail.com>
+
+	removed unncessary print line
+
+2012-07-10  James Oakley  <electron100@gmail.com>
+
+	choose the right libunwind version to link against based if compiling
+	32-bit
+
+2012-07-10  James Oakley  <electron100@gmail.com>
+
+	ERRT_UNDEFINED definition, think I accidentally left this out of an
+	earlier commit
+
+2012-07-06  James Oakley  <electron100@gmail.com>
+
+	updated configure, gitignore
+
+2012-07-06  James Oakley  <electron100@gmail.com>
+
+	increased support for DW_CFA_undefined
+
+2012-07-06  James Oakley  <electron100@gmail.com>
+
+	increased experimental support for DW_FORM_datax when reading
+	attributes. There are some things I didn't take the time to figure out
+	properly
+
+2012-07-06  James Oakley  <electron100@gmail.com>
+
+	sort out libdwarf.h vs libdwarf/libdwarf.h issues
+
+2012-07-02  James Oakley  <electron100@gmail.com>
+
+	some support for DW_CFA_def_cfa_expression
+
+2012-04-05  James Oakley  <electron100@gmail.com>
+
+	fix build for change to libunwind
+
+2011-05-30  James Oakley  <electron100@gmail.com>
+
+	experimental support of form sdata for reading dwarf attribute as
+	address
+
+2011-05-08  James Oakley  <electron100@gmail.com>
+
+	updated other forms of the documentation besides just the .org file
+
+2011-05-08  James Oakley  <electron100@gmail.com>
+
+	updated documentation with new extract command
+
+2011-05-06  James Oakley  <electron100@gmail.com>
+
+	updated the emacs mode with some forgotten properties and a couple
+	recently added properties
+
+2011-05-06  James Oakley  <electron100@gmail.com>
+
+	added a default for the hdr table encoding when compiling dwarfscript
+
+2011-05-06  James Oakley  <electron100@gmail.com>
+
+	-specify the eh_frame_hdr table encoding in dwarfscript
+	-renamed sectionAddress in CallFrameInfo struct to ehAddress
+
+2011-05-05  James Oakley  <electron100@gmail.com>
+
+	flag section headers dirty when modify them, not sure if this is
+	necessary or not
+
+2011-05-05  James Oakley  <electron100@gmail.com>
+
+	handle offsets semi-properly (perhaps needs more thorough fix later)
+	when replacing sections with headers
+
+2011-05-04  James Oakley  <electron100@gmail.com>
+
+	improved an error message in elfwriter.c
+
+2011-05-03  James Oakley  <electron100@gmail.com>
+
+	-dwarfscript compile now includes section header data.
+	-this change involved moving around the data structures and functions
+	 related to SectionHeaderData. They are now no longer associated
+	 directly with the extract and replace shell commands
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	added support for extracting just section data without header info
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	added an 'extract section' command to the shell so that individual
+	sections may be taken out of an ELF object
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	elf variable data no longer ends the ELF object, as that was
+	incorrect. ElfInfo probably needs to be reference counted. This is a
+	longer term issue and there is no quick fix
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	fixed a printf specifier for dwarfscript output to match its argument
+	type
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	added an elfwriter function to add a string specifically to the
+	section header string table
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	improved a comment in elfutil.h
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	duplicateELF now correctly returns NULL on failure
+
+2011-05-02  James Oakley  <electron100@gmail.com>
+
+	moved configure no python warning to make it more visible
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	fixed bug in encoding of SLEBs which could occur with positive SLEBs
+	being encoded as negative
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	fixed katana invocation to use relative path
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	ignore the lebtest binary
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	I was handling the self-relative ttBaseOffset incorrectly (I screwed
+	up its self-relativeness) and this was causing nasty mangling of the
+	type table on both reading and writing. Didn't show up unless needed
+	more than one byte to store the offset because of a kludgy workaround
+	I'd put in earlier when I didn't realize my self-relativ handling was
+	screwed up and thought it might be an idiosyncracy of the undocumented
+	.gcc_except_table format
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	added better support for optimizing SLEBs
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	-rewrote the LEB decoding function so that it is clearer and better
+	written
+	-added a LEB unit test, all values not necessarily well chosen and I
+	should add more
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	-fixed more bugs in .gcc_except_table writing. There were bugs in an
+	 untested path for encountering actions that had already been written
+	 out
+	-at this point the eh_exploit demo (not in this repository) can have
+	 an identity process done on it (emit dwarfscript, recompile, emit
+	 with the two dwarfscript files being identical). Unfortunately the
+	 recompiled binary still crashes, so there is still a bug somewhere
+
+2011-04-28  James Oakley  <electron100@gmail.com>
+
+	fixed some bugs in building except table data related to the hackish
+	ttBase LEB value
+
+2011-04-27  James Oakley  <electron100@gmail.com>
+
+	-fixed a bug in action reading where the next_action field wasn't set
+	 properly. This bug occurred as a regression while refactoring the
+	 .gcc_except_table parsing
+	-fixed bugs in the handling of match_all type table "index" (it had
+	never worked properly)
+
+2011-04-27  James Oakley  <electron100@gmail.com>
+
+	don't write type table when encoding is omit
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	added support for DW_EH_PE_omit to getPointerSizeFromEHPointerEncoding
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	reading of the action table was broken, a single action entry might be
+	read multiple times and interpreted as seperate actions. This is now
+	fixed.
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	more refactoring
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	refactored gcc_except_table parsing into some smaller, easier to
+	follow, functions
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	added support for .gcc_except_table action records using 0 as a value
+	meaning catch all.
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	added a forgotten property (first_action) to dws_mode
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	moved some except table functions into a seperate file as
+	callFrameInfo.c had gotten way too large. Possibly didn't do the split
+	in the best way.
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	fixed bug in passthrough dwarf test, test.out wasn't updated after
+	additions to test.cpp
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	fixed bug in new LSDA reading method where the LSDA idx for an FDE was
+	no longer being set
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	enhanced warning message for wrong ELF class slightly
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	enhanced passthrough test similarly
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	enhanced identity test to detect situation in which LSDA numbering
+	gets screwed up
+
+2011-04-26  James Oakley  <electron100@gmail.com>
+
+	added warning when using an ELF with the wrong class
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	fixed a memory management issue in shell dwarfscript parameters
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	added another reference counting assertion
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	added capability for printing DW_EH_PE_omit
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	fixed a bug in the new LSDA parsing method (bytes pointer wasn't being
+	reset properly)
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	don't read the same LSDA more than once
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	removed a Makefile that shouldn't have been in git
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	read only LSDAs that are found in .eh_frame rather than trying to
+	parse the .gcc_except_table section a priori, which it was not
+	designed for
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	added a check in the info function to make sure that readDebugFrame
+	succeeds
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	added a check in patch apply to make sure that readDebugFrame succeeds
+
+2011-04-25  James Oakley  <electron100@gmail.com>
+
+	-nixed the ChangeLog idea, I wasn't keeping up with it. Just use git
+	log
+	-committed a change to Makefile.in that should have been in an earlier
+	 commit, my apologies
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	remove automatic running of apache test for master branch after merge
+	from apache branch (work in the apache branch uncovered some bugs with
+	the potential to affect other katana operations)
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	updated apache_test.sh script with parameters
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	info command added support for printing patch info
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	turned a printf to a logprintf
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	updated testing framework to better handle parameters. Because of the
+	way python optparse works, quick diry solution is to require
+	parameters to the target program starting with - to be prefixed with
+	/. /- is replaced with - in validator.py. This is hackish, but was
+	quick. Perhaps I will consider a more elegant solution later.
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	added fix for libelf getting unhappy on elf_update if a section didn't
+	have any data
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	getSectionNameFromIdx uses getScnHdrString instead of elf_strptr for
+	greater relibatility when the internal ELF representation hasn't been
+	updated yet with elf_update
+
+2011-04-19  James Oakley  <electron100@gmail.com>
+
+	fixed dangling file pointer
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	made an error message more verbose
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	fixed binary name for apache test
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	added guards against unfound files in patchwrite
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	enabled apache test on this branch
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	fixed bug in release guard
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	forgot file in last commit
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	added guard against making release on uncommitted changes
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	added release target to Makefile to make releases easier
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	updated version (should have done it last commit, forgot)
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	Version 0.2.0b.
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	fixed an incorrect reference to shell.tab.h
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	updated documentation for 0.2 release
+
+2011-04-18  James Oakley  <electron100@gmail.com>
+
+	made a comment clearer
+
+2011-04-13  james  <james.oakley@dartmouth.edu>
+
+	* src/callFrameInfo.c fixed alignment issue for the type table
+
+2011-04-13  james  <james.oakley@dartmouth.edu>
+
+	* elfwriter.c flagging data sections with SHT_NOBITS as dirty was
+	        causing bizarre crashes on x86. Didn't fully debug, but simply
+	        don't flag them as dirty (since there's not really any
+	        need afaik). Should perhaps eventually give them more
+	attention.
+
+2011-04-13  James Oakley  <electron100@gmail.com>
+
+	-updated man page
+	-added a ChangeLog
+
+2011-04-13  James Oakley  <electron100@gmail.com>
+
+	updated documentation with info about the shell
+
+2011-04-04  James Oakley  <electron100@gmail.com>
+
+	slightly more work on documentation, still major work in progress
+
+2011-04-04  James Oakley  <electron100@gmail.com>
+
+	WIP updates to the documentation as adding in documentation of the
+	ELF/DWARF manipulation capabilities
+
+2011-04-04  James Oakley  <electron100@gmail.com>
+
+	fixed bugs with saving the output of shell commands to variables, in
+	the process added a string variable type because passing all the
+	handling of strings into the param class wasn't really making sense
+
+2011-04-01  James Oakley  <electron100@gmail.com>
+
+	dwarfscript emit defaults to .eh_frame
+
+2011-04-01  James Oakley  <electron100@gmail.com>
+
+	fixed bugs in the support for labels, although it still doesn't
+	generate a proper error message if a label is missing
+
+2011-04-01  James Oakley  <electron100@gmail.com>
+
+	updated dws-mode for labels
+
+2011-03-31  James Oakley  <electron100@gmail.com>
+
+	-added untested ability to save the output from shell commands in
+	katana shell interface
+	-note: I don't like the fact that string parameters are treated
+	differently from other variables
+
+2011-03-31  James Oakley  <electron100@gmail.com>
+
+	added an ELS_CLEANUP log type
+
+2011-03-31  James Oakley  <electron100@gmail.com>
+
+	-fixed some omissions in setting up the d_type filed of ElfData
+	-added ability to apply a patch through the katana shell
+
+2011-03-31  James Oakley  <electron100@gmail.com>
+
+	improved an error message
+
+2011-03-31  James Oakley  <electron100@gmail.com>
+
+	-fixed a type bug when applying relocations (was reading 8 bytes for a
+	 PC32 relocation).
+	-readAndApplyPatch doesn't end the elf object that was passed to it,
+	  since that shouldn't really be in its control
+
+2011-03-29  James Oakley  <electron100@gmail.com>
+
+	changed a couple default log levels
+
+2011-03-29  James Oakley  <electron100@gmail.com>
+
+	-added ability to create a PO through the katana shell
+	-did some minor cleanup/rearranging of things affected by this
+
+2011-03-13  James Oakley  <electron100@gmail.com>
+
+	-fixed a stupid bug with handling of DW_CFA_restore
+	-updated some ignores
+
+2011-03-11  James Oakley  <electron100@gmail.com>
+
+	-fixed idiotic copy-paste error for DW_CFA_restore
+	-fclosed a dangling file in saveCommand
+
+2011-03-11  James Oakley  <electron100@gmail.com>
+
+	fixed a bug with int not being able to be a nonneg_int
+
+2011-03-11  James Oakley  <electron100@gmail.com>
+
+	dwarf tests more verbose/informative about failure
+
+2011-03-11  James Oakley  <electron100@gmail.com>
+
+	configure doesn't check libunwind because of issues on some platforms
+	that I haven't sorted out yet
+
+2011-03-10  James Oakley  <electron100@gmail.com>
+
+	added DW_CFA_restore support to printInstruction
+
+2011-03-05  James Oakley  <electron100@gmail.com>
+
+	added emacs mode for dwarfscript
+
+2011-03-03  James Oakley  <electron100@gmail.com>
+
+	added support for loading raw data from file into a variables with the
+	load command (previously only ELF files could be loaded in this
+	manner)
+
+2011-03-03  James Oakley  <electron100@gmail.com>
+
+	added (untested!) ability to save raw data to file
+
+2011-03-02  James Oakley  <electron100@gmail.com>
+
+	added untested! support for labels in DWARF expression programs in
+	dwarfscript
+
+2011-03-02  James Oakley  <electron100@gmail.com>
+
+	seperated out dwarf expression encoding into a couple functions so can
+	encode just one instruction at a time
+
+2011-03-01  James Oakley  <electron100@gmail.com>
+
+	fixed a bug in addInstruction in dwarf_instr.c. DW_CFA_expression
+	wasn't included in the case list
+
+2011-03-01  James Oakley  <electron100@gmail.com>
+
+	-fixed a bug in reading dwarf expressions
+	-attempt to detect when gcc_except_table contains something other than
+	 an array of LSDAs
+
+2011-03-01  James Oakley  <electron100@gmail.com>
+
+	fixed an error for printing of signed operands for dwarf expressions
+
+2011-03-01  James Oakley  <electron100@gmail.com>
+
+	fixed dwarfscript parser bug with regn not being parsed properly
+
+2011-03-01  James Oakley  <electron100@gmail.com>
+
+	-initDwarfExpressionNames returns if already initialized
+	-added missing declaration for printExprInstruction
+
+2011-02-28  James Oakley  <electron100@gmail.com>
+
+	added (untested!) support for DW_CFA_restore
+
+2011-02-28  James Oakley  <electron100@gmail.com>
+
+	fixed stack bug
+
+2011-02-28  James Oakley  <electron100@gmail.com>
+
+	fixed path bug
+
+2011-02-28  James Oakley  <electron100@gmail.com>
+
+	fixed list bug
+
+2011-02-07  James Oakley  <electron100@gmail.com>
+
+	dwarfscript preserves pointer encoding for the type table
+
+2011-02-07  James Oakley  <electron100@gmail.com>
+
+	-slight improvements to test framework
+	-added dwarf identity test
+
+2011-02-07  James Oakley  <electron100@gmail.com>
+
+	fixed a (slightly) subtle address miscalculation bug when doing
+	address calculations for pcrel pointer encodings
+
+2011-02-07  James Oakley  <electron100@gmail.com>
+
+	better support for pcrel encodings
+
+2011-02-07  James Oakley  <electron100@gmail.com>
+
+	-support for DW_EH_PE_indirect
+	-removed support for setting hex augmentation data directly in
+	 dwarfscript because it was becoming infeasable due to inablitity to
+	 parse pcrel data in that context
+	-fixed dwarfscript makefile again
+
+2011-02-06  James Oakley  <electron100@gmail.com>
+
+	-dwarfscript now preserves the personality routine pointer encoding as
+	it appears that some libgcc/libstdc++ implementations expect certain
+	values
+	-decodeEHPointer is more rigorous in checking for unknown encodings
+	-moved functions to deal with eh pointer encodings into their own file
+
+2011-02-06  James Oakley  <electron100@gmail.com>
+
+	fixed a makefile typo, was trying to build a .cpp rather than a .c
+
+2011-02-04  James Oakley  <electron100@gmail.com>
+
+	fixed another pointer encoding bug
+
+2011-02-04  James Oakley  <electron100@gmail.com>
+
+	fixed second problem with pc-relative LSDA pointers (first problem was
+	in reading them in, second problem was in outputing them)
+
+2011-02-04  James Oakley  <electron100@gmail.com>
+
+	fixed problem with LSDA pointers that are pc-relative. Thanks to Tom
+	Ritter for discovering the bug
+
+2011-02-04  James Oakley  <electron100@gmail.com>
+
+	fdes references LSDAs by index rather than by pointer
+
+2011-02-04  James Oakley  <electron100@gmail.com>
+
+	-changed the default pointer type passed to elf_hash based on current
+	 Red Hat version of libelf
+	-committed Makefile.in that was forgotten in last commit
+	-improved (untested) support for DW_OP_reg[0-31]
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	removed -Werror when compiling
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	updated .gitignore
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	added a dwarf rewriting test to Katana
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	reorganized tests to make space for adding dwarf tests shortly
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	added check for readline in configure
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	updated README (information about the FSF version of libelf courtesy
+	of Tom Ritter)
+
+2011-02-03  James Oakley  <electron100@gmail.com>
+
+	fixed a minor type error, thanks to Tom Ritter
+
+2011-01-30  James Oakley  <electron100@gmail.com>
+
+	fixed broken handling of DW_OP_breg[0-31]
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	-enhanced the shell with raw replace and with elf_hash function
+	-to support raw replace added an integer parameter type
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	fixed a virtual destructor
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	added modifyScnData function to elfwriter to support modifying raw
+	data
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	remove file utility function from util.c
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	added new file utility functions
+
+2011-01-26  James Oakley  <electron100@gmail.com>
+
+	added files for hashCommand
+
+2011-01-18  James Oakley  <electron100@gmail.com>
+
+	-finally committed all dwarfscript stuff for dealing with LSDAs
+	-removed raw augmentation data from FDE and CIE structures and emitted
+	 dwarfscript, everything done with specific knowledge of what
+	 augmentations are going on
+	-refactored augmentationInfo in CIE and FDE structures to mix things
+	 in with the top-level of the structure
+
+2011-01-18  James Oakley  <electron100@gmail.com>
+
+	slight improvement to syntax error handling for dwarfscript command
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	comment/whitespace changes only
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	-dwarfscript support for .gcc_except_table (relevant part of the
+	dwarfscript shell command not included yet)
+	-beginning of dwarfscript support for specifying the augmentation data
+	 for CIEs and FDEs in a semantically meaningful manner rather than
+	just as bytes
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	actually added the growing buffer files
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	-moved GrawingBuffer to its own file
+	-except table rewriting code working. Note that the dwarfscript part
+	  of it is not included in this commit
+	-some minor fixing for different sorts of instruction printing in
+	different situations
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	fixed memory errors in ReplaceCommand due to not grabbing/dropping
+	properly
+
+2011-01-17  James Oakley  <electron100@gmail.com>
+
+	more informative syntax error for dwarfscript compile
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	moving the patch writing structure to require fewer global variables
+	so it can be more modular. Haven't quite gotten there yet
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	clean up some comments and todos
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	-fixed up the finalizeDataSize test for overlapping sections to be
+	more accurate
+	-A flag is no longer set for anything in a PO since the PO itself is
+	 never loaded into memory as a standalone object. I am undecided about
+	 whether that makes sense or not, however. It may reappear at some
+	 later time
+	-make check passes again
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	factored out some function from elfparse.{c,h} which was becoming
+	large and moved them to elfutil.{c,h}
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	-dwarf emit writes out gcc_except_table info
+	-binary parsing of gcc_except_table
+
+2011-01-10  James Oakley  <electron100@gmail.com>
+
+	fixed leb handling of signed stuff
+
+2011-01-09  James Oakley  <electron100@gmail.com>
+
+	fixed some memory leaks in the shell (there are still more
+	unfortunately)
+
+2011-01-07  James Oakley  <electron100@gmail.com>
+
+	minor fixes for smooth dwarfscript and shell operation
+
+2011-01-06  James Oakley  <electron100@gmail.com>
+
+	-call frame info support creating .eh_frame_hdr
+	-redid the way variable/param access works to make extension easier
+	-added array and elf section variable data types
+	-shell parser supports array access
+	-dwarfscript support for specifying the location of the header section
+
+2011-01-06  James Oakley  <electron100@gmail.com>
+
+	added support for advance_loc4
+	fixed a copy+paste bug when printing out info eh
+
+2011-01-04  James Oakley  <electron100@gmail.com>
+
+	more support for dwarf expressions, especially parsing their binary
+	form
+
+2011-01-04  James Oakley  <electron100@gmail.com>
+
+	-better line terminator support in the shell
+	-support for shell commands to throw exceptions
+	-better error handling in load/save commands and associated elfparse
+	functions
+	-fixed a stupid bug with opening a file to write the ELF to
+
+2011-01-03  James Oakley  <electron100@gmail.com>
+
+	fixed bug with form block length not getting writen out properly when
+	creating binary DWARF expression
+
+2011-01-03  James Oakley  <electron100@gmail.com>
+
+	fixed up the shell parsing to deal with line terminators properly
+
+2011-01-03  James Oakley  <electron100@gmail.com>
+
+	fixed a couple parser/lexer bugs for reading Dwarf expressions
+
+2011-01-03  James Oakley  <electron100@gmail.com>
+
+	fixed an idiotic memory overrun bug in dwarf_instr.c
+
+2011-01-02  James Oakley  <electron100@gmail.com>
+
+	fixed a memleak, fixed an unitialized local, added in file of my notes
+
+2011-01-02  James Oakley  <electron100@gmail.com>
+
+	-untested Dwarf Expression support in dwarfscript. Not complete, and
+	no
+	attempt has been made to support expressions in the VM.
+
+	-for the last couple commits the hotpatching tests have been failing
+	 as a result of a newly added safety test. I think this is actually
+	 due to a fairly serious bug in generating the patch object. I will
+	 work on fixing it soon, but it is not at the top of my priorities
+	 list as I am working on Dwarf binary modification not hotpatching at
+	 the moment. If you need to use hotpatching and are being bitten by,
+	 simply remove the assert that is causing the abort.
+
+2011-01-02  James Oakley  <electron100@gmail.com>
+
+	removed last traces of aborted use of libmjson for configuration
+
+2011-01-02  James Oakley  <electron100@gmail.com>
+
+	added in rudimentary support in dwarfscript parser for DWARF
+	expressions. Nothing can actually be done with DWARF expressions yet
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	updated the (poor) documentation of the ksh and dwarfscript languages
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	added a sanity check to make sure we don't have overlapping sections
+	before I actually implement the code to relocate sections that get too
+	large
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	updated fdedump to fit some of my eh_frame and shell needs
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	fill in the new augmentation info when reading cie/fde stuff from
+	libdwarf (this should probably have been included in the last commit)
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	call frame code to deal more deeply with the eh_frame augmentation
+	data
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	shell parser/lexer can now handle the info command
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	moved function name guessing function out of safety.c to the more
+	general elfparse.c. Added eh_frame to the ERS stuff.
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	added cxxutil.cpp/.h with demangleName function. Updated Makefile.am
+	for these new files as well as for infoCommand in the last commit
+
+2010-12-31  James Oakley  <electron100@gmail.com>
+
+	added files for info command (not hooked into anything yet)
+
+2010-12-30  James Oakley  <electron100@gmail.com>
+
+	fixed makefile that builds the shell parser stuff
+
+2010-12-30  James Oakley  <electron100@gmail.com>
+
+	fixed Makefile that builds the dwarfscript stuff
+
+2010-12-30  James Oakley  <electron100@gmail.com>
+
+	changed constness of an argument for better C++ compatibility
+
+2010-12-27  James Oakley  <electron100@gmail.com>
+
+	support for augmentation data when building .eh_frame. As of this
+	commit, emitting dwarfscript, compiling that dwarfscript, inserting
+	the new section into the original object and then emitting dwarfscript
+	is an identity operation. Therefore, dwarfscript compilation may be
+	deemed to work.
+
+	This only works currently when the .eh_frame does not
+	expand. Currently when the section grows it overflows into the next
+	section and all manner of things can go wrong with it. Fixing this
+	problem is the next course of action (although it somewhat tricky
+	because we don't necessarily have relocation information available)
+
+2010-12-27  James Oakley  <electron100@gmail.com>
+
+	fixed a bug in leb encoding
+
+2010-12-27  James Oakley  <electron100@gmail.com>
+
+	dwarfscript emit prints out section_location
+
+2010-12-27  James Oakley  <electron100@gmail.com>
+
+	-fixed build setup for flex/bison stuff, automake wasn't always
+	triggering it properly
+	-added section_location to dwarfscript parser
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	updates to dwarfscript
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	improvements/bugfixes to eh_frame creation from call frame information
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	fixed bug in replaceScnData
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	added a no optimization LEB mode for our abuse of the LEB format for
+	patching
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	fixed rule for shell/shell.yy.h
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	updated Makefile.in
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	added shell raw data variable type
+
+2010-12-26  James Oakley  <electron100@gmail.com>
+
+	fixed some bugs in LEB encoding. Clean up zero bytes
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	added preliminary version of dwarfscript compile. Enhanced dwarfscript
+	emit and the dwarfscript format with augmentation data
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	no longer close a file descriptor that seems to be getting closed
+	elsewhere. Need to look into this more though
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	fixed an unitialized memory error in serializeDwarfRegInstructions
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	updated makefile to use new callFrameInfo.c file (should have been in
+	last commit)
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	-fderead now reads the augmentation data from CIEs and FDEs
+	-added callFrameInfo.c which has methods for transforming the
+	 CallFrameInfo into binary form
+
+2010-12-24  James Oakley  <electron100@gmail.com>
+
+	added ability to encode signed integers as LEB
+
+2010-12-23  James Oakley  <electron100@gmail.com>
+
+	added first version of the dwarfscript parser
+
+2010-12-23  James Oakley  <electron100@gmail.com>
+
+	updated cie and fde structures and general dwarf call frame
+	information printing as needed for proper handling of dwarfscript
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	added rough beginnings of documentation of the ksh scripting language
+	and the dwarfscript language
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	-updated configure.ac to check for bison and flex existence
+	-added note about bison and flex requirement in README
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	the initial version of the katana shell.
+	Everything should now be compileable again although new dependencies
+	have been added
+	-flex
+	-bison
+	-libreadline
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	added rewriter as a test, although it may be going away
+	(repo still non-compiling)
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	-some refactoring of call frame info (seperated into new class)
+	-some updating of fde/cie/register/instruction printing stuff to allow
+	 printing to files other than stdout. This is in preparation for
+	 katana shell stuff.
+	(the repo may still be non-compileable)
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	update some path handling code
+	(may still be noncompileable)
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	added getFileLength utility function
+	(repo may still be non-compileable)
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	moved elfwriter files (not, repository may be in non-compiling state
+	right now)
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	added separate callFrameInfo header
+
+2010-12-22  James Oakley  <electron100@gmail.com>
+
+	added emacs dir-locals
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	fixed some licensing text
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	cleaned up configuration stuff, seperating out parsing the command
+	line into a separate file
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	misc minor fixups of some comments and printouts. Made printing of
+	non-patch DWARF information clearer
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	added untested support for converting the internal representation of
+	dwarf DW_CFA instructions back into disk form
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	added capability to encode registers back to LEB128 (not all register
+	types presently supported)
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	added a ELS_LEB
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	added uintToLEB128 function
+
+2010-11-24  James Oakley  <electron100@gmail.com>
+
+	fixed testing framework so it can be run with either python2 or
+	python3
+
+2010-11-23  James Oakley  <electron100@gmail.com>
+
+	fixed up some comments and extended support for converting between
+	dwarf registers and machine registers
+
+2010-11-23  James Oakley  <electron100@gmail.com>
+
+	-better support for printing fde/call frame info
+	-support for printing out DWARF information other than that used for
+	patching (this has no application for patching, only in using Katana
+	as a general DWARF tool)
+	-support for some more DWARF instructions
+
+2010-11-23  James Oakley  <electron100@gmail.com>
+
+	wrote stack data type
+
+2010-11-23  James Oakley  <electron100@gmail.com>
+
+	updated documentation
+
+2010-10-18  James Oakley  <electron100@gmail.com>
+
+	-seperated out leb functions into their own file.
+	-fixed bug that caused negative cfa offsets to be printed out
+	 incorrectly (although applied correctly) and which could
+	 theoretically have caused overflow on x86_64
+
+2010-10-17  James Oakley  <electron100@gmail.com>
+
+	removed linking of json library
+
+2010-10-17  James Oakley  <electron100@gmail.com>
+
+	removed reference to external libjson in configure.ac
+
+2010-10-17  James Oakley  <electron100@gmail.com>
+
+	fixed makePathRelativeTo in path.c
+	Also fixed -h option for .eh_frame reading
+
+2010-10-17  james  <james@quark.Dartmouth.EDU>
+
+	fixed up some fde reading so can be used to print out info about non
+	patch objects too
+
+2010-10-17  James Oakley  <electron100@gmail.com>
+
+	some configuration stuff not fully working yet
+
+	ability to print fde info from .eh_frame section
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	elfparse.c detects isPO by looking for .text.new
+	beginnings of configuration framework. Was a start to do it using
+	JSON, but I think that's going to get ripped out.
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	don't print unsafe funcs section if it doesn't exist, that was just
+	leading to a crash
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	meaningless text changes
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	minor fixes and verbosity changes to linkmap handling
+
+2010-10-13  James Oakley  <electron100@gmail.com>
+
+	fixed validator.py superuser usage and removed a spurious output line
+
+2010-07-12  James Oakley  <electron100@gmail.com>
+
+	improvements to some logging and debugging statements
+
+2010-07-12  James Oakley  <electron100@gmail.com>
+
+	test system supports passing arguments to program under test and
+	supports running as superuser
+
+2010-07-12  James Oakley  <electron100@gmail.com>
+
+	added .eproject file for those using eproject in emacs
+
+2010-07-12  James Oakley  <electron100@gmail.com>
+
+	changed to GPL 3 instead of 2
+
+2010-06-22  James Oakley  <electron100@gmail.com>
+
+	more slight license massaging
+
+2010-06-22  James Oakley  <electron100@gmail.com>
+
+	updated license again
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	updated license notification for compliance with Savannah policies
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	updated documentation
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	fixed the apache test script (still needs some work)
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	fixed some logging and error messages
+
+2010-06-21  James Oakley  <electron100@gmail.com>
+
+	removed pid as a global variable
+
+2010-06-20  James Oakley  <electron100@gmail.com>
+
+	some fixes for licensing. Documentation is under GNU FDL
+
+2010-06-20  James Oakley  <electron100@gmail.com>
+
+	really added katana manpage this time
+
+2010-06-20  James Oakley  <electron100@gmail.com>
+
+	added katana manpage
+
+2010-06-20  James Oakley  <electron100@gmail.com>
+
+	updated gitignores after extracting only a portion of the repository
+	for sourceforge
+
+2010-06-15  James Oakley  <electron100@gmail.com>
+
+	updated LICENSE with dartmouth terms and fixed copyright notice on
+	source files
+
+2010-06-15  James Oakley  <electron100@gmail.com>
+
+	Version 0.1.0b.
+
+2010-06-15  James Oakley  <electron100@gmail.com>
+
+	updated documentation
+
+2010-06-15  James Oakley  <electron100@gmail.com>
+
+	whitespace and comment fixes
+
+2010-06-12  James Oakley  <electron100@gmail.com>
+
+	some work on documentation
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	removed a break statement from the last commit which was intended to
+	be temporary and which I inadvertantly committed. Now test5 finally
+	works fully on x86_64!
+
+2010-06-10  james  <james@quark.Dartmouth.EDU>
+
+	fixed compilation issues on x86 introduced by -Werror
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	-TypeInfo now stores field offsets rather than field lengths
+
+	-field offsets read from DW_AT_data_member_location
+
+	-readAttributeAsAddr can deal with dwarf expressions
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	added the beginning of the ability to evaluate dwarf expressions
+	although most operands are not yet supported
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	added -Wall and -Werror to katana CFLAGS, they had somehow disappeared
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	don't automatically remove validator_log in run_tests.py
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	start out with a fresh validator_log in patch_unit_tests
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	restructured testing a bit to separate the non-working apache test
+	from the other unit tests, which should all work
+
+2010-06-10  James Oakley  <electron100@gmail.com>
+
+	added notes about registering on savannah, which I haven't done yet
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	changed order of some relocation operations so addends computed at the
+	right time. All 7 unit tests now work again on x86 as well as x86_64
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	actually doing what your comments and commit message say is a good
+	thing
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	fixed a bug in computeAddend. We now take an early out for relocation
+	types which don't involve the addend and which may do strange things
+	with the offset, making looking up the address accessed cause
+	segfaults
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	fixed a relocations bug in katanaPLT (unable to compute addends for
+	REL sections because was reading in relocations from katana.plt.rel
+	that hadn't yet been modified to fit the new section, that had been
+	copied straight from plt.rel
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	git is being weird, says relocation.c changed but git diff shows
+	nothing
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	fixed bug in setting up new rela.plt section, wasn't setting sh_link
+	and sh_info correctly
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	work on cleaning up relocations
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	always store addends in RelocInfo structures. It's just easier that
+	way, was able to clean up some code nicely
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	updated gitignore
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	fixed a bug where was setting the symbol value for functions in the
+	patch incorrectly, all were ending up zero
+
+2010-06-09  James Oakley  <electron100@gmail.com>
+
+	added some more relocation debugging messages
+
+2010-06-09  james  <james@quark.Dartmouth.EDU>
+
+	fixed addend computation so that x86 now works properly with changes
+	that were necessary for x86_64. test7 still does not work on x86. All
+	the other unit tests work on x86, and all 7 should work on x86_64
+
+2010-06-07  James Oakley  <electron100@gmail.com>
+
+	removed some print statements and an accidentally included pause
+	statement
+
+2010-06-07  james  <james@quark.Dartmouth.EDU>
+
+	added option to pause target after patching
+
+2010-06-07  James Oakley  <electron100@gmail.com>
+
+	-added printout of the operating system to configure.ac fixed bug in
+	-patchapply doing absolute-relative transformations in plt copy on x86
+	-when it shouldn't have been because only x86-64 plt uses relative
+	addresses
+
+2010-05-26  James Oakley  <electron100@gmail.com>
+
+	added a copyright notice
+
+2010-05-26  James Oakley  <electron100@gmail.com>
+
+	updated makefiles for docs and stuff
+
+2010-05-26  James Oakley  <electron100@gmail.com>
+
+	added copy of paper that was submitted to the publisher
+
+2010-05-26  James Oakley  <electron100@gmail.com>
+
+	added some copyright notices
+
+2010-05-24  James Oakley  <electron100@gmail.com>
+
+	documentation work
+
+2010-05-24  James Oakley  <electron100@gmail.com>
+
+	more for packaging katana up nicely
+
+2010-05-24  James Oakley  <electron100@gmail.com>
+
+	updated file headers to reflect GPL license
+
+2010-05-24  James Oakley  <electron100@gmail.com>
+
+	added GPL license file
+
+2010-05-22  James Oakley  <electron100@gmail.com>
+
+	added beginning of documentation
+
+2010-05-18  james  <james@quark.Dartmouth.EDU>
+
+	removed some makefiles that shouldnt have been still in the repo
+
+2010-05-18  james  <james@quark.Dartmouth.EDU>
+
+	fixed cast in test6
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	commit of modified configure and Makefile.in after changes to
+	Makefile.ams and configure.ac in previous commits
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	make a symlink into src dir, not hardlink
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	make sure that the E_LOG_SOURCE enumerations starts with 0
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	typediff is more verbose
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	abort if specify the same source tree twice when generating patch (I
+	did this by accident and it took me the longest time to figure out why
+	things weren't working)
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	compile katana with debug info
+
+2010-05-16  James Oakley  <electron100@gmail.com>
+
+	don't let autoconf set default cflags
+
+2010-05-15  James Oakley  <electron100@gmail.com>
+
+	more work on converting to automake
+
+2010-05-14  James Oakley  <electron100@gmail.com>
+
+	more work on converting everything to automake (just about finished
+	now)
+
+2010-05-14  James Oakley  <electron100@gmail.com>
+
+	more stuff for automake/configure
+
+2010-05-14  James Oakley  <electron100@gmail.com>
+
+	added more files necessary for automake
+
+2010-05-14  James Oakley  <electron100@gmail.com>
+
+	setup katana with automake
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	fixed bugs in validator, which was why test6 wasn't passing
+
+2010-05-12  james  <james@quark.Dartmouth.EDU>
+
+	for REL relocations, fixed bug accessing the wrong address in memory
+	in applyRelocation
+
+	WARNING: The target seems to be crashing on x86. This seems to be
+	repeatable on older releases than I though, so I'm not sure when this
+	started. It's very bizarre and I'm not getting anywhere with it right
+	now
+
+2010-05-12  james  <james@quark.Dartmouth.EDU>
+
+	fixed bug in plt replication caused by the fact that x86 gcc does not
+	set sh_entsize for the plt in what seems a sensible manner (it sets it
+	to 0x04, I would expect 0x10)
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	added notes about how to debug a target in gdb after patching it
+
+	did a little cleanup
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	minor changes to comments and logging statements
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	fixed bug in test6 validate.py where wasn't returning false on one of
+	the error conditions
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	fixed bug in getRelocationItemsFor where weren't getting relocations
+	in RELA
+
+	fixed a bug in applyRelocation where didn't check sh_flags for
+	SHF_ALLOC,
+	thereby potentially trying to apply a relocation in-memory when the
+	given section
+	wasn't in memory at all
+
+2010-05-12  James Oakley  <electron100@gmail.com>
+
+	elfwriter writes sh_flags (semi-)appropriately (didn't set them at all
+	before)
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	fixed some invalid casts (pointer and integer of different sizes)
+	which seemed to fix the problems
+	with patching it. This seems a bit fishy, so I should perhaps look
+	into it more at some point
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	better diagnostic messages when doing relocation
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	print a backtrace if we can't find a safe breakpoint
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	added a note
+
+2010-05-11  james  <james@quark.Dartmouth.EDU>
+
+	removed a printf
+
+2010-05-11  james  <james@quark.Dartmouth.EDU>
+
+	fixed type in an x86-only section
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	fixed a bug where was stupidly taking PC at end of address instead of
+	using r_offset for the beginning of the address and not going to the
+	end
+
+	tests 1-4 and 6 now work on x86-64! Hooray!
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	added some notes
+
+2010-05-11  James Oakley  <electron100@gmail.com>
+
+	png image I forgot to add a while ago
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	support for dealing with copying PLT for x86_64 and also for
+	attempting to copy things into the lower 32 bits of the address space
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	added pmap for finding the memory map of a process
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	updated gitignore
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	removed a printf
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	when writing elf file, set machine and ABI
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	-added setRelocationEntryAtOffset
+	-one ERS specifier ERS_RELX_PLT instead of separate ones for REL and
+	RELA
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	-mmapTarget now allows the user to request a location for the memory
+	chunk
+	-copyInEntireSection allows a different name for the new section than
+	the old
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	-don't disable MISC warnings
+	-fixed a bug where was checking value of wrong variable to see if it
+	should print a message
+
+2010-04-30  James Oakley  <electron100@gmail.com>
+
+	some comments on linkmap
+
+2010-04-21  James Oakley  <electron100@gmail.com>
+
+	added references for instruction sets
+
+2010-04-21  James Oakley  <electron100@gmail.com>
+
+	diff-excludes for diffing changes between versions of apache
+
+2010-04-21  James Oakley  <electron100@gmail.com>
+
+	moved bringTargetToSafeState into safety.c
+
+2010-04-16  James Oakley  <electron100@gmail.com>
+
+	* patcher reserves memory so that all sections it maps in should go
+	  into a contiguous memory region
+	* factored out bringTargetToSafeState
+
+2010-04-16  James Oakley  <electron100@gmail.com>
+
+	elfparse recognizes ERS_GOT (.got) and ERS_GOTPLT (.got.plt)
+
+2010-04-16  James Oakley  <electron100@gmail.com>
+
+	fixed a parameter in relocations application and added a long note
+	about why this isn't satisfactory and what we probably should do. Not
+	going to implement it right now because my 32-bit machine went down
+	and I cann't fully test on 64-bit right now because it's not fully
+	working in all other regards
+
+2010-04-16  James Oakley  <electron100@gmail.com>
+
+	removed function performRelocations and made applyRelocations take an
+	ELF application type (IN_MEM or ON_DISK) parameter.
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	in getFreeSpaceInTarget, factored out reserveFreeSpaceInTarget
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	support unspecified_parameters for subroutine type as well as
+	subprogram type
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	added support for DW_TAG_unspecified_parameter, which indicates that a
+	function uses variable parameters. Always add it to the unsafe list if
+	it uses variable parameters
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	updated logging defaults
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	support for dealing with objects without rodata and issue warnings but
+	don't die if some object files don't have dwarf data
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	fixed some major bugs with mallocTarget on x86_64 (despite what
+	earlier commit said, it wasn't really working)
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	removed some unneeded printfs
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	made array bounds an array to support multi-dimensional arrays
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	getRelocationItemsInRange and getRelocationSection return NULL rather
+	than causing death if no relocation section could be found
+
+2010-04-14  James Oakley  <electron100@gmail.com>
+
+	1. end endElf added support for sections without data (would segfault
+	before)
+	2. created function to check if an elf file has a given section
+	identified by ERS
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	added sign extend function (should have been part of last commit, I
+	fail)
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	added support for R_X86_64_32S relocation type
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	fixed a warning with newer version of libelf, may have introduced it
+	for older version
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	fixed up some diagnostic warnings
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	mallocTarget works on x86_64
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	cleanup with gitignores
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	third argument of DW_CFA_KATANA_fixups_pointer is always 4 bytes, not
+	word size
+
+2010-04-10  James Oakley  <electron100@gmail.com>
+
+	removed unneeded comment about 64-bit safety
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	final last changes to the paper before publication
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	logprintf(ELL_WARN rather than fprintf(stderr
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	cleaned up MALLOC_CHECK macro a little
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	towards fully supporting relocations in x86_64
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	always init dwarf producer objects as 32-bit. Note that even when
+	working with x86_64 executables, it's usually possible to have 32-bit
+	dwarf objects. The dwarf standard recommends against generating 64-bit
+	dwarf objects by default. What we lack, and should have, is a method
+	to detect if a 64-bit dwarf object is necessary and generate one if it
+	is
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	trampoline jump and relocations fixup support x86_64
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	offset and size fields for register both int, not word_t (this should
+	have been part of the last commit, I fail)
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	size field in a register is always in int, not word_t
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	added recognitionof .rela.plt section
+
+2010-04-08  James Oakley  <electron100@gmail.com>
+
+	cleanup: removed an unneeded print statement
+
+2010-04-05  James Oakley  <electron100@gmail.com>
+
+	fixed bug in memcpyToTarget that assumed word size was 4 bytes
+
+2010-04-05  james  <james@quark.Dartmouth.EDU>
+
+	fixed regression on x86
+
+2010-04-05  James Oakley  <electron100@gmail.com>
+
+	mmap target works on x86_64
+
+2010-04-05  James Oakley  <electron100@gmail.com>
+
+	added in more x86_64 registers and defines for architecture types
+
+2010-04-02  James Oakley  <electron100@gmail.com>
+
+	fixes to target.c working towards working on x86_64
+
+2010-04-02  James Oakley  <electron100@gmail.com>
+
+	added more error checking to fderead
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	added a comment about a warning that seems to always exist in one of
+	32-bit or 64-bit no matter how I do the cast
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	elfparse looks for .rel.text sections
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	use the new interface for getting the relocations section for a
+	function to make other code simpler
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	added interface to get the section containing the relocations for a
+	given function
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	updated ignores
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	changes to test1 so that main doesn't need patching
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	formatting the way the publisher (IGI Global) wants it
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	paper files in the format the publisher wanted
+
+2010-04-01  James Oakley  <electron100@gmail.com>
+
+	renamed bio and address files
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	ignore the .ent file
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	added make rule for rtf version
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	updated link to dwarf standard, since it moved
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	don't include apache source in a tarball
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	updated ignores
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	noted that we don't feel we need to explicitly mention the other paper
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	added keywords
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	added bio and address for myself
+
+2010-03-31  James Oakley  <electron100@gmail.com>
+
+	removed conficker quote
+
+2010-03-27  James Oakley  <electron100@gmail.com>
+
+	many grammar fixes on advice from a retired english teacher
+
+2010-03-25  james  <james@quark.Dartmouth.EDU>
+
+	throw a warning, not death, if arent all the needed dynamic entries in
+	a library
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	another bug introduced in the 32 bit version by 64 bit, a wrong
+	#define
+
+2010-03-25  james  <james@quark.Dartmouth.EDU>
+
+	more small fixes for supporting both 64 and 32-bit compilation without
+	a whole host of errors or warnings on one platform
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	fixed a number of bugs introduced in the 32-bit build by working on
+	the 64-bit build
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	fixed some warnings, and errors if only compiling with libdwarf
+	supporting Dwarf2
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	more libdwarf path issues
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	libdwarf path issues
+
+2010-03-25  James Oakley  <electron100@gmail.com>
+
+	got rid of elfcmp dependency although haven't really written the new
+	elf comparison yet
+
+2010-03-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	considerable work on x86_64 support
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	cacheing of whether or not a type has changed
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bugs with arrays not getting sized correctly plus added some
+	todos concerned with rodata
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	some fuzzy matching to make anonymous types having different names not
+	always throw off comparison. Not, however, a good long-term well
+	though out solution. I need to come up with something better.
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	logging levels change (unimportant)
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	improved dumping of dwarf info, including print the number of the FDE
+	used for transformation
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	fdes store what index they are for better identification in some
+	places
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	some more logging (and elminated printfs)
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	added readme for apache test
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	added some nod to the apache test
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	added a note about looking up what Diablo does
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	write out the DW_AT_prototyped flag when appropriate, when writing to
+	dwarf. Allows writing subrouting types to dwarf
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bug where sourcetree analyzer did not correctly handle recursing
+	on a subdirectory that existed only in one version but not the other
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	display the FDE offset that a type is transformed by as an
+	intermediate measure. Really need to figure out the index
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a bug where isPrototype flag not set for subroutine types
+
+2010-03-18  James Oakley  <james.oakley@dartmouth.edu>
+
+	removed numbered subsection headings, as required by style for this
+	publication
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	using apa bibliographic style again
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	added note about the power grid
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	added response to reviewers
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	changed hyphenation of multithreading to be consistent
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	slight clarification on versioning issue
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	slight expansion to redundancy argument
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated diagram
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	changed the title and moved around the conficker quote
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	played down the role of inotify
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	fleshed out conclusion a little bit
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated paper with more info about safety, limitations of type
+	patching, thoughts on multithreading
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	back to using abbrv bib style until I figure out how it's actually
+	supposed to be
+
+2010-03-17  James Oakley  <james.oakley@dartmouth.edu>
+
+	added bibliography entry about elfsh "embedded elf debugging" in
+	phrack
+
+2010-03-16  James Oakley  <james.oakley@dartmouth.edu>
+
+	use APA bibliographic style
+
+2010-03-16  James Oakley  <james.oakley@dartmouth.edu>
+
+	made figure one smaller
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	improved handling for const and subroutine types
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	never write out a transformation for const types
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in sort-of handling for arrays in typediff, it's not very good
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	code for checking changed initializers now handles bss
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	added test7 to unit test patching of consts
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	relocating variables once more enabled (I had disable it at one point
+	thinking later relocations took care of it, but it takes care of
+	relocations in otherwise unchanged functions, while the other code
+	only dealth with rela.text.new). In the process of renabling it, fixed
+	some bugs in its handling of relocations
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a bug in path joining
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	set isPO true when listing information in a patch file
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed formatting
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	made compilation names behave better
+
+2010-03-15  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in beginning of support for const types. Not complete yet. Also
+	added patching of constant initializers
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added duplicateType function. It is not yet tested and will not be
+	used for what I initially thought it would be used for
+
+	added an isConst flag to TypeInfo. It is not yet used
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bug where wrong index variable was used
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	moved a free that was done too early
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	printing of unsafe functions
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	don't use the compile dir the object file stores, use the one it's
+	actually in in the filesystem
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a big in path where realpath could return null and it wasn't
+	handled
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	support for listing much more information with the -l flag to katana
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	mark new variables and functions in .debug_info with the
+	DW_AT_allocated attribute
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	name compilation units relative to the project they're in
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added more complete support for subroutine types (needed for function
+	pointers).
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	some changes to logging levels
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	changed some logging
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added support for reindexing sections in the patch other than rodata
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added getShdr function to elfparse
+
+	fixed bug where using elf_strptr where shouldn't have been
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added some more path functions
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	added some relevant assertions to findSymbol
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	codediff prints out some slightly more detailed information if
+	relocation addends change
+
+2010-03-12  James Oakley  <james.oakley@dartmouth.edu>
+
+	parsedDies map used to fuller effect to avoid looking up types by
+	name, which is a
+	problem for anonymous types sometimes
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	renamed test 6 (should have been in last commit, sometimes emacs's git
+	support is odd)
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	support for enumerations
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated run tests to be able to start running testing of apache. I
+	have not committed all of the apache stuff because it would be too
+	large
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated info about making projects work with katana
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	validator allows exec name to be specified
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	added test6 to demonstrate patching unions
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	added support for adding new functions that didn't exist before (I
+	actually didn't realize this was missing)
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	added an informative comment
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	increased support for unions (support for writing their
+	transformations out to dwarf)
+	The patching stage of unions is not yet fully working
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	use a straight copy for unions
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	when finding relocations for variables to check functions using
+	variables of changed types, only consider relocations for text
+	sections
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	added some sanity checks when mapping in a section from the patch into
+	the target
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	removed some unwanted print statements
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bug where local variables added to a compilation unit's dict of
+	global variables
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	beginning of support for unions in dwarftypes and typediff. Support is
+	not necessarily complete and is certainly not fully tested
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	rearranged and better commented type info structure definition
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	an informative message about which compilation unit we're on
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	elfparse recognizes ERS_DEBUG_INFO (this should have been in the last
+	commit, I fail)
+
+2010-03-11  James Oakley  <james.oakley@dartmouth.edu>
+
+	-support for more anonymous names
+	-checks to make sure that the passed elf object has dwarf info
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	functions now marked as unsafe based on relocation entries for changed
+	variables as well based on dwarf info about what types they use (the
+	dwarf info doesn't capture the use of global variables)
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	findSymbolContainingAddress enhanced to allow restriction to looking
+	for symbols that reference a certain section
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed getRelocationItemsFor so it actually works
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	actually enabled safety checking in the patcher and fixed an odd issue
+	with mallocTarget that mean that it wasn't always happy with using the
+	current eip to insert and execute code at for mallocing at
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	factored out the dwarf writing functions from patchwrite to make the
+	size of the file more manageable
+
+2010-03-09  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	removed unused file patchread.h
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	added sergey's slides
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in safety analysis and setting of a breakpoint at a safe
+	location
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	dwarf debug frame reading supports ordinary executables with regular
+	frame info, not just patches now. This support was intended to be used
+	for safety determination, although at the moment it is going unused as
+	I have chosen to use libunwind instead
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	fde indices are stored as idx_t not as Dwarf_Unsigned (which was
+	always 64 bytes even on 32 bit, it seems)
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	ElfInfo keeps track of whether it's dealing with a patch object (this
+	should have been part of the earlier commit with this same message)
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a bug in codediff, determination of identical relocations is
+	more accurate (was getting relocations with SHN_COMMON falsely
+	identified as not the same)
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	added the ability to set and remove breakpoints
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	ElfInfo keeps track of whether it's dealing with a patch object
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	added listPush, dlistPush and deleteDlist methods
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	registers support the type ERT_BASIC which is just a numbered register
+	corresponding to a machine register
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated some tests to be ready for patch safety analysis. Basically I
+	rearranged the order of things in the file so that the addend for
+	accessing .rodata in the main function wouldn't change. This is really
+	lame and hackish. Really I should find some way not to see rodata as
+	so bloody opaque, especially since this workaround is only temporary
+	because if I can't find a way to see rodata as less opaque, I'll
+	really have to start adding all functions in the object file with a
+	changed rodata
+
+2010-03-09  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated notes
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	added fdedump which accidentally got ignore by gitignore a long time
+	ago
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	parse formal parameters, important for adding to the types used by a
+	function, which may make it potentially unsafe
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	added .unsafe_functions section to patch which holds symbol indices
+	for all functions which are unsafe to have activation frames on the
+	stack
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed memory bug in findSymbol, was modifying memory allocated by
+	libelf that it shouldn't have been modifying
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bug in codediff, wasn't iterating the linked list after it found
+	matching relocations
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	no longer writing old types to the po, we weren't using them for
+	anything
+
+2010-03-04  James Oakley  <james.oakley@dartmouth.edu>
+
+	a lot of memory leak fixes
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	some notes about patching pointers and miscllanea
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	change around some messages and make an explicit #define for memory
+	alignment
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	yet more memory leak fixes (with these, valgrind reports no memory
+	leaks when generating patches)
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in some default values that are technically a performance
+	detriment because I know that the values will either get initialized
+	or the program will detect an error through other means and die, but
+	giving the default values silenced some gcc warnings at certain
+	warning levels
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	symbol name unmangling handled properly, no longer incorrectly
+	identifies substrings. Also fixed memory leaks
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed bug in dlistDeleteTail (wasn't actually freeing the memory)
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	added a safety assert to the string hash function
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	made dictionary sem-compatible with other reference-counted objects
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	more memory leaks, grab TypeInfo when necessary
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a ton of memory leaks, made TypeInfo reference counted
+
+2010-03-03  James Oakley  <james.oakley@dartmouth.edu>
+
+	added methods and structure for general-purpose reference counting
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	beginning of support for DW_TAG_subroutine but more is needed. It
+	doesn't seem urgent though. See test3 for the warning katana generates
+	because of it
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	added initial support for keeping track of which types used in which
+	functions (for safety tracking)
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	added doubly linked list type
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	test5 finally works
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	changes to default log levels
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	fdes for pointers are correctly written out
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	patchapply properly deals with variables in .data.new
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	dwarfvm handles dealing with pointers pointing to things in the patch
+	.data.new properly new
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	.data.new is recognized as ERS_DATA
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	some additions to test5 (which still isn't working properly)
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	support for writing out old type information to the po alongside new
+	type information.
+	Now that I've added it though, I'm not sure we actually need it
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	factored out applyVariablePatch
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	bugfixes to pointer patching, still not working quite right
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	proper relocation support for COMMON symbols
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a bug in unmangleSymbolName that led to it being an empty string
+	if the name wasn't mangled
+
+2010-03-02  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed horrible copy and paste bug in codediff, both versions of the
+	text for a function were the old version
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	fix relocation of PC32 addresses, were accessing 4 bytes after the
+	function started
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	update gitignore
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	use of mallocTarget for creating new memory in the target
+	(experimental, not fully working)
+	Also committed a bunch of uses of getSymtabIdx that last commit broke
+	(oops)
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added memcpyFromTargetNoDeath function and mallocTarget function
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	elfparse find the .dynamic section
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	getSymtabIdx supports a subset of the flags supported by findSymbol
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	notes about linkmap
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	new logging types
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added gitignore for the paper
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added makefile I forgot to add
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added paper to git repo (try 2)
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added paper to git repo
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added reference on finding the linkmap and finding symbols at runtime
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	renamed tests
+
+2010-03-01  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added test5 (not fully working yet)
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	removed legacy function using removed TransformationInfo
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	paper fixups
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	better support for PC32 relocations
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	support for consider data and bss the same when reindexing a symbol.
+	Also added function for finding a symbol containing an address
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	better support for pointers and arrays in typediff
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	got rid of structure for keeping track of memory in target and made
+	things cleaner
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	reorganized katana.c slightly, no functional change
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	Improved support for patching pointers, including keeping track of
+	memory locations patched
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added better handling of reading array type to dwarftypes. Also, dwarf
+	comparison function prototype removed from dwarftypes.h
+
+2010-03-01  James Oakley  <james.oakley@dartmouth.edu>
+
+	added size_t map constructor to map and appropriate hash functions
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	type transformers for pointers handled better, doesn't copy over data
+	that hasn't changed at all the way the first iteration did.
+	straightCopy field in TypeTransformer is no longer needed, but I left
+	it in for now in case we find a use for it later
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	test1 code easier to read
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	1. patchwriter writes out transformations for pointer types
+
+	2. it is possible to have type transformers that just do a straight
+	copy, I thought this was necessary for dealing with pointers. Upon
+	further thought, I think it may not be necessary after all
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	formatting change for validator
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	added beginning of support for pointer fixups, including a new DW_CFA
+	instruction. Generating patches with pointers now works, applying them
+	is not yet working
+
+2010-02-25  James Oakley  <james.oakley@dartmouth.edu>
+
+	symbol matches SHN_COMMON symbol sections against anything because .o
+	files something have bss symbols as common
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	some makefile fixup
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	removed legacy code that used a dictionary of type transformers
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	error in last commit
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	removed legacy mmap code in target.c that used the stack, had to move
+	away from it because of protections on executable stacks
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	moved a legacy function to katana prelim
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	made a few last notes on paper additions
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	Creating a new variable now works and test4 exists to show that. In
+	the process of enabling this, the semantics of getSymbol were changed
+	such that it dies rather than ever returning an error, which resulted
+	in changes to several unrelated files
+
+2010-02-24  James Oakley  <james.oakley@dartmouth.edu>
+
+	elfwriter supports the data section and addDataToScn returns the
+	offset of the data added
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	a comment
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added ERS_INVALID enum entry
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	validator prints out notification of a target crash
+
+2010-02-24  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in preliminary application of new variables (doesn't support
+	their default values yet)
+
+2010-02-24  James Oakley  <james.oakley@dartmouth.edu>
+
+	added in writing of new variables to the patch object
+
+2010-02-24  James Oakley  <james.oakley@dartmouth.edu>
+
+	fixed a bug in sourcetree where if the files were identical it would
+	enter an infinite loop
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	moved a symbol table function out of elfparse and into symbol
+
+2010-02-24  James Oakley  <james.oakley@dartmouth.edu>
+
+	updated test harness to be a little more graphically pretty
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed rodata handling in relocations so properly takes added offset
+	from lumping them all together into account
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	check for the same sections in symbols in codediff
+
+2010-02-24  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	finer grained handling of fuzzy symbol name matching
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	forgot new files
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	things are not working, but just wanted to commit so I don't lose
+	progress. Doing much work on restructuring to use source tree and to
+	use PLT correctly and lots of bug fixing
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added comments
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	thorough codediff actually done
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added listAppend method
+
+2010-02-23  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	moved strEndsWith to util
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added functions for diffing source trees
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added functions for manipulating paths
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	compilation units store which elf file theyre from
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed bug in relocinfo comparison function for sorting
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	patching nested types works. Hooray (I always forget to add all the
+	files to be committed)
+
+2010-02-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	patching nested types works. Hooray
+
+2010-02-17  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added test2
+
+2010-02-17  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	restructuring of things that were done badly in order to support
+	recursive patching (not fully working yet)
+
+2010-02-17  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	codediff actually does a thorough code diff
+
+2010-02-17  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	factored out list stuff into own file. Set up a logging system so we
+	have more control over katana output
+
+2010-02-16  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	cleaned up ignores and what should be in the repo, etc
+
+2010-02-16  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added draft of additions to paper
+
+2010-02-15  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed some issues with writing out compilation units
+
+2010-02-15  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed invalid unneeded line in validator.py
+
+2010-02-15  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed up tests so that they work around bugs in the system
+
+2010-02-09  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	refactored out some symbol functions
+
+2010-02-09  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed test scripts for new katana command line
+
+2010-02-09  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	factored out some of the relocation related functions
+
+2010-02-08  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	might finally have relocation working, yeah I suck at writing log
+	messages
+
+2010-02-08  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	allowed death function to take format string
+
+2010-02-08  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added separate debug and release targets
+
+2010-02-05  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	some progress on including function relocation info in patches (forgot
+	to include the -a flag last time)
+
+2010-02-05  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	some progress on including function relocation info in patches
+
+2010-02-02  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	basic type patching with dwarf-based po format works, no code patching
+	yet and a long way to go
+
+2010-01-29  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	beginning of writing patching rules
+
+2010-01-27  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	symbols showing up in patch object
+
+2010-01-27  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	first tiny bit of po format working
+
+2010-01-26  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed to work on non-executable stacks. Also fixed test harness so it
+	works properly (for now)
+
+2010-01-22  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added voidptr test
+
+2010-01-22  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	fixed a bug in memcpy to target. Also added notes about using dwarf
+	for the patch object format
+
+2010-01-20  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	added unwinder
+
+2010-01-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	set up testing framework and fixed some bugs
+
+2010-01-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	finished moving things around, git is odd and seems to have lost some
+	version info
+
+2010-01-18  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	moved source files around
+
+2010-01-14  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	it works!
+
+2010-01-13  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	patches types using a transformation structure
+
+2010-01-12  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	progress on writing type stuff, not in compiling state right now
+
+2010-01-12  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	typepatch is now allocating memory in target and relocating variables
+
+2010-01-11  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	starting work on type patching
+
+2010-01-06  James Oakley  <james@electron.kiewit.dartmouth.edu>
+
+	initial commit
