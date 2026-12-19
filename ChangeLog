@@ -12,6 +12,29 @@
 	plugin in the Miscellaneous package and the Analysis category. Show
 	status messages in English. Log the Shell button as "Shell clicked".
 	Remove the unused shellHandler method and unused imports.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaScripts.java: New
+	file. Build the Emit, Replace and shell scripts. Quote paths and
+	reject a path that holds a double quote, a backslash or a line
+	break. Replace only the compiled sections that the target ELF file
+	has, read from its section headers.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaRunner.java: New
+	file. Find the katana executable and run a script with a timeout
+	and cancellation.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java: Copy
+	the program's ELF file to input.elf in the work directory and name
+	only work-directory files in scripts. Take the file from the
+	import path, then from the file bytes stored in the program, then
+	from a file chooser. Add the tool options "Katana executable" and
+	"Katana timeout (seconds)". Run Emit, Replace and Import as
+	background tasks with the buttons disabled. Delete each expected
+	output before a run, and report a failure when Katana exits
+	nonzero, prints a failure line, or writes no output. Import the
+	patched file with ProgramLoader into the project folder
+	/katana-patched and open it. Clear the editor when the active
+	program changes, and refuse Replace on Dwarfscript from another
+	program. Close the shell by closing its input, then kill it after
+	two seconds. Close the shell and delete the work directory when the
+	plugin is removed.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

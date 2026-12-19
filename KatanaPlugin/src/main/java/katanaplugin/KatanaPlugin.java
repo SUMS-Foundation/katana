@@ -19,26 +19,45 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import javax.swing.*;
 
 import docking.ComponentProvider;
 import docking.WindowPosition;
+import docking.widgets.filechooser.GhidraFileChooser;
 import ghidra.MiscellaneousPluginPackage;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
+import ghidra.app.services.ProgramManager;
 import ghidra.app.util.importer.MessageLog;
+import ghidra.app.util.importer.ProgramLoader;
+import ghidra.app.util.opinion.LoadResults;
+import ghidra.framework.options.ToolOptions;
 import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;
+import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.listing.Program;
 import ghidra.util.HelpLocation;
+import ghidra.util.Msg;
+import ghidra.util.Swing;
+import ghidra.util.task.Task;
+import ghidra.util.task.TaskMonitor;
 
 /**
  * Runs Katana on the current program. Emit shows the program's .eh_frame
@@ -57,379 +76,585 @@ import ghidra.util.HelpLocation;
 //@formatter:on
 public class KatanaPlugin extends ProgramPlugin {
 
-	KatanaProvider provider;
+	static final String OPTIONS_CATEGORY = "Katana";
+	static final String OPTION_KATANA_PATH = "Katana executable";
+	static final String OPTION_TIMEOUT = "Katana timeout (seconds)";
+	static final String PATCHED_FOLDER = "/katana-patched";
+
+	private KatanaProvider provider;
 
 	/**
 	 * Plugin constructor.
-	 * 
+	 *
 	 * @param tool The plugin tool that this plugin is added to.
 	 */
 	public KatanaPlugin(PluginTool tool) {
 		super(tool);
-
-		String pluginName = getName();
-		provider = new KatanaProvider(this, pluginName);
-
+		provider = new KatanaProvider(this, getName());
 		String topicName = this.getClass().getPackage().getName();
-		String anchorName = "HelpAnchor";
-		provider.setHelpLocation(new HelpLocation(topicName, anchorName));
+		provider.setHelpLocation(new HelpLocation(topicName, "HelpAnchor"));
 	}
 
 	@Override
 	public void init() {
 		super.init();
-		provider.setProgram(getCurrentProgram());
+		ToolOptions options = tool.getOptions(OPTIONS_CATEGORY);
+		HelpLocation help = new HelpLocation(getClass().getPackage().getName(), "Options");
+		options.registerOption(OPTION_KATANA_PATH, "", help,
+			"Path to the katana executable. Leave empty to run katana from PATH.");
+		options.registerOption(OPTION_TIMEOUT, 300, help,
+			"Seconds to wait for an Emit or Replace run before stopping Katana.");
+		provider.programActivated(getCurrentProgram());
 	}
-    
+
 	@Override
-    protected void programActivated(Program program) {
-        provider.setProgram(program); 
-    }
-	
-	
+	protected void programActivated(Program program) {
+		provider.programActivated(program);
+	}
+
+	@Override
+	protected void programClosed(Program program) {
+		provider.programClosed(program);
+	}
+
+	@Override
+	protected void dispose() {
+		provider.dispose();
+		super.dispose();
+	}
+
+	String getKatanaPathOption() {
+		return tool.getOptions(OPTIONS_CATEGORY).getString(OPTION_KATANA_PATH, "");
+	}
+
+	int getTimeoutOption() {
+		return tool.getOptions(OPTIONS_CATEGORY).getInt(OPTION_TIMEOUT, 300);
+	}
+
 	private static class KatanaProvider extends ComponentProvider {
-	    private final JPanel panel;
-	    private final JTextArea editor;
-	    private final JButton btnEmit;
-	    private final JButton btnReplace;
-	    private final JButton btnImport;
-	    private final JButton btnShell;
-	    private final JLabel status;
-	    private static final String KATANA_BIN = "/home/user/project/katana_fix/katana_0/src/katana";
-	    private Path workDir;
-	    private Path srcElf, dsFile, dsEdit, patchedElf;
-	    private Program program;
-	    private JScrollPane editorScroll;
-	    private JPanel consolePanel;
-	    private JTextArea consoleOut;
-	    private JTextField consoleIn;
-	    //shell
-	    private boolean shellOpen = false;
-	    private Process shellProc = null;
-	    private BufferedWriter shellStdin = null;
-	    private Thread shellPump = null;
-	    
-	    void setProgram(ghidra.program.model.listing.Program p) {
-	        this.program = p;
-	    }
-	    private void initWorkdir() {
-	        try	 {
-	            workDir = Files.createTempDirectory("katana_gh_");
-	            dsFile = workDir.resolve("eh_frame.ds");
-	            dsEdit = workDir.resolve("eh_frame_edit.ds");
-	            patchedElf = workDir.resolve("patched.elf");	        
-	        } catch (IOException e) {
-	            System.err.println("[initWorkdir] failed");
-	        }
-	    }
-	    
-	    private boolean prepareSourceElf() {
-	        if (program == null) {
-	            status.setText("No active program.");
-	            return false;
-	        }
-	        try {
-	            String path = program.getExecutablePath();
-	            if (path != null && !path.isBlank() && java.nio.file.Files.isReadable(java.nio.file.Paths.get(path))) {
-	                srcElf = java.nio.file.Paths.get(path);
-	                return true;
-	            }
-	            //fallback
-	            srcElf = workDir.resolve("input.bin");
-	            dumpProgramBytes(program, srcElf);
-	            return true;
-	        } catch (Exception ex) {
-	            status.setText("Cannot prepare the ELF file: " + ex.getMessage());
-	            ex.printStackTrace();
-	            return false;
-	        }
-	    }
-	    
-	    private static void dumpProgramBytes(ghidra.program.model.listing.Program prog, Path out) throws IOException {
-	        try (java.io.OutputStream os = java.nio.file.Files.newOutputStream(out)) {
-	            var mem = prog.getMemory();
-	            var af = prog.getAddressFactory();
-	            var sp = af.getDefaultAddressSpace();
-	            long min = prog.getMinAddress().getOffset();
-	            long max = prog.getMaxAddress().getOffset();
-	            byte[] buf = new byte[0x10000];
-	            for (long off = min; off < max; ) {
-	                int n = (int)Math.min(buf.length, (max - off));
-	                mem.getBytes(sp.getAddress(off), buf);
-	                os.write(buf, 0, n);
-	                off += n;
-	            }
-	        } catch (Exception e) {
-	        	System.out.println("[katana plugin] error dumping program to disk");
-	        }
-	    }
-	    private String runKatana(String scriptBody, String tag) throws IOException, InterruptedException {
-	        if (workDir == null) throw new IOException("Work directory not initialized");
+		private final KatanaPlugin plugin;
+		private final JPanel panel;
+		private final JTextArea editor;
+		private final JScrollPane editorScroll;
+		private final JButton btnEmit;
+		private final JButton btnReplace;
+		private final JButton btnImport;
+		private final JButton btnShell;
+		private final JLabel status;
+		private JPanel consolePanel;
+		private JTextArea consoleOut;
+		private JTextField consoleIn;
 
-	        Path scriptPath = workDir.resolve(tag + "_input.ds");
-	        Files.writeString(scriptPath, scriptBody);
+		private Path workDir;
+		private Path srcElf;
+		private Path dsFile;
+		private Path dsEdit;
+		private Path patchedElf;
 
-	        ProcessBuilder pb = new ProcessBuilder(KATANA_BIN, scriptPath.toString());
-	        pb.directory(workDir.toFile());
-	        pb.redirectErrorStream(true);
-	        Process p = pb.start();
+		/** The active program. Read on the Swing thread and in tasks. */
+		private volatile Program program;
+		/** The program whose Dwarfscript is in the editor, or null. */
+		private Program editorProgram;
+		/** The program that patchedElf was built from, or null. */
+		private Program patchedProgram;
+		private boolean busy;
 
-	        StringBuilder log = new StringBuilder();
-	        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-	            String line;
-	            while ((line = r.readLine()) != null) log.append(line).append('\n');
-	        }
-	        int rc = p.waitFor();
+		private boolean shellOpen;
+		private Process shellProc;
+		private BufferedWriter shellStdin;
+		private Thread shellPump;
 
-	        Path logFile = workDir.resolve("katana_" + tag + ".log");
-	        Files.writeString(logFile, log.toString());
+		KatanaProvider(KatanaPlugin plugin, String owner) {
+			super(plugin.getTool(), "Katana Plugin", owner);
+			this.plugin = plugin;
 
-	        if (rc != 0) throw new IOException("Katana rc=" + rc + "\n" + log);
-	        return log.toString();
-	    }
-	    private void emitHandler() {
-	    	status.setText("Emit clicked");
-	    	String output;
-	    	try {
-	    		prepareSourceElf();
-	    		output = runKatana("$elf = load \""+srcElf+"\"\n"
-	    				+ "dwarfscript emit \".eh_frame\" $elf \""+dsFile+"\"\n",
-	    				"_rnd_");
-	    		System.out.println(output);
-	    		Files.copy(dsFile, dsEdit, StandardCopyOption.REPLACE_EXISTING);
+			panel = new JPanel(new BorderLayout(8, 8));
+			JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+			btnEmit = new JButton("Emit");
+			btnReplace = new JButton("Replace");
+			btnImport = new JButton("Import");
+			btnShell = new JButton("Shell");
+			top.add(btnEmit);
+			top.add(btnReplace);
+			top.add(btnImport);
+			top.add(btnShell);
 
-                String ds = Files.readString(dsEdit, StandardCharsets.UTF_8);
+			editor = new JTextArea(18, 80);
+			editor.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
+			editorScroll = new JScrollPane(editor, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+				ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+			status = new JLabel("Ready.");
 
-                SwingUtilities.invokeLater(() -> {
-                    editor.setText(ds);
-                    editor.setCaretPosition(0);
-                    status.setText("Emit OK → " + dsFile.getFileName() + " (" + ds.length() + " chars)");
-                });
-	    		
-	    	} catch (Exception e) {
-				// TODO: handle exception
+			panel.add(top, BorderLayout.NORTH);
+			panel.add(editorScroll, BorderLayout.CENTER);
+			panel.add(status, BorderLayout.SOUTH);
+			buildConsolePanel();
+
+			btnEmit.addActionListener(e -> startEmit());
+			btnReplace.addActionListener(e -> startReplace());
+			btnImport.addActionListener(e -> startImport());
+			btnShell.addActionListener(e -> {
+				if (shellOpen) {
+					closeShell();
+				}
+				else {
+					openShell();
+				}
+			});
+			setDefaultWindowPosition(WindowPosition.LEFT);
+			setVisible(true);
+		}
+
+		@Override
+		public JComponent getComponent() {
+			return panel;
+		}
+
+		// ---- program state (Swing thread) ----
+
+		void programActivated(Program p) {
+			program = p;
+			if (editorProgram != null && editorProgram != p) {
+				editor.setText("");
+				editorProgram = null;
+				deleteQuietly(dsFile);
+				deleteQuietly(dsEdit);
+				setStatus(p == null ? "No active program."
+						: "Active program changed. Run Emit for " + p.getName() + ".");
 			}
-	    	
-	    }
-	    private void replaceHandler() {
-	        status.setText("Replace clicked");
-	        try {
-	            if (!prepareSourceElf()) {
-	                status.setText("No active ELF to replace sections in.");
-	                return;
-	            }
+		}
 
-	            Files.writeString(dsEdit, editor.getText(), StandardCharsets.UTF_8);
+		void programClosed(Program p) {
+			if (editorProgram == p) {
+				editor.setText("");
+				editorProgram = null;
+			}
+			if (patchedProgram == p) {
+				patchedProgram = null;
+				deleteQuietly(patchedElf);
+			}
+		}
 
-	            String script =
-	                "$elf = load \"" + srcElf.toString() + "\"\n" +
-	                "$arr = dwarfscript compile \"" + dsEdit.toString() + "\"\n" +
-	                "replace section $elf \".eh_frame\" $arr[0]\n" +
-	                "replace section $elf \".eh_frame_hdr\" $arr[1]\n" +
-	                "replace section $elf \".gcc_except_table\" $arr[2]\n" +
-	                "save $elf \"" + patchedElf.toString() + "\"\n";
+		void dispose() {
+			if (shellOpen) {
+				closeShell();
+			}
+			deleteWorkDir();
+			removeFromTool();
+		}
 
-	            String out = runKatana(script, "replace");
-	            System.out.println(out);
+		private void setStatus(String text) {
+			Swing.runIfSwingOrRunLater(() -> status.setText(text));
+		}
 
-	            long sz = Files.size(patchedElf);
-	            status.setText("Replace+Save OK → " + patchedElf.getFileName() + " (" + sz + " bytes)");
-	        } catch (Exception e) {
-	            status.setText("Replace failed: " + e.getMessage());
-	            e.printStackTrace();
-	        }
-	    }
-	    
-	    private void importHandler() {
-	        status.setText("Import clicked");
-	        try {
-	            if (patchedElf == null || !Files.isRegularFile(patchedElf)) {
-	                status.setText("Nothing to import. Run Replace first.");
-	                return;
-	            }
-	            ghidra.program.model.listing.Program prog =
-	                //ghidra.app.util.importer.AutoImporter.importByUsingBestGuess(
-	                //    patchedElf.toFile(), getTool().getProject(), this, ghidra.util.task.TaskMonitor.DUMMY);
-	            ghidra.app.util.importer.AutoImporter.importByUsingBestGuess(
-	            		patchedElf.toFile(), 
-	            		null, 
-	            		"/", 
-	            		this,
-	            		new MessageLog(),
-	        			ghidra.util.task.TaskMonitor.DUMMY).getPrimaryDomainObject();
-	            if (prog == null) {
-	                status.setText("Import failed (null).");
-	                return;
-	            }
-	            ghidra.app.services.ProgramManager pm = getTool().getService(ghidra.app.services.ProgramManager.class);
-	            if (pm != null) {
-	                pm.openProgram(prog.getDomainFile());
-	                status.setText("Imported and opened: " + patchedElf.getFileName());
-	            } else {
-	                status.setText("Imported (no ProgramManager to open).");
-	            }
-	        } catch (Exception e) {
-	            status.setText("Import failed: " + e.getMessage());
-	            e.printStackTrace();
-	        }
-	    }
-	    
-	    private void appendConsole(String s) {
-	        SwingUtilities.invokeLater(() -> {
-	            consoleOut.append(s);
-	            consoleOut.setCaretPosition(consoleOut.getDocument().getLength());
-	        });
-	    }
+		private void setBusy(boolean b) {
+			Swing.runIfSwingOrRunLater(() -> {
+				busy = b;
+				btnEmit.setEnabled(!b);
+				btnReplace.setEnabled(!b);
+				btnImport.setEnabled(!b);
+				btnShell.setEnabled(!b);
+			});
+		}
 
-	    private void writeToShell(String s) {
-	        try {
-	            if (shellStdin != null) {
-	                shellStdin.write(s);
-	                shellStdin.flush();
-	            }
-	        } catch (IOException e) {
-	            appendConsole("[write error] " + e.getMessage() + "\n");
-	        }
-	    }
+		// ---- work directory and input file ----
 
-	    
-	    private void closeShell() {
-	        try {
-	            writeToShell("quit\n");
-	        } catch (Exception ignored) {}
+		private void ensureWorkDir() throws IOException {
+			if (workDir != null && Files.isDirectory(workDir)) {
+				return;
+			}
+			workDir = Files.createTempDirectory("katana_gh_");
+			srcElf = workDir.resolve("input.elf");
+			dsFile = workDir.resolve("eh_frame.ds");
+			dsEdit = workDir.resolve("eh_frame_edit.ds");
+			patchedElf = workDir.resolve("patched.elf");
+			// Fail early if the temporary directory path cannot go into a script.
+			KatanaScripts.quote(workDir);
+		}
 
-	        try { if (shellStdin != null) shellStdin.close(); } catch (Exception ignored) {}
-	        try { if (shellProc != null) shellProc.destroy(); } catch (Exception ignored) {}
-	        try { if (shellPump != null) shellPump.interrupt(); } catch (Exception ignored) {}
+		private void deleteWorkDir() {
+			if (workDir == null) {
+				return;
+			}
+			try (Stream<Path> walk = Files.walk(workDir)) {
+				walk.sorted(Comparator.reverseOrder()).forEach(KatanaProvider::deleteQuietly);
+			}
+			catch (IOException e) {
+				Msg.warn(this, "Cannot delete " + workDir + ": " + e.getMessage());
+			}
+			workDir = null;
+		}
 
-	        shellProc = null;
-	        shellStdin = null;
-	        shellPump = null;
-	        shellOpen = false;
+		private static void deleteQuietly(Path p) {
+			if (p == null) {
+				return;
+			}
+			try {
+				Files.deleteIfExists(p);
+			}
+			catch (IOException e) {
+				Msg.warn(KatanaProvider.class, "Cannot delete " + p + ": " + e.getMessage());
+			}
+		}
 
-	        panel.remove(consolePanel);
-	        panel.add(editorScroll, BorderLayout.CENTER);
-	        panel.revalidate(); panel.repaint();
-	        btnShell.setText("Shell");
-	        status.setText("Shell closed.");
-	    }
+		/**
+		 * Copies the program's ELF file to input.elf in the work directory. Uses
+		 * the file the program was imported from when it is still readable, then
+		 * the original file bytes stored in the program, then a file the user picks.
+		 */
+		private void prepareSourceElf(Program p, TaskMonitor monitor) throws IOException {
+			ensureWorkDir();
+			Files.deleteIfExists(srcElf);
+			String path = p.getExecutablePath();
+			if (path != null && !path.isBlank()) {
+				Path original = Path.of(path);
+				if (Files.isRegularFile(original) && Files.isReadable(original)) {
+					Files.copy(original, srcElf, StandardCopyOption.REPLACE_EXISTING);
+					return;
+				}
+			}
+			if (writeOriginalFileBytes(p, srcElf, monitor)) {
+				return;
+			}
+			File chosen = Swing.runNow(() -> {
+				GhidraFileChooser chooser = new GhidraFileChooser(panel);
+				chooser.setTitle("Select the ELF file of " + p.getName());
+				chooser.setApproveButtonText("Use this file");
+				File f = chooser.getSelectedFile();
+				chooser.dispose();
+				return f;
+			});
+			if (chosen == null) {
+				throw new IOException("The original file of " + p.getName() +
+					" is not readable and no file was selected.");
+			}
+			Files.copy(chosen.toPath(), srcElf, StandardCopyOption.REPLACE_EXISTING);
+		}
 
-	    
-	    private void openShell() {
-	        try {
-	            if (!prepareSourceElf()) {
-	                status.setText("No active ELF for the shell.");
-	                return;
-	            }
-	            panel.remove(editorScroll);
-	            panel.add(consolePanel, BorderLayout.CENTER);
-	            panel.revalidate(); panel.repaint();
-	            btnShell.setText("Close Shell");
-	            shellOpen = true;
-	            status.setText("Running katana shell");
+		/**
+		 * Writes the file bytes Ghidra stored at import time, when the program has
+		 * one FileBytes object that starts at file offset 0.
+		 */
+		private static boolean writeOriginalFileBytes(Program p, Path out, TaskMonitor monitor)
+				throws IOException {
+			List<FileBytes> all = p.getMemory().getAllFileBytes();
+			if (all.size() != 1 || all.get(0).getFileOffset() != 0) {
+				return false;
+			}
+			FileBytes fb = all.get(0);
+			byte[] buf = new byte[0x10000];
+			try (OutputStream os = Files.newOutputStream(out)) {
+				for (long off = 0; off < fb.getSize();) {
+					if (monitor.isCancelled()) {
+						throw new IOException("Cancelled");
+					}
+					int len = (int) Math.min(buf.length, fb.getSize() - off);
+					int n = fb.getOriginalBytes(off, buf, 0, len);
+					if (n <= 0) {
+						throw new IOException("Cannot read the stored file bytes at offset " + off);
+					}
+					os.write(buf, 0, n);
+					off += n;
+				}
+			}
+			return true;
+		}
 
-	            ProcessBuilder pb = new ProcessBuilder(KATANA_BIN);
-	            pb.directory(workDir.toFile());
-	            pb.redirectErrorStream(true);
-	            shellProc = pb.start();
-	            shellStdin = new BufferedWriter(new OutputStreamWriter(shellProc.getOutputStream()));
+		private Path katanaExecutable() throws IOException {
+			return KatanaRunner.findExecutable(plugin.getKatanaPathOption());
+		}
 
-	            shellPump = new Thread(() -> {
-	                try (BufferedReader r = new BufferedReader(new InputStreamReader(shellProc.getInputStream()))) {
-	                    String line;
-	                    while ((line = r.readLine()) != null) {
-	                        appendConsole(line + "\n");
-	                    }
-	                } catch (IOException ignored) {
-	                } finally {
-	                    SwingUtilities.invokeLater(() -> {
-	                        if (shellOpen) status.setText("Shell exited.");
-	                    });
-	                }
-	            }, "katana-shell-pump");
-	            shellPump.setDaemon(true);
-	            shellPump.start();
+		/**
+		 * Runs a script and returns its log. Throws if Katana fails, is cancelled,
+		 * times out, or prints a failure line.
+		 */
+		private String runScript(String script, String tag, TaskMonitor monitor)
+				throws IOException, InterruptedException {
+			Path katana = katanaExecutable();
+			Path scriptPath = workDir.resolve(tag + "_input.ds");
+			Files.writeString(scriptPath, script, StandardCharsets.UTF_8);
+			KatanaRunner.Result r = KatanaRunner.run(katana, workDir, scriptPath,
+				plugin.getTimeoutOption(), monitor::isCancelled);
+			Files.writeString(workDir.resolve("katana_" + tag + ".log"), r.log(),
+				StandardCharsets.UTF_8);
+			if (r.cancelled()) {
+				throw new IOException("Cancelled");
+			}
+			if (r.timedOut()) {
+				throw new IOException("Katana did not finish within " +
+					plugin.getTimeoutOption() + " seconds");
+			}
+			List<String> failures = KatanaScripts.failureLines(r.log());
+			if (r.exitCode() != 0 || !failures.isEmpty()) {
+				String detail = failures.isEmpty() ? r.log().strip() : failures.get(0).strip();
+				throw new IOException("Katana failed (exit " + r.exitCode() + "): " + detail);
+			}
+			return r.log();
+		}
 
-	            writeToShell("$elf = load \"" + srcElf.toString() + "\"\n");
-	            appendConsole("[loaded ELF] " + srcElf + "\n");
+		/** Runs work as a background task with the buttons disabled. */
+		private void launch(String title, Program p, Work work) {
+			if (busy) {
+				return;
+			}
+			if (p == null) {
+				setStatus("No active program.");
+				return;
+			}
+			setBusy(true);
+			setStatus(title + "...");
+			plugin.getTool().execute(new Task(title, true, false, false) {
+				@Override
+				public void run(TaskMonitor monitor) {
+					try {
+						work.run(monitor);
+					}
+					catch (Exception e) {
+						setStatus(title + " failed: " + e.getMessage());
+						Msg.error(KatanaProvider.this, title + " failed", e);
+					}
+					finally {
+						setBusy(false);
+					}
+				}
+			});
+		}
 
-	        } catch (Exception ex) {
-	            status.setText("Cannot open the shell: " + ex.getMessage());
-	            ex.printStackTrace();
-	            try { closeShell(); } catch (Exception ignore) {}
-	        }
-	    }
+		@FunctionalInterface
+		private interface Work {
+			void run(TaskMonitor monitor) throws Exception;
+		}
 
-	    
-	    private void buildConsolePanel() {
-	        consolePanel = new JPanel(new BorderLayout(4,4));
-	        consoleOut = new JTextArea(18, 80);
-	        consoleOut.setEditable(false);
-	        consoleOut.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
-	        consoleIn = new JTextField();
-	        consolePanel.add(new JScrollPane(consoleOut), BorderLayout.CENTER);
-	        consolePanel.add(consoleIn, BorderLayout.SOUTH);
+		// ---- Emit ----
 
-	        consoleIn.addActionListener(e -> {
-	            String line = consoleIn.getText();
-	            consoleIn.setText("");
-	            writeToShell(line + "\n");
-	            appendConsole("> " + line + "\n");
-	        });
-	    }
-	    
-	    public KatanaProvider(Plugin plugin, String owner) {
-	        super(plugin.getTool(), "Katana Plugin", owner);
-	        initWorkdir();
-	        panel = new JPanel(new BorderLayout(8, 8));
+		private void startEmit() {
+			Program p = program;
+			launch("Emit", p, monitor -> {
+				prepareSourceElf(p, monitor);
+				Files.deleteIfExists(dsFile);
+				runScript(KatanaScripts.emitScript(srcElf, dsFile), "emit", monitor);
+				if (!Files.isRegularFile(dsFile)) {
+					throw new IOException("Katana wrote no Dwarfscript");
+				}
+				String ds = Files.readString(dsFile, StandardCharsets.UTF_8);
+				Files.copy(dsFile, dsEdit, StandardCopyOption.REPLACE_EXISTING);
+				Swing.runNow(() -> {
+					editor.setText(ds);
+					editor.setCaretPosition(0);
+					editorProgram = p;
+				});
+				setStatus("Emit OK: " + ds.length() + " characters of Dwarfscript for " +
+					p.getName() + ".");
+			});
+		}
 
-	        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-	        btnEmit    = new JButton("Emit");
-	        btnReplace = new JButton("Replace");
-	        btnImport  = new JButton("Import");
-	        btnShell   = new JButton("Shell");
-	        top.add(btnEmit);
-	        top.add(btnReplace);
-	        top.add(btnImport);
-	        top.add(btnShell);
+		// ---- Replace ----
 
-	        editor = new JTextArea(18, 80);
-	        editor.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
-	        editorScroll = new JScrollPane(editor,
-	            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-	            JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+		private void startReplace() {
+			Program p = program;
+			if (p != null && editorProgram != p) {
+				setStatus("The editor does not hold Dwarfscript for " + p.getName() +
+					". Run Emit first.");
+				return;
+			}
+			String text = editor.getText();
+			launch("Replace", p, monitor -> {
+				prepareSourceElf(p, monitor);
+				Files.writeString(dsEdit, text, StandardCharsets.UTF_8);
+				Files.deleteIfExists(patchedElf);
+				Swing.runNow(() -> {
+					patchedProgram = null;
+				});
+				Set<String> sections = KatanaScripts.readSectionNames(srcElf);
+				runScript(KatanaScripts.replaceScript(srcElf, dsEdit, sections, patchedElf),
+					"replace", monitor);
+				if (!Files.isRegularFile(patchedElf)) {
+					throw new IOException("Katana saved no patched file");
+				}
+				Swing.runNow(() -> {
+					patchedProgram = p;
+				});
+				setStatus("Replace OK: patched.elf has " + Files.size(patchedElf) +
+					" bytes. Click Import to open it.");
+			});
+		}
 
-	        status = new JLabel("Ready.");
+		// ---- Import ----
 
-	        panel.add(top, BorderLayout.NORTH);
-	        panel.add(editorScroll, BorderLayout.CENTER);
-	        panel.add(status, BorderLayout.SOUTH);
-	        buildConsolePanel();
-	        	
-	        btnEmit.addActionListener(e -> {
-	            emitHandler();
-	            System.out.println("[KatanaPlugin] Emit clicked");
-	        });
-	        btnReplace.addActionListener(e -> {
-	            replaceHandler();
-	            System.out.println("[KatanaPlugin] Replace clicked");
-	        });
-	        btnImport.addActionListener(e -> {
-	            importHandler();
-	            System.out.println("[KatanaPlugin] Import clicked");
-	        });
-	        btnShell.addActionListener(e -> {
-	            if (!shellOpen) openShell();
-	            else closeShell();
-	            System.out.println("[KatanaPlugin] Shell clicked");
-	        });
-	        setVisible(true);
-	        setDefaultWindowPosition(WindowPosition.LEFT);
-	    }
+		private void startImport() {
+			Program p = program;
+			if (patchedProgram == null || patchedProgram != p || !Files.isRegularFile(patchedElf)) {
+				setStatus("Nothing to import for this program. Run Replace first.");
+				return;
+			}
+			String name = p.getName() + "-katana-" +
+				new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+			launch("Import", p, monitor -> {
+				ProgramManager pm = plugin.getTool().getService(ProgramManager.class);
+				if (pm == null) {
+					throw new IOException("No program manager in this tool");
+				}
+				MessageLog log = new MessageLog();
+				try (LoadResults<Program> results = ProgramLoader.builder()
+						.source(patchedElf.toFile())
+						.project(plugin.getTool().getProject())
+						.projectFolderPath(PATCHED_FOLDER)
+						.name(name)
+						.log(log)
+						.monitor(monitor)
+						.load()) {
+					results.save(monitor);
+					Program imported = results.getPrimaryDomainObject(this);
+					try {
+						Swing.runNow(() -> {
+							pm.openProgram(imported);
+						});
+					}
+					finally {
+						imported.release(this);
+					}
+				}
+				setStatus("Imported and opened " + PATCHED_FOLDER + "/" + name + ".");
+			});
+		}
 
-	    @Override
-	    public JComponent getComponent() {
-	        return panel;
-	    }
+		// ---- Shell ----
+
+		private void buildConsolePanel() {
+			consolePanel = new JPanel(new BorderLayout(4, 4));
+			consoleOut = new JTextArea(18, 80);
+			consoleOut.setEditable(false);
+			consoleOut.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
+			consoleIn = new JTextField();
+			consolePanel.add(new JScrollPane(consoleOut), BorderLayout.CENTER);
+			consolePanel.add(consoleIn, BorderLayout.SOUTH);
+			consoleIn.addActionListener(e -> {
+				String line = consoleIn.getText();
+				consoleIn.setText("");
+				appendConsole("> " + line + "\n");
+				writeToShell(line + "\n");
+			});
+		}
+
+		private void appendConsole(String s) {
+			Swing.runIfSwingOrRunLater(() -> {
+				consoleOut.append(s);
+				consoleOut.setCaretPosition(consoleOut.getDocument().getLength());
+			});
+		}
+
+		private void writeToShell(String s) {
+			try {
+				if (shellStdin != null) {
+					shellStdin.write(s);
+					shellStdin.flush();
+				}
+			}
+			catch (IOException e) {
+				appendConsole("[write error] " + e.getMessage() + "\n");
+			}
+		}
+
+		private void openShell() {
+			Program p = program;
+			if (p == null) {
+				setStatus("No active program.");
+				return;
+			}
+			try {
+				Path katana = katanaExecutable();
+				prepareSourceElf(p, TaskMonitor.DUMMY);
+				String preload = KatanaScripts.shellPreload(srcElf);
+
+				ProcessBuilder pb = new ProcessBuilder(katana.toString());
+				pb.directory(workDir.toFile());
+				pb.redirectErrorStream(true);
+				Process proc = pb.start();
+				shellProc = proc;
+				shellStdin = new BufferedWriter(
+					new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
+				shellPump = new Thread(() -> {
+					try (BufferedReader r = new BufferedReader(
+						new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+						String line;
+						while ((line = r.readLine()) != null) {
+							appendConsole(line + "\n");
+						}
+					}
+					catch (IOException ignored) {
+						// The process ended.
+					}
+					finally {
+						Swing.runLater(() -> {
+							if (shellOpen && shellProc == proc) {
+								status.setText("Shell exited.");
+							}
+						});
+					}
+				}, "katana-shell-output");
+				shellPump.setDaemon(true);
+				shellPump.start();
+
+				panel.remove(editorScroll);
+				panel.add(consolePanel, BorderLayout.CENTER);
+				panel.revalidate();
+				panel.repaint();
+				btnShell.setText("Close Shell");
+				btnEmit.setEnabled(false);
+				btnReplace.setEnabled(false);
+				btnImport.setEnabled(false);
+				shellOpen = true;
+				status.setText("Katana shell running. $elf holds " + p.getName() + ".");
+
+				writeToShell(preload);
+				appendConsole("> " + preload);
+			}
+			catch (Exception ex) {
+				status.setText("Cannot open the shell: " + ex.getMessage());
+				Msg.error(this, "Cannot open the Katana shell", ex);
+				stopShellProcess();
+			}
+		}
+
+		/** Closes stdin so that Katana exits, then kills it if it is still running. */
+		private void stopShellProcess() {
+			Process proc = shellProc;
+			try {
+				if (shellStdin != null) {
+					shellStdin.close();
+				}
+			}
+			catch (IOException ignored) {
+				// Katana already exited.
+			}
+			if (proc != null) {
+				try {
+					if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+						proc.destroyForcibly();
+					}
+				}
+				catch (InterruptedException e) {
+					proc.destroyForcibly();
+					Thread.currentThread().interrupt();
+				}
+			}
+			shellProc = null;
+			shellStdin = null;
+			shellPump = null;
+		}
+
+		private void closeShell() {
+			stopShellProcess();
+			shellOpen = false;
+			panel.remove(consolePanel);
+			panel.add(editorScroll, BorderLayout.CENTER);
+			panel.revalidate();
+			panel.repaint();
+			btnShell.setText("Shell");
+			btnEmit.setEnabled(true);
+			btnReplace.setEnabled(true);
+			btnImport.setEnabled(true);
+			status.setText("Shell closed.");
+		}
 	}
 }
