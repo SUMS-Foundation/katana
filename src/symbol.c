@@ -147,7 +147,8 @@ idx_t findSymbol(ElfInfo* e,GElf_Sym* sym,ElfInfo* ref,int flags)
        (!symname && !symbolName) ||
        (!symname && !strlen(symbolName)) ||
        (!strlen(symname) && !symbolName) ||
-       (symname && symbolName && !strcmp(symnameUnmangled,symbolNameUnmangled)))
+       (symname && symbolName && (!strcmp(symname,symbolName) ||
+                                  !strcmp(symnameUnmangled,symbolNameUnmangled))))
     {
       free(symnameUnmangled);
       if(symname && strlen(symname))

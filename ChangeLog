@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Match versioned symbol names
+
 	Reject PIE targets, and build the hot-patch tests with -no-pie
 
 	Read DW_FORM_sec_offset attributes
