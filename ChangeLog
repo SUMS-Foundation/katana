@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Add a hot-patch test with a GNU-hash-only malloc
+
 	Look up runtime symbols through DT_GNU_HASH
 
 	Read target memory without crossing the end of the range
