@@ -54,6 +54,8 @@
 */
 #include "config.h"
 #include <assert.h>
+#include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,14 +103,21 @@ typedef struct
 #define CONFIG_MAX_TOKEN 256
 #define CONFIG_MAX_WAIT_SECONDS 86400
 
-static void configError(ConfigParser* p,const char* msg)
+static void configError(ConfigParser* p,const char* fmt,...)
 {
+  char msg[CONFIG_MAX_TOKEN+64];
+  va_list ap;
+  va_start(ap,fmt);
+  vsnprintf(msg,sizeof(msg),fmt,ap);
+  va_end(ap);
   death("%s:%i: %s\n",p->fname,p->line,msg);
 }
 
-static void skipSpace(ConfigParser* p)
+//the next character after any space, or '\0' at the end of the text
+//(parseConfiguration rejects NUL bytes, so '\0' only means the end)
+static char peek(ConfigParser* p)
 {
-  while(p->pos<p->len)
+  for(;p->pos<p->len;p->pos++)
   {
     char c=p->text[p->pos];
     if('\n'==c)
@@ -117,17 +126,10 @@ static void skipSpace(ConfigParser* p)
     }
     else if(!(' '==c || '\t'==c || '\r'==c))
     {
-      return;
+      return c;
     }
-    p->pos++;
   }
-}
-
-//whether the next character after any space is c
-static bool atChar(ConfigParser* p,char c)
-{
-  skipSpace(p);
-  return p->pos<p->len && c==p->text[p->pos];
+  return '\0';
 }
 
 static bool isBareChar(char c)
@@ -136,19 +138,20 @@ static bool isBareChar(char c)
 }
 
 //reads a quoted or unquoted string into buf
-static void readToken(ConfigParser* p,char* buf)
+static void readToken(ConfigParser* p,char buf[CONFIG_MAX_TOKEN])
 {
   size_t n=0;
-  bool quoted=atChar(p,'"');
-  if(p->pos>=p->len)
+  char first=peek(p);
+  if(!first)
   {
     configError(p,"unexpected end of file");
   }
+  bool quoted='"'==first;
   p->pos+=quoted;
   while(p->pos<p->len && (quoted?'"'!=p->text[p->pos]:isBareChar(p->text[p->pos])))
   {
     char c=p->text[p->pos++];
-    if('\n'==c)
+    if(quoted && '\n'==c)
     {
       configError(p,"unterminated string");
     }
@@ -176,11 +179,9 @@ static void readToken(ConfigParser* p,char* buf)
 
 static void expectChar(ConfigParser* p,char c)
 {
-  if(!atChar(p,c))
+  if(peek(p)!=c)
   {
-    char msg[32];
-    snprintf(msg,sizeof(msg),"expected '%c'",c);
-    configError(p,msg);
+    configError(p,"expected '%c'",c);
   }
   p->pos++;
 }
@@ -197,13 +198,13 @@ static void parseProperty(ConfigParser* p,int depth,const char* key)
     long val=strtol(buf,&end,10);
     if(!buf[0] || *end || val<1 || val>CONFIG_MAX_WAIT_SECONDS)
     {
-      configError(p,"maxWaitForPatching must be an integer from 1 to 86400");
+      configError(p,"maxWaitForPatching must be an integer from 1 to %i",CONFIG_MAX_WAIT_SECONDS);
     }
     config.maxWaitForPatching=(int)val;
   }
   else if(1==depth && !strcmp(key,"flags"))
   {
-    if(!atChar(p,'{'))
+    if(peek(p)!='{')
     {
       configError(p,"flags must be an object");
     }
@@ -221,7 +222,7 @@ static void parseProperty(ConfigParser* p,int depth,const char* key)
   else
   {
     logprintf(ELL_WARN,ELS_CONFIG,"%s:%i: unknown configuration property %s ignored\n",p->fname,p->line,key);
-    if(atChar(p,'{'))
+    if(peek(p)=='{')
     {
       parseObject(p,depth+1);
     }
@@ -240,17 +241,19 @@ static void parseObject(ConfigParser* p,int depth)
     configError(p,"objects nested too deeply");
   }
   expectChar(p,'{');
-  while(p->pos<p->len && !atChar(p,'}'))
+  char c;
+  while((c=peek(p)) && '}'!=c)
   {
     char key[CONFIG_MAX_TOKEN];
     readToken(p,key);
     expectChar(p,':');
     parseProperty(p,depth,key);
-    if(atChar(p,','))
+    c=peek(p);
+    if(','==c)
     {
       p->pos++;
     }
-    else if(p->pos<p->len && !atChar(p,'}'))
+    else if(c && '}'!=c)
     {
       configError(p,"expected ',' or '}'");
     }
@@ -265,12 +268,10 @@ void parseConfiguration(const char* text,size_t len,const char* fname)
   {
     configError(&p,"file contains a NUL byte");
   }
-  skipSpace(&p);
-  if(p.pos<p.len)
+  if(peek(&p))
   {
     parseObject(&p,1);
-    skipSpace(&p);
-    if(p.pos<p.len)
+    if(peek(&p))
     {
       configError(&p,"unexpected text after the closing '}'");
     }
@@ -321,18 +322,23 @@ static void loadIfPresent(const char* fname)
   }
 }
 
+static void loadIfPresentIn(const char* dir,const char* fname)
+{
+  char path[PATH_MAX];
+  if(snprintf(path,sizeof(path),"%s/%s",dir,fname)<(int)sizeof(path))
+  {
+    loadIfPresent(path);
+  }
+}
+
 void loadDefaultConfigurationFiles(void)
 {
   loadIfPresent("/etc/katana");
   const char* home=homeDirectory();
   if(home)
   {
-    char* path=zmalloc(strlen(home)+strlen("/.config/katana")+1);
-    sprintf(path,"%s/.katana",home);
-    loadIfPresent(path);
-    sprintf(path,"%s/.config/katana",home);
-    loadIfPresent(path);
-    free(path);
+    loadIfPresentIn(home,".katana");
+    loadIfPresentIn(home,".config/katana");
   }
   loadIfPresent(".katana");
 }

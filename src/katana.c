@@ -144,15 +144,18 @@ int main(int argc,char** argv)
   {
     ElfInfo* patch=openELFFile(config.objectName);
     Map* fdeMap=readDebugFrame(patch,isFlag(EKCF_EH_FRAME));
-    if(!fdeMap && patch->isPO)
+    if(!fdeMap)
     {
-      death("Unable to read frame info, can't print info\n");
-    }
-    if(!fdeMap && !isFlag(EKCF_EH_FRAME))
-    {
-      //most binaries have .eh_frame but no .debug_frame
-      printf("No .debug_frame section, listing .eh_frame instead\n");
-      fdeMap=readDebugFrame(patch,true);
+      if(patch->isPO)
+      {
+        death("Unable to read frame info, can't print info\n");
+      }
+      if(!isFlag(EKCF_EH_FRAME))
+      {
+        //most binaries have .eh_frame but no .debug_frame
+        printf("No .debug_frame section, listing .eh_frame instead\n");
+        fdeMap=readDebugFrame(patch,true);
+      }
     }
     if(!fdeMap)
     {
