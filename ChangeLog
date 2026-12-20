@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Reject PIE targets, and build the hot-patch tests with -no-pie
+
 	Read DW_FORM_sec_offset attributes
 
 	Make the /tmp/katana-USER work directory private

@@ -770,6 +770,17 @@ void katanaPLT()
 
 void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
 {
+  //patch application uses the link-time addresses of the target, so
+  //a position-independent executable loaded elsewhere cannot be patched
+  GElf_Ehdr targetEhdr;
+  if(!gelf_getehdr(targetBin_->e,&targetEhdr))
+  {
+    death("cannot read the ELF header of the target\n");
+  }
+  if(ET_DYN==targetEhdr.e_type)
+  {
+    death("the target is a position-independent executable (ET_DYN), which Katana cannot patch yet. Build it with -no-pie\n");
+  }
   startPtrace(pid);
   targetBin=targetBin_;
   
