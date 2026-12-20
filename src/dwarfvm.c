@@ -598,7 +598,7 @@ void pushDWVMStack(word_t** stack,int* stackLen,int* stackAlloced,word_t value)
   if(*stackLen+1==*stackAlloced)
   {
     *stackAlloced=max(2*(*stackAlloced),2);
-    *stack=realloc(stack,*stackAlloced);
+    *stack=realloc(*stack,*stackAlloced*sizeof(word_t));
     MALLOC_CHECK(*stack);
   }
   (*stack)[*stackLen]=value;
@@ -612,7 +612,7 @@ word_t evaluateDwarfExpression(byte* bytes,int len,word_t* startingStack,int sta
   word_t* stack=zmalloc(stackAlloced*sizeof(word_t));//alloc more as needed
   if(stackLen)
   {
-    memcpy(stack,startingStack,stackLen);
+    memcpy(stack,startingStack,stackLen*sizeof(word_t));
   }
   
   for(int cnt=0;cnt<len;)
@@ -633,7 +633,9 @@ word_t evaluateDwarfExpression(byte* bytes,int len,word_t* startingStack,int sta
       death("Dwarf expression operand %i not supported yet\n",(int)op);
     }
   }
-  return popDWVMStack(stack,&stackLen);
+  word_t result=popDWVMStack(stack,&stackLen);
+  free(stack);
+  return result;
 }
 
 void cleanupDwarfVM()
