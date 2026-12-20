@@ -76,4 +76,4 @@ make check LIBS=-lm
 
 ## Authors and license
 
-See [AUTHORS](AUTHORS). The source files state that Katana is free software under the GNU General Public License, version 2 or later. [LICENSE](LICENSE) and [COPYING](COPYING) hold the Dartmouth College attribution terms and the text of the GNU General Public License, version 3.
+See [AUTHORS](AUTHORS). Katana is free software under the GNU General Public License, version 2 or (at your option) any later version, with the Dartmouth College attribution terms. [LICENSE](LICENSE) and [COPYING](COPYING) hold both. KatanaPlugin is under the Apache License 2.0, in [KatanaPlugin/LICENSE](KatanaPlugin/LICENSE).

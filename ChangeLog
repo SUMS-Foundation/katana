@@ -1,3 +1,10 @@
+2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	* LICENSE, COPYING: License Katana under the GNU General Public
+	License, version 2 or (at your option) any later version, with the
+	Dartmouth College terms. Ship the GPLv2 text.
+	* README.md: State the license accordingly.
+
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Version 0.3.0e.
