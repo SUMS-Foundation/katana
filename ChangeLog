@@ -1,137 +1,54 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
-	* LICENSE, COPYING: License Katana under the GNU General Public
-	License, version 2 or (at your option) any later version, with the
-	Dartmouth College terms. Ship the GPLv2 text.
-	* README.md: State the license accordingly.
-	* KatanaPlugin/src/main/help/help/TOC_Source.xml: List the Katana
-	Plugin help page under Ghidra Functionality in the help contents.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java
-	(KatanaPlugin): Use the help anchor Katana_Plugin. Describe the
-	plugin as editing .eh_frame as Dwarfscript and patching ELF files.
-	* KatanaPlugin/src/main/help/help/topics/katanaplugin/help.html: Name
-	the top anchor Katana_Plugin.
-	* KatanaPlugin/README.md: State Katana's license as GPL version 2 or
-	later.
-	* src/commandLine.c (printUsage): New function. Print the version
-	and a summary of the command-line modes.
-	(configureFromCommandLine): Print the usage summary for -h. Add -V,
-	which prints the version.
-	* doc/katana.man (SYNOPSIS): Document -h and -V.
-	* configure.ac (AC_INIT): Set the bug-report address to the GitHub
-	issues page.
-	* configure: Regenerate.
-	* src/dwarfvm.c (evaluateInstructionsToRules): Advance the location
-	for DW_CFA_advance_loc4. Skip DW_CFA_GNU_args_size. Apply
-	DW_CFA_def_cfa_offset_sf to the CFA rule, scaled by the data
-	alignment factor. Record DW_CFA_def_cfa_expression as an expression
-	rule for the CFA. Free the rule key after the instruction is
-	applied, so that DW_CFA_restore looks up a live key.
-	(generatePatchesFromFDEAndState): Stop with an error when the CFA is
-	given by an expression.
-	* src/register.c (printRule): Print expression rules.
-	* tests/dwarf/infoeh: New test. Run "info eh" on a C++ program and
-	check that the .plt FDE's DW_CFA_def_cfa_expression is printed.
-	* tests/dwarf/Makefile.am (SUBDIRS): Add infoeh.
-	* tests/dwarf/run_tests.sh: Run infoeh first.
-	* configure.ac (AC_CONFIG_FILES): Add tests/dwarf/infoeh/Makefile.
-	* configure, tests/dwarf/Makefile.in: Regenerate.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaScripts.java
-	(importName): New method. Build the name of an imported patched
-	program, with path separators replaced by "_".
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java
-	(startImport): Load a copy of patched.elf named like the project
-	file, so that the imported program has that name.
-	* KatanaPlugin/src/test/java/katanaplugin/KatanaScriptsTest.java
-	(importNameIsOneFileName): New test.
+	Name programs imported by KatanaPlugin after their project file
+
+2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Fix "info eh" on DW_CFA_def_cfa_expression, DW_CFA_advance_loc4,
+	DW_CFA_GNU_args_size and DW_CFA_def_cfa_offset_sf, and add a test
+
+2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Add -V and a -h usage summary, and report bugs to the GitHub issues
+	page
+
+2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Remove unused Ghidra template files from KatanaPlugin, and fill in its
+	help contents entry and description
+
+2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	License Katana under the GPL version 2 or later
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Version 0.3.0e.
 
-	* configure.ac (AC_INIT): Set the version to 0.3.0e.
-	* configure: Regenerate.
-	* KatanaPlugin/extension.properties (description): Start with
-	KatanaPlugin 0.3.0e.
-	* src/shell/shell.cpp (doShell): Return 1 in file mode when the
-	file cannot be opened or parsed, or when a command fails, and 0
-	otherwise. Interactive and pipe mode return 0.
-	* src/shell/shell.h (doShell): Return int.
-	* src/katana.c (main): Exit with the status of doShell in shell
-	mode.
-	* src/shell/shell.cpp (doShell): Line-buffer stdout when stdin is
-	not a terminal.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java: List the
-	plugin in the Miscellaneous package and the Analysis category. Show
-	status messages in English. Log the Shell button as "Shell clicked".
-	Remove the unused shellHandler method and unused imports.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaScripts.java: New
-	file. Build the Emit, Replace and shell scripts. Quote paths and
-	reject a path that holds a double quote, a backslash or a line
-	break. Replace only the compiled sections that the target ELF file
-	has, read from its section headers.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaRunner.java: New
-	file. Find the katana executable and run a script with a timeout
-	and cancellation.
-	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java: Copy
-	the program's ELF file to input.elf in the work directory and name
-	only work-directory files in scripts. Take the file from the
-	import path, then from the file bytes stored in the program, then
-	from a file chooser. Add the tool options "Katana executable" and
-	"Katana timeout (seconds)". Run Emit, Replace and Import as
-	background tasks with the buttons disabled. Delete each expected
-	output before a run, and report a failure when Katana exits
-	nonzero, prints a failure line, or writes no output. Import the
-	patched file with ProgramLoader into the project folder
-	/katana-patched and open it. Clear the editor when the active
-	program changes, and refuse Replace on Dwarfscript from another
-	program. Close the shell by closing its input, then kill it after
-	two seconds. Close the shell and delete the work directory when the
-	plugin is removed.
-	* KatanaPlugin/src/test/java/katanaplugin/KatanaScriptsTest.java:
-	New file. Test script text, path rejection, section selection and
-	ELF section-name reading.
-	* KatanaPlugin/src/test/java/katanaplugin/KatanaRoundTripTest.java:
-	New file. Patch a C and a C++ program with the Emit and Replace
-	scripts and run them. Skip when katana, cc or c++ is missing.
-	* KatanaPlugin/build.gradle: Run the tests with JUnit 4.13.2 from
-	Maven Central.
-	* KatanaPlugin/README.md: Describe the Katana requirement, the tool
-	options and the tests.
-	* KatanaPlugin/src/main/help/help/topics/katanaplugin/help.html:
-	Describe the buttons and the tool options.
+2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Run Katana from KatanaPlugin in the background with a timeout, quote
+	paths in its scripts, report Katana failures, and add plugin tests
+
+2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Exit with status 1 when a Katana script fails
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Version 0.3.0d.
 
-	* configure.ac (AC_INIT): Set the version to 0.3.0d.
-	* configure: Regenerate.
-	* KatanaPlugin/README.md: Describe the plugin and how to build it.
+2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Add KatanaPlugin, a Ghidra extension to edit .eh_frame as Dwarfscript
 
 2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
-	* KatanaPlugin: New Ghidra extension. It adds a panel that runs
-	Katana on the current program to emit, edit and replace .eh_frame
-	as Dwarfscript, and opens a Katana shell.
+	Fix the type table and action records written to .gcc_except_table
 
 2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
-	* src/exceptTable.c (buildExceptTableRawData): Compute the location
-	of each type-table entry from the current buffer offset, so that
-	every DW_EH_PE_pcrel entry decodes to its own type_info. A function
-	with four catch clauses runs correctly after a Dwarfscript round
-	trip (tested with GCC 13.3.0 on x86_64, PIE).
-	Encode the forward displacement of action records with
-	addSlebToGrowingBuffer, as for backward displacements.
-	* src/shell/shell.l, src/shell/shell.y: Rename the shell lexer
-	globals lineNumber, savedVarName, savedString, savedInt and
-	returnedEOFAlready to ks_* with #define. The dwarfscript parser
-	defines savedString and savedInt too, and the two definitions fail
-	to link under the -fno-common default of GCC 10 and later.
-	* configure, aclocal.m4, config.guess, config.sub, compile, depcomp,
-	install-sh, missing, test-driver, Makefile.in: Regenerate with
-	autoconf 2.71 and automake 1.16.5.
+	Fix the link failure under the -fno-common default of GCC 10 and later
 
 2025-11-25  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
