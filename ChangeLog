@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Locate FDE augmentation data without a byte search
+
 	Fix the DWARF expression stack in dwarfvm.c
 
 	Patch programs built with -fno-plt

@@ -726,36 +726,15 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
 
     if(elf->callFrameInfo.isEHFrame && augdataLen)
     {
-      //find the address of the augmentation data, because we'll need it
-      addr_t augDataOffset=0;
-      int iterationOffset=0;
-      while(true)
+      //libdwarf returns the augmentation data as a pointer into the
+      //same section buffer as the FDE bytes
+      byte* augStart=(byte*)augdata;
+      byte* fdeStart=(byte*)fdeBytes;
+      if(augStart<=fdeStart || augStart+augdataLen>fdeStart+fdeBytesLength)
       {
-        byte* ptr=memchr(fdeBytes+iterationOffset,augdata[0],fdeBytesLength);
-        if(!ptr)
-        {
-          death("Augmentation data seemingly does not exist when scanning raw data!\n");
-        }
-        bool isMatch=true;
-        for(int j=1;j<augdataLen;j++)
-        {
-          if(augdata[j]!=ptr[j])
-          {
-            isMatch=false;
-            break;
-          }
-        }
-        if(isMatch)
-        {
-          augDataOffset=fdeOffset+ptr-(byte*)fdeBytes;
-          break;
-        }
-        else
-        {
-          iterationOffset=ptr-(byte*)fdeBytes+1;
-          continue;
-        }
+        death("FDE augmentation data at offset 0x%x lies outside the FDE\n",(uint)fdeOffset);
       }
+      addr_t augDataOffset=fdeOffset+(augStart-fdeStart);
       //turn the offset into an address
       addr_t augDataAddr=elf->callFrameInfo.ehAddress+augDataOffset;
       parseFDEAugmentationData(elf->callFrameInfo.fdes+i,augDataAddr,

@@ -540,11 +540,12 @@ ExceptTable parseExceptFrame(Elf_Scn* scn,addr_t* lsdaPointers,int numLSDAPointe
   word_t offset=0;
   for(int lsdaPtrIdx=0;lsdaPtrIdx<numLSDAPointers;lsdaPtrIdx++)
   {
-    offset=lsdaPointers[lsdaPtrIdx] - sectionAddress;
-    if(offset < 0 || offset > data->d_size)
+    if(lsdaPointers[lsdaPtrIdx] < sectionAddress ||
+       lsdaPointers[lsdaPtrIdx] - sectionAddress >= data->d_size)
     {
       death("Failed to parse except table, request for LSDA pointer outside allowable range\n");
     }
+    offset=lsdaPointers[lsdaPtrIdx] - sectionAddress;
     byte* bytes=data->d_buf+offset;
     
     //increase the number of LSDAs
