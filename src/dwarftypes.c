@@ -96,6 +96,21 @@ int readAttributeAsInt(Dwarf_Attribute attr)
   dwarf_whatform(attr,&form,&err);
   switch(form)
   {
+  case DW_FORM_sec_offset:
+    //DWARF 4 section offsets (e.g. DW_AT_MIPS_fde as written by
+    //dwarf_add_frame_fde). dwarf_formudata does not accept this form
+    {
+      Dwarf_Off off=0;
+      Dwarf_Error offErr=NULL;
+      int res=dwarf_global_formref(attr,&off,&offErr);
+      if(DW_DLV_OK!=res)
+      {
+        death("Unable to read DW_FORM_sec_offset attribute: %s\n",
+              DW_DLV_ERROR==res?dwarf_errmsg(offErr):"no entry");
+      }
+      result=(int)off;
+    }
+    break;
   case DW_FORM_data1:
   case DW_FORM_data2:
   case DW_FORM_data4:

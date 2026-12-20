@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Read DW_FORM_sec_offset attributes
+
 	Make the /tmp/katana-USER work directory private
 
 	Fix -s, unknown options and -r, and document -H and -r
