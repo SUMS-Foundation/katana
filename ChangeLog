@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Patch programs built with -fno-plt
+
 	Write R_X86_64_32S relocations as 4 bytes
 
 	Apply DWARF relocations only for relocatable objects

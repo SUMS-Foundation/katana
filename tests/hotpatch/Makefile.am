@@ -1,3 +1,3 @@
 include Makefile_vars
 export AM_CFLAGS
-SUBDIRS=t1_basic t1_basic_classic t2_nested_types t3_multiple_cu t4_new_var t5_pointers t6_unions_enums t7_const
+SUBDIRS=t1_basic t1_basic_classic t1_basic_noplt t2_nested_types t3_multiple_cu t4_new_var t5_pointers t6_unions_enums t7_const

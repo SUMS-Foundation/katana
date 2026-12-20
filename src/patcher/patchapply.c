@@ -654,6 +654,13 @@ void katanaPLT()
   //32-bit calls in .text/etc will work correctly after we've relocated other
   //sections. Eventually we will also allow adding in new symbols
 
+  if(!targetBin->sectionIndices[ERS_PLT])
+  {
+    //built with -fno-plt: calls go through the GOT directly, and
+    //relocations against the GOT use the target's own GOT
+    logprintf(ELL_INFO_V1,ELS_PATCHAPPLY,"target has no .plt, not copying the PLT and GOT\n");
+    return;
+  }
   GElf_Shdr shdr;
   getShdrByERS(targetBin,ERS_GOT,&shdr);
   addr_t oldGOTAddress=shdr.sh_addr;
@@ -932,12 +939,19 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
     amount+=shdr.sh_size;
   }
   //include their sizes so we can use ALTPLT/EXTPLT technique from ERESI/Elfsh
-  getShdrByERS(targetBin,ERS_GOT,&shdr);
-  amount+=shdr.sh_size;
-  getShdrByERS(targetBin,ERS_PLT,&shdr);
-  amount+=shdr.sh_size;
-  getShdrByERS(targetBin,ERS_GOTPLT,&shdr);
-  amount+=shdr.sh_size;
+  //(programs built with -fno-plt have no .plt, katanaPLT then copies nothing)
+  if(targetBin->sectionIndices[ERS_PLT])
+  {
+    getShdrByERS(targetBin,ERS_GOT,&shdr);
+    amount+=shdr.sh_size;
+    getShdrByERS(targetBin,ERS_PLT,&shdr);
+    amount+=shdr.sh_size;
+    if(targetBin->sectionIndices[ERS_GOTPLT])
+    {
+      getShdrByERS(targetBin,ERS_GOTPLT,&shdr);
+      amount+=shdr.sh_size;
+    }
+  }
   if(getSectionByName(targetBin,".plt.sec"))
   {
     getShdr(getSectionByName(targetBin,".plt.sec"),&shdr);

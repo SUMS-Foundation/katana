@@ -203,6 +203,7 @@ int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
   return count;
 }
 
+#if defined(KATANA_X86_64_ARCH)
 //the address of the GOT slot that a 16-byte PLT entry at entryAddr jumps
 //through, or 0 if the entry has no such jmp
 static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
@@ -269,6 +270,22 @@ static addr_t findGotSlotForSym(ElfInfo* e,Elf_Scn* relocScn,int symIdx,int relo
   return 0;
 }
 
+addr_t getGOTSlotForSym(ElfInfo* e,int symIdx)
+{
+  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
+  addr_t slot=findGotSlotForSym(e,pltRelScn,symIdx,R_X86_64_JUMP_SLOT);
+  if(!slot)
+  {
+    slot=findGotSlotForSym(e,getSectionByName(e,".rela.dyn"),symIdx,R_X86_64_GLOB_DAT);
+  }
+  if(!slot)
+  {
+    death("could not find a GOT slot for symbol %i\n",symIdx);
+  }
+  return slot;
+}
+#endif
+
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
 {
 #if defined(KATANA_X86_64_ARCH)
@@ -276,7 +293,8 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   //through it. This works for every PLT layout: classic, CET (calls go
   //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
   //binding. Katana's copies (.katana) are preferred when they exist
-  addr_t slot=findGotSlotForSym(e,getSectionByERS(e,ERS_RELX_PLT),symIdx,R_X86_64_JUMP_SLOT);
+  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
+  addr_t slot=findGotSlotForSym(e,pltRelScn,symIdx,R_X86_64_JUMP_SLOT);
   if(slot)
   {
     char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
@@ -404,10 +422,21 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
     //referenced in .rel.plt
     idx_t symIdxDynamic=reindexSymbol(rel->e,rel->e,symIdx,ESFF_FUZZY_MATCHING_OK | ESFF_NEW_DYNAMIC);
 
+    byte relocType=rel->relocType;
+#if defined(KATANA_X86_64_ARCH)
+    if(R_X86_64_GOTPCREL==relocType || R_X86_64_GOTPCRELX==relocType ||
+       R_X86_64_REX_GOTPCRELX==relocType)
+    {
+      //code built with -fno-plt calls through the GOT slot itself:
+      //G+GOT+A-P, 4 bytes, without relaxing the instruction
+      newAddrAccessed=getGOTSlotForSym(rel->e,symIdxDynamic)+rel->r_addend-rel->r_offset;
+      bytesInAddr=4;
+      goto write;
+    }
+#endif
     newAddrAccessed=getPLTEntryForSym(rel->e,symIdxDynamic);
     logprintf(ELL_INFO_V2,ELS_RELOCATION,"Relocated address at 0x%x to 0x%x, after PLT lookup\n",(uint)addrToBeRelocated,newAddrAccessed);
     //may have to do some additional fixups
-    byte relocType=rel->relocType;
     //use if structure rather than switch b/c of duplicate
     //case values
     if(R_386_PC32==relocType || R_X86_64_PC32==relocType)
@@ -469,6 +498,9 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
 
   }
 
+#if defined(KATANA_X86_64_ARCH)
+ write:
+#endif
   //printf("section with name %s has flags %li\n",getScnHdrString(rel->e,shdr.sh_name),shdr.sh_flags);
   if(IN_MEM & type && shdr.sh_flags & SHF_ALLOC)
   {

@@ -74,10 +74,14 @@
 //todo: this may be more architecture-specific than I'd like
 addr_t locateLinkMap(ElfInfo* e)
 {
-  //go through all the dynamic entries until we find PLTGOT
-  //which is where the GOT is stored
-  //note: this is platform/OS specific, not in ELF standard
+  //the dynamic linker stores the address of its r_debug structure in
+  //the DT_DEBUG entry of the in-memory .dynamic, and r_debug.r_map is
+  //the head of the link map. This works with lazy binding, -z now and
+  //programs built with -fno-plt (no DT_PLTGOT). GOT[1] only holds the
+  //link map with lazy binding, so it is the fallback
   Elf_Data* data=getDataByERS(e,ERS_DYNAMIC);
+  GElf_Shdr dynShdr;
+  getShdrByERS(e,ERS_DYNAMIC,&dynShdr);
   int numEntries=data->d_size/sizeof(ElfXX_Dyn);
   addr_t gotAddr=0;
   for(int i=0;i<numEntries;i++)
@@ -91,12 +95,27 @@ addr_t locateLinkMap(ElfInfo* e)
     {
       gotAddr=dyn.d_un.d_ptr;
     }
+    else if(dyn.d_tag==DT_DEBUG)
+    {
+      //the file holds 0 here, read the value the dynamic linker wrote
+      ElfXX_Dyn memDyn;
+      memcpyFromTarget((byte*)&memDyn,dynShdr.sh_addr+i*sizeof(ElfXX_Dyn),sizeof(memDyn));
+      if(DT_DEBUG==memDyn.d_tag && memDyn.d_un.d_ptr)
+      {
+        struct r_debug rdebug;
+        memcpyFromTarget((byte*)&rdebug,memDyn.d_un.d_ptr,sizeof(rdebug));
+        if(rdebug.r_map)
+        {
+          return (addr_t)rdebug.r_map;
+        }
+      }
+    }
   }
-  //todo: make sure it's always got[1] where this is stored,
-  //this may be architecture-specific
-
-  //ok, so we have the address of got. got[1] stores the address
-  //of the linkmap. Get it.
+  if(!gotAddr)
+  {
+    death("cannot find the link map of the target: no DT_DEBUG value and no DT_PLTGOT\n");
+  }
+  //got[1] stores the address of the linkmap with lazy binding
   addr_t result;
   memcpyFromTarget((byte*)&result,gotAddr+sizeof(addr_t),sizeof(addr_t));
   return result;
