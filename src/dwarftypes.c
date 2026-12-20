@@ -1285,7 +1285,7 @@ void* addSubroutineType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   }
   if(!isPrototype)
   {
-    death("non-prototype subroutine found, James doesn't yet know what to do with these\n");
+    death("non-prototype subroutine types are not supported yet\n");
   }
 
   TypeInfo* type=zmalloc(sizeof(TypeInfo));

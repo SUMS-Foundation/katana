@@ -184,7 +184,7 @@ bool compareTypesAndGenTransforms(TypeInfo* a,TypeInfo* b)
         logprintf(ELL_WARN,ELS_TYPEDIFF,"Generating type transformation for array %s/%s by assuming anything new has been put on the end of the array. This may not be what you want\n",a->name,b->name);
         if(a->lowerBounds[i] != b->lowerBounds[i])
         {
-          death("haven't actually figured out how to properly write a type transformer for arrays changing lower bound yet. Poke James to do this\n");
+          death("type transformers for arrays whose lower bound changes are not supported yet\n");
         }
         break;
       }

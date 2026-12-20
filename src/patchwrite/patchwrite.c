@@ -429,7 +429,7 @@ List* getTypeTransformationInfoForCU(CompilationUnit* cuOld,CompilationUnit* cuN
           }
           else if(symOld.st_shndx!=symNew.st_shndx)
           {
-            death("This isn't implemented yet, poke James to implement it\n");
+            death("variables that move to another section are not supported yet\n");
             //todo: what if just one is undefined/common?
           }
             //todo: handle SHN_ABS properly
@@ -721,7 +721,7 @@ void writeTypeAndFuncTransformationInfo(ElfInfo* patchee,ElfInfo* patched)
 //and writes it all out
 void writeAllTypeAndFuncTransformationInfo(ElfInfo* elf)
 {
-  death("This function isn't written yet b/c James is an idiot\n");
+  death("writeAllTypeAndFuncTransformationInfo is not implemented yet\n");
 }
 
 
