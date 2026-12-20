@@ -107,8 +107,8 @@ am_lebtest_OBJECTS = lebtest-lebtest.$(OBJEXT) \
 	../../src/lebtest-leb.$(OBJEXT) \
 	../../src/util/lebtest-util.$(OBJEXT)
 lebtest_OBJECTS = $(am_lebtest_OBJECTS)
-lebtest_LDADD = $(LDADD)
-lebtest_LINK = $(CCLD) $(lebtest_CFLAGS) $(CFLAGS) $(lebtest_LDFLAGS) \
+lebtest_DEPENDENCIES =
+lebtest_LINK = $(CCLD) $(lebtest_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) \
 	$(LDFLAGS) -o $@
 am_listsort_OBJECTS = listsort-listsort.$(OBJEXT) \
 	../../src/util/listsort-list.$(OBJEXT)
@@ -293,7 +293,7 @@ listsort_CFLAGS = $(COMMON_CFLAGS)
 lebtest_CFLAGS = $(COMMON_CFLAGS)
 listsort_SOURCES = listsort.c ../../src/util/list.c
 lebtest_SOURCES = lebtest.c ../../src/leb.c ../../src/util/util.c
-lebtest_LDFLAGS = -lm
+lebtest_LDADD = -lm
 all: all-am
 
 .SUFFIXES:

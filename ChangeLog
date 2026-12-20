@@ -1,23 +1,17 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
-	Name programs imported by KatanaPlugin after their project file
+	Fix the lebtest link and the passthrough test program
 
-2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+	Name programs imported by KatanaPlugin after their project file
 
 	Fix "info eh" on DW_CFA_def_cfa_expression, DW_CFA_advance_loc4,
 	DW_CFA_GNU_args_size and DW_CFA_def_cfa_offset_sf, and add a test
 
-2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
-
 	Add -V and a -h usage summary, and report bugs to the GitHub issues
 	page
 
-2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
-
 	Remove unused Ghidra template files from KatanaPlugin, and fill in its
 	help contents entry and description
-
-2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	License Katana under the GPL version 2 or later
 

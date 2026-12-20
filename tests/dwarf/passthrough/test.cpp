@@ -10,6 +10,7 @@ int foo()
   {
     printf("foo caught int %i\n",a);
   }
+  return 0;
 }
 
 

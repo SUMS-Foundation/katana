@@ -7,4 +7,4 @@ lebtest_CFLAGS=$(COMMON_CFLAGS)
 listsort_SOURCES=listsort.c ../../src/util/list.c
 
 lebtest_SOURCES=lebtest.c ../../src/leb.c ../../src/util/util.c
-lebtest_LDFLAGS=-lm
+lebtest_LDADD=-lm
