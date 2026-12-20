@@ -125,7 +125,7 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);
 int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets);
 
 //the GOT slot of dynamic symbol symIdx, from its JUMP_SLOT or GLOB_DAT
-//relocation (x86-64). Dies if there is none
+//relocation. Dies if there is none
 addr_t getGOTSlotForSym(ElfInfo* e,int symIdx);
 
 //get the section containing relocations for the given function
