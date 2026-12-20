@@ -22,7 +22,6 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -72,7 +71,7 @@ public final class KatanaScripts {
 
 	/** Script for the Emit button: writes the .eh_frame of elf as Dwarfscript to dsOut. */
 	public static String emitScript(Path elf, Path dsOut) {
-		return "$elf = load " + quote(elf) + "\n" +
+		return shellPreload(elf) +
 			"dwarfscript emit \".eh_frame\" $elf " + quote(dsOut) + "\n";
 	}
 
@@ -91,7 +90,7 @@ public final class KatanaScripts {
 	public static String replaceScript(Path elf, Path dsIn, Set<String> targetSections,
 			Path out) {
 		StringBuilder sb = new StringBuilder();
-		sb.append("$elf = load ").append(quote(elf)).append('\n');
+		sb.append(shellPreload(elf));
 		sb.append("$arr = dwarfscript compile ").append(quote(dsIn)).append('\n');
 		int replaced = 0;
 		for (int i = 0; i < COMPILED_SECTIONS.size(); i++) {
@@ -130,16 +129,7 @@ public final class KatanaScripts {
 	 * Katana builds that exit 0 after a failure still print these lines.
 	 */
 	public static List<String> failureLines(String log) {
-		List<String> lines = new ArrayList<>();
-		for (String line : log.split("\n")) {
-			for (String marker : FAILURE_MARKERS) {
-				if (line.contains(marker)) {
-					lines.add(line);
-					break;
-				}
-			}
-		}
-		return lines;
+		return log.lines().filter(l -> FAILURE_MARKERS.stream().anyMatch(l::contains)).toList();
 	}
 
 	/**
@@ -156,18 +146,16 @@ public final class KatanaScripts {
 			if (ident.getInt(0) != 0x464c457f) { // "\x7fELF" read little-endian
 				throw new IOException("Not an ELF file: " + elf);
 			}
-			boolean is64;
-			switch (ident.get(4)) {
-				case 1 -> is64 = false;
-				case 2 -> is64 = true;
+			boolean is64 = switch (ident.get(4)) {
+				case 1 -> false;
+				case 2 -> true;
 				default -> throw new IOException("Unknown ELF class in " + elf);
-			}
-			ByteOrder order;
-			switch (ident.get(5)) {
-				case 1 -> order = ByteOrder.LITTLE_ENDIAN;
-				case 2 -> order = ByteOrder.BIG_ENDIAN;
+			};
+			ByteOrder order = switch (ident.get(5)) {
+				case 1 -> ByteOrder.LITTLE_ENDIAN;
+				case 2 -> ByteOrder.BIG_ENDIAN;
 				default -> throw new IOException("Unknown ELF byte order in " + elf);
-			}
+			};
 
 			ByteBuffer eh = read(ch, 0, is64 ? 64 : 52, fileSize, order);
 			long shoff = is64 ? eh.getLong(0x28) : Integer.toUnsignedLong(eh.getInt(0x20));

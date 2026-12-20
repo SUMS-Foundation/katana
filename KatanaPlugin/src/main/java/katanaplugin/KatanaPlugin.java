@@ -17,11 +17,10 @@ package katanaplugin;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.io.BufferedReader;
+import java.awt.Font;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
@@ -80,6 +79,8 @@ public class KatanaPlugin extends ProgramPlugin {
 	static final String OPTION_KATANA_PATH = "Katana executable";
 	static final String OPTION_TIMEOUT = "Katana timeout (seconds)";
 	static final String PATCHED_FOLDER = "/katana-patched";
+	static final int DEFAULT_TIMEOUT = 300;
+	private static final Font MONO_FONT = new Font("Monospaced", Font.PLAIN, 12);
 
 	private KatanaProvider provider;
 
@@ -102,7 +103,7 @@ public class KatanaPlugin extends ProgramPlugin {
 		HelpLocation help = new HelpLocation(getClass().getPackage().getName(), "Options");
 		options.registerOption(OPTION_KATANA_PATH, "", help,
 			"Path to the katana executable. Leave empty to run katana from PATH.");
-		options.registerOption(OPTION_TIMEOUT, 300, help,
+		options.registerOption(OPTION_TIMEOUT, DEFAULT_TIMEOUT, help,
 			"Seconds to wait for an Emit or Replace run before stopping Katana.");
 		provider.programActivated(getCurrentProgram());
 	}
@@ -128,7 +129,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	}
 
 	int getTimeoutOption() {
-		return tool.getOptions(OPTIONS_CATEGORY).getInt(OPTION_TIMEOUT, 300);
+		return tool.getOptions(OPTIONS_CATEGORY).getInt(OPTION_TIMEOUT, DEFAULT_TIMEOUT);
 	}
 
 	private static class KatanaProvider extends ComponentProvider {
@@ -159,10 +160,9 @@ public class KatanaPlugin extends ProgramPlugin {
 		private Program patchedProgram;
 		private boolean busy;
 
-		private boolean shellOpen;
+		/** The running Katana shell, or null when the shell is closed. */
 		private Process shellProc;
 		private BufferedWriter shellStdin;
-		private Thread shellPump;
 
 		KatanaProvider(KatanaPlugin plugin, String owner) {
 			super(plugin.getTool(), "Katana Plugin", owner);
@@ -180,7 +180,7 @@ public class KatanaPlugin extends ProgramPlugin {
 			top.add(btnShell);
 
 			editor = new JTextArea(18, 80);
-			editor.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
+			editor.setFont(MONO_FONT);
 			editorScroll = new JScrollPane(editor, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
 				ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 			status = new JLabel("Ready.");
@@ -194,7 +194,7 @@ public class KatanaPlugin extends ProgramPlugin {
 			btnReplace.addActionListener(e -> startReplace());
 			btnImport.addActionListener(e -> startImport());
 			btnShell.addActionListener(e -> {
-				if (shellOpen) {
+				if (shellProc != null) {
 					closeShell();
 				}
 				else {
@@ -236,7 +236,7 @@ public class KatanaPlugin extends ProgramPlugin {
 		}
 
 		void dispose() {
-			if (shellOpen) {
+			if (shellProc != null) {
 				closeShell();
 			}
 			deleteWorkDir();
@@ -250,11 +250,23 @@ public class KatanaPlugin extends ProgramPlugin {
 		private void setBusy(boolean b) {
 			Swing.runIfSwingOrRunLater(() -> {
 				busy = b;
-				btnEmit.setEnabled(!b);
-				btnReplace.setEnabled(!b);
-				btnImport.setEnabled(!b);
+				setEditButtonsEnabled(!b);
 				btnShell.setEnabled(!b);
 			});
+		}
+
+		private void setEditButtonsEnabled(boolean enabled) {
+			btnEmit.setEnabled(enabled);
+			btnReplace.setEnabled(enabled);
+			btnImport.setEnabled(enabled);
+		}
+
+		/** Shows c (the editor or the shell console) in the center of the panel. */
+		private void showCenter(JComponent c) {
+			panel.remove(c == editorScroll ? consolePanel : editorScroll);
+			panel.add(c, BorderLayout.CENTER);
+			panel.revalidate();
+			panel.repaint();
 		}
 
 		// ---- work directory and input file ----
@@ -462,18 +474,14 @@ public class KatanaPlugin extends ProgramPlugin {
 				prepareSourceElf(p, monitor);
 				Files.writeString(dsEdit, text, StandardCharsets.UTF_8);
 				Files.deleteIfExists(patchedElf);
-				Swing.runNow(() -> {
-					patchedProgram = null;
-				});
+				Swing.runNow(() -> patchedProgram = null);
 				Set<String> sections = KatanaScripts.readSectionNames(srcElf);
 				runScript(KatanaScripts.replaceScript(srcElf, dsEdit, sections, patchedElf),
 					"replace", monitor);
 				if (!Files.isRegularFile(patchedElf)) {
 					throw new IOException("Katana saved no patched file");
 				}
-				Swing.runNow(() -> {
-					patchedProgram = p;
-				});
+				Swing.runNow(() -> patchedProgram = p);
 				setStatus("Replace OK: patched.elf has " + Files.size(patchedElf) +
 					" bytes. Click Import to open it.");
 			});
@@ -513,9 +521,7 @@ public class KatanaPlugin extends ProgramPlugin {
 					results.save(monitor);
 					Program imported = results.getPrimaryDomainObject(this);
 					try {
-						Swing.runNow(() -> {
-							pm.openProgram(imported);
-						});
+						Swing.runNow(() -> pm.openProgram(imported));
 					}
 					finally {
 						imported.release(this);
@@ -531,7 +537,7 @@ public class KatanaPlugin extends ProgramPlugin {
 			consolePanel = new JPanel(new BorderLayout(4, 4));
 			consoleOut = new JTextArea(18, 80);
 			consoleOut.setEditable(false);
-			consoleOut.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 12));
+			consoleOut.setFont(MONO_FONT);
 			consoleIn = new JTextField();
 			consolePanel.add(new JScrollPane(consoleOut), BorderLayout.CENTER);
 			consolePanel.add(consoleIn, BorderLayout.SOUTH);
@@ -573,44 +579,20 @@ public class KatanaPlugin extends ProgramPlugin {
 				prepareSourceElf(p, TaskMonitor.DUMMY);
 				String preload = KatanaScripts.shellPreload(srcElf);
 
-				ProcessBuilder pb = new ProcessBuilder(katana.toString());
-				pb.directory(workDir.toFile());
-				pb.redirectErrorStream(true);
-				Process proc = pb.start();
+				Process proc = KatanaRunner.start(katana, workDir);
 				shellProc = proc;
 				shellStdin = new BufferedWriter(
 					new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
-				shellPump = new Thread(() -> {
-					try (BufferedReader r = new BufferedReader(
-						new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
-						String line;
-						while ((line = r.readLine()) != null) {
-							appendConsole(line + "\n");
+				KatanaRunner.pumpLines(proc.getInputStream(), line -> appendConsole(line + "\n"),
+					() -> Swing.runLater(() -> {
+						if (shellProc == proc) {
+							status.setText("Shell exited.");
 						}
-					}
-					catch (IOException ignored) {
-						// The process ended.
-					}
-					finally {
-						Swing.runLater(() -> {
-							if (shellOpen && shellProc == proc) {
-								status.setText("Shell exited.");
-							}
-						});
-					}
-				}, "katana-shell-output");
-				shellPump.setDaemon(true);
-				shellPump.start();
+					}), "katana-shell-output");
 
-				panel.remove(editorScroll);
-				panel.add(consolePanel, BorderLayout.CENTER);
-				panel.revalidate();
-				panel.repaint();
+				showCenter(consolePanel);
 				btnShell.setText("Close Shell");
-				btnEmit.setEnabled(false);
-				btnReplace.setEnabled(false);
-				btnImport.setEnabled(false);
-				shellOpen = true;
+				setEditButtonsEnabled(false);
 				status.setText("Katana shell running. $elf holds " + p.getName() + ".");
 
 				writeToShell(preload);
@@ -647,20 +629,13 @@ public class KatanaPlugin extends ProgramPlugin {
 			}
 			shellProc = null;
 			shellStdin = null;
-			shellPump = null;
 		}
 
 		private void closeShell() {
 			stopShellProcess();
-			shellOpen = false;
-			panel.remove(consolePanel);
-			panel.add(editorScroll, BorderLayout.CENTER);
-			panel.revalidate();
-			panel.repaint();
+			showCenter(editorScroll);
 			btnShell.setText("Shell");
-			btnEmit.setEnabled(true);
-			btnReplace.setEnabled(true);
-			btnImport.setEnabled(true);
+			setEditButtonsEnabled(true);
 			status.setText("Shell closed.");
 		}
 	}

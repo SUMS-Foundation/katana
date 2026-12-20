@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Simplify KatanaPlugin
+
 	Simplify command-line, DWARF, PLT/GOT, ptrace and configuration code
 
 	Add a hot-patch test with a GNU-hash-only malloc

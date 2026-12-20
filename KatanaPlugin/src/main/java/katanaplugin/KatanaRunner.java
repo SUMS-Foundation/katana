@@ -18,12 +18,16 @@ package katanaplugin;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Finds the Katana executable and runs Katana scripts. This class has no Ghidra
@@ -48,7 +52,7 @@ public final class KatanaRunner {
 	public static Path findExecutable(String configured) throws IOException {
 		if (configured != null && !configured.isBlank()) {
 			Path p = Path.of(configured.trim());
-			if (Files.isRegularFile(p) && Files.isExecutable(p)) {
+			if (isExecutableFile(p)) {
 				return p;
 			}
 			throw new IOException("Katana executable not found or not executable: " + p);
@@ -60,13 +64,52 @@ public final class KatanaRunner {
 					continue;
 				}
 				Path p = Path.of(dir, "katana");
-				if (Files.isRegularFile(p) && Files.isExecutable(p)) {
+				if (isExecutableFile(p)) {
 					return p;
 				}
 			}
 		}
 		throw new IOException("katana is not on PATH. Set its path in the tool options " +
 			"(Edit > Tool Options > Katana).");
+	}
+
+	private static boolean isExecutableFile(Path p) {
+		return Files.isRegularFile(p) && Files.isExecutable(p);
+	}
+
+	/** Starts Katana with args in workDir, with stderr merged into stdout. */
+	public static Process start(Path katana, Path workDir, String... args) throws IOException {
+		List<String> cmd = new ArrayList<>();
+		cmd.add(katana.toString());
+		cmd.addAll(List.of(args));
+		return new ProcessBuilder(cmd).directory(workDir.toFile()).redirectErrorStream(true)
+				.start();
+	}
+
+	/**
+	 * Starts a daemon thread that passes each line of in to sink, then runs
+	 * onEnd when in ends or fails (e.g. because the process was killed).
+	 */
+	public static Thread pumpLines(InputStream in, Consumer<String> sink, Runnable onEnd,
+			String name) {
+		Thread t = new Thread(() -> {
+			try (BufferedReader r =
+				new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+				String line;
+				while ((line = r.readLine()) != null) {
+					sink.accept(line);
+				}
+			}
+			catch (IOException e) {
+				// The process ended or was killed; the lines so far were passed on.
+			}
+			finally {
+				onEnd.run();
+			}
+		}, name);
+		t.setDaemon(true);
+		t.start();
+		return t;
 	}
 
 	/**
@@ -83,29 +126,15 @@ public final class KatanaRunner {
 	 */
 	public static Result run(Path katana, Path workDir, Path script, long timeoutSeconds,
 			BooleanSupplier cancelled) throws IOException, InterruptedException {
-		ProcessBuilder pb = new ProcessBuilder(katana.toString(), script.toString());
-		pb.directory(workDir.toFile());
-		pb.redirectErrorStream(true);
-		Process p = pb.start();
+		Process p = start(katana, workDir, script.toString());
 		p.getOutputStream().close();
 
 		StringBuilder log = new StringBuilder();
-		Thread pump = new Thread(() -> {
-			try (BufferedReader r = new BufferedReader(
-				new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = r.readLine()) != null) {
-					synchronized (log) {
-						log.append(line).append('\n');
-					}
-				}
+		Thread pump = pumpLines(p.getInputStream(), line -> {
+			synchronized (log) {
+				log.append(line).append('\n');
 			}
-			catch (IOException e) {
-				// The process was killed; the log so far is kept.
-			}
-		}, "katana-output");
-		pump.setDaemon(true);
-		pump.start();
+		}, () -> {}, "katana-output");
 
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
 		boolean wasCancelled = false;
