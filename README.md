@@ -5,6 +5,8 @@ Katana is an ELF and DWARF manipulation tool for Linux userland programs. It has
 1. Hot patching. Katana builds a patch object from the old and new object trees of a program and applies it to the running process with ptrace.
 2. Exception-handling editing. Katana emits a program's `.eh_frame` and `.gcc_except_table` sections as Dwarfscript (a text form of the DWARF call frame information and exception tables), compiles edited Dwarfscript back, and replaces the sections in the ELF file.
 
+Katana works on object files and executables and needs no access to source code. Its shell follows the style of [ERESI](https://github.com/thorkill/eresi), and it is built as a general ELF manipulation framework that can be extended for other uses.
+
 The `KatanaPlugin/` directory holds a Ghidra extension that runs Katana from inside Ghidra. See [KatanaPlugin/README.md](KatanaPlugin/README.md).
 
 ## Building
@@ -70,7 +72,7 @@ make check LIBS=-lm
 1. Ashwin Ramaswamy, Sergey Bratus, Sean W. Smith and Michael E. Locasto. "Katana: A Hot Patching Framework for ELF Executables". ARES 2010.
 2. Sergey Bratus, James Oakley, Ashwin Ramaswamy, Sean W. Smith and Michael E. Locasto. "Katana: Towards Patching as a Runtime Part of the Compiler-Linker-Loader Toolchain". International Journal of Secure Software Engineering, 2010.
 3. James Oakley and Sergey Bratus. "Exploiting the Hard-Working DWARF: Trojan and Exploit Techniques with No Native Executable Code". USENIX WOOT 2011.
-4. Rodrigo Rubira Branco, James Oakley and Sergey Bratus. "Overwriting the Exception Handling Cache Pointer: Dwarf Oriented Programming". DEF CON 20, 2012.
+4. Rodrigo Rubira Branco, James Oakley and Sergey Bratus. "Overwriting the Exception Handling Cache Pointer: Dwarf Oriented Programming". DEF CON 20, 2012. The slides, the paper and the demos are at [rrbranco/defcon2012](https://github.com/rrbranco/defcon2012).
 
 ## Authors and license
 
