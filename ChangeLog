@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Share the test programs between the KatanaPlugin tests
+
 	Simplify the PLT entry lookup
 
 	Run the Ghidra integration tests with the KatanaPlugin tests

@@ -4,11 +4,9 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
 import java.awt.Container;
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
 
 import javax.swing.*;
 
@@ -27,12 +25,6 @@ import ghidra.test.TestEnv;
  * and a display (Xvfb works). Skipped without katana on PATH.
  */
 public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest {
-
-	private static final String CXX = "#include <cstdio>\n#include <stdexcept>\n" +
-		"static int f(int x){if(x)throw std::runtime_error(\"e\");return 0;}\n" +
-		"int main(int c,char**){try{f(c);}catch(std::exception&e){std::puts(e.what());}" +
-		"std::puts(\"ok\");return 0;}\n";
-	private static final String C = "#include <stdio.h>\nint main(void){puts(\"hi\");return 0;}\n";
 
 	private TestEnv env;
 	private PluginTool tool;
@@ -64,7 +56,7 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Test
 	public void emitReplaceImportOnCxxProgram() throws Exception {
-		importAndOpen(compile("c++", "t.cpp", CXX, "cxxprog"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.CXX, "cxxprog"));
 		click("Emit");
 		waitForStatus("Emit OK");
 		assertTrue(editorText().length() > 100);
@@ -89,24 +81,24 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 		// The imported program is a real, runnable patched ELF.
 		Path patched = work.resolve("patched-copy");
 		Files.copy(findPatched(), patched);
-		assertEquals("e\nok\n", run(patched));
+		assertEquals("e\nok\n", TestPrograms.run(patched));
 	}
 
 	@Test
 	public void replaceWorksOnCProgramWithoutExceptionTable() throws Exception {
-		importAndOpen(compile("cc", "t.c", C, "cprog"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.C, "cprog"));
 		click("Emit");
 		waitForStatus("Emit OK");
 		click("Replace");
 		waitForStatus("Replace OK");
 		Path patched = work.resolve("patched-copy");
 		Files.copy(findPatched(), patched);
-		assertEquals("hi\n", run(patched));
+		assertEquals("hi\n", TestPrograms.run(patched));
 	}
 
 	@Test
 	public void craftedFileNameDoesNotRunCommands() throws Exception {
-		Path elf = compile("cc", "t.c", C, "foo");
+		Path elf = TestPrograms.compile(work, TestPrograms.C, "foo");
 		Path crafted = work.resolve("foo\"; ! touch pwned #");
 		Files.copy(elf, crafted);
 		importAndOpen(crafted);
@@ -120,7 +112,7 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Test
 	public void emitUsesStoredBytesWhenOriginalFileIsGone() throws Exception {
-		Path elf = compile("c++", "t.cpp", CXX, "gone");
+		Path elf = TestPrograms.compile(work, TestPrograms.CXX, "gone");
 		importAndOpen(elf);
 		Files.delete(elf);
 		click("Emit");
@@ -131,23 +123,21 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Test
 	public void replaceRefusesDwarfscriptFromAnotherProgram() throws Exception {
-		Program a = importAndOpen(compile("c++", "t.cpp", CXX, "progA"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.CXX, "progA"));
 		click("Emit");
 		waitForStatus("Emit OK");
-		Program b = importAndOpen(compile("cc", "t.c", C, "progB"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.C, "progB"));
 		waitForCondition(() -> editorText().isEmpty(), "editor not cleared on program switch");
 		click("Replace");
 		waitForStatus("does not hold Dwarfscript");
-		assertNotNull(a);
-		assertNotNull(b);
 	}
 
 	@Test
 	public void shellShowsOutputWhileOpenAndCloses() throws Exception {
-		importAndOpen(compile("cc", "t.c", C, "shellprog"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.C, "shellprog"));
 		click("Shell");
 		waitForStatus("Katana shell running");
-		JTextArea console = consoleArea();
+		JTextArea console = centerArea();
 		waitForCondition(() -> runSwing(() -> console.getText()).contains("Loaded ELF"),
 			"no Katana output while the shell is open");
 		click("Close Shell");
@@ -156,7 +146,7 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Test
 	public void missingKatanaReportsError() throws Exception {
-		importAndOpen(compile("cc", "t.c", C, "nokatana"));
+		importAndOpen(TestPrograms.compile(work, TestPrograms.C, "nokatana"));
 		tool.getOptions("Katana").setString("Katana executable", "/nonexistent/katana");
 		click("Emit");
 		waitForStatus("Emit failed");
@@ -165,7 +155,7 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 
 	@Test
 	public void replaceUsesSectionsOfTheFileNotBlockNames() throws Exception {
-		Program p = importAndOpen(compile("c++", "t.cpp", CXX, "renamed"));
+		Program p = importAndOpen(TestPrograms.compile(work, TestPrograms.CXX, "renamed"));
 		int tx = p.startTransaction("rename");
 		p.getMemory().getBlock(".eh_frame").setName("my_frames");
 		p.endTransaction(tx, true);
@@ -178,18 +168,6 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 	}
 
 	// ---- helpers ----
-
-	private Path compile(String compiler, String srcName, String source, String outName)
-			throws Exception {
-		Path src = work.resolve(srcName);
-		Files.writeString(src, source);
-		Path out = work.resolve(outName);
-		Process p = new ProcessBuilder(compiler, "-O0", "-o", out.toString(), src.toString())
-				.inheritIO().start();
-		assertTrue(p.waitFor(120, TimeUnit.SECONDS));
-		assertEquals(0, p.exitValue());
-		return out;
-	}
 
 	private Program importAndOpen(Path elf) throws Exception {
 		Program p = env.getGhidraProject().importProgram(elf.toFile());
@@ -221,13 +199,11 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 	}
 
 	private String editorText() {
-		return runSwing(() -> {
-			JScrollPane sp = findComponent((Container) provider.getComponent(), JScrollPane.class);
-			return ((JTextArea) sp.getViewport().getView()).getText();
-		});
+		return runSwing(() -> centerArea().getText());
 	}
 
-	private JTextArea consoleArea() {
+	/** The editor, or the console while the shell is open. */
+	private JTextArea centerArea() {
 		return runSwing(() -> {
 			JScrollPane sp = findComponent((Container) provider.getComponent(), JScrollPane.class);
 			return (JTextArea) sp.getViewport().getView();
@@ -241,15 +217,5 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 					.max((x, y) -> Long.compare(x.toFile().lastModified(), y.toFile().lastModified()))
 					.orElseThrow();
 		}
-	}
-
-	private String run(Path exe) throws Exception {
-		assertTrue(exe.toFile().setExecutable(true));
-		File out = work.resolve("run.out").toFile();
-		Process p = new ProcessBuilder(exe.toString()).redirectErrorStream(true)
-				.redirectOutput(out).start();
-		assertTrue(p.waitFor(30, TimeUnit.SECONDS));
-		assertEquals(0, p.exitValue());
-		return Files.readString(out.toPath());
 	}
 }

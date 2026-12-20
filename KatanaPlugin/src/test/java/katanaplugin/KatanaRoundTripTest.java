@@ -19,11 +19,9 @@ import static org.junit.Assert.*;
 import static org.junit.Assume.*;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.Test;
 
@@ -34,34 +32,21 @@ import org.junit.Test;
  */
 public class KatanaRoundTripTest {
 
-	private static final String C_SOURCE =
-		"#include <stdio.h>\nint main(void){puts(\"hi\");return 0;}\n";
-
-	private static final String CXX_SOURCE = "#include <cstdio>\n#include <stdexcept>\n" +
-		"static int f(int x){if(x)throw std::runtime_error(\"e\");return 0;}\n" +
-		"int main(int c,char**){try{f(c);}catch(std::exception&e){std::puts(e.what());}" +
-		"std::puts(\"ok\");return 0;}\n";
-
 	@Test
 	public void cProgramWithoutExceptionTable() throws Exception {
-		roundTrip("cc", "test.c", C_SOURCE, Set.of(".eh_frame", ".eh_frame_hdr"), "hi\n");
+		roundTrip(TestPrograms.C, Set.of(".eh_frame", ".eh_frame_hdr"), "hi\n");
 	}
 
 	@Test
 	public void cxxProgramWithExceptionTable() throws Exception {
-		roundTrip("c++", "test.cpp", CXX_SOURCE, Set.copyOf(KatanaScripts.COMPILED_SECTIONS),
-			"e\nok\n");
+		roundTrip(TestPrograms.CXX, Set.copyOf(KatanaScripts.COMPILED_SECTIONS), "e\nok\n");
 	}
 
-	private static void roundTrip(String compiler, String srcName, String source,
-			Set<String> sections, String expectedOutput) throws Exception {
+	private static void roundTrip(String source, Set<String> sections, String expectedOutput)
+			throws Exception {
 		Path katana = katana();
 		Path wd = Files.createTempDirectory("katana-roundtrip");
-		Path src = wd.resolve(srcName);
-		Files.writeString(src, source);
-		Path elf = wd.resolve("input.elf");
-		assumeTrue(compiler + " not available",
-			exec(wd, compiler, "-O0", "-o", elf.toString(), src.toString()) == 0);
+		Path elf = TestPrograms.compile(wd, source, "input.elf");
 
 		Path ds = wd.resolve("eh_frame.ds");
 		runScript(katana, wd, "emit.ds", KatanaScripts.emitScript(elf, ds), ds);
@@ -70,14 +55,7 @@ public class KatanaRoundTripTest {
 		runScript(katana, wd, "replace.ds",
 			KatanaScripts.replaceScript(elf, ds, sections, patched), patched);
 
-		assertTrue(patched.toFile().setExecutable(true));
-		Path out = wd.resolve("run.out");
-		ProcessBuilder pb = new ProcessBuilder(patched.toString()).directory(wd.toFile())
-				.redirectErrorStream(true).redirectOutput(out.toFile());
-		Process p = pb.start();
-		assertTrue(p.waitFor(30, TimeUnit.SECONDS));
-		assertEquals(0, p.exitValue());
-		assertEquals(expectedOutput, Files.readString(out, StandardCharsets.UTF_8));
+		assertEquals(expectedOutput, TestPrograms.run(patched));
 	}
 
 	/** Runs a script and checks that it succeeded and wrote output. */
@@ -98,16 +76,6 @@ public class KatanaRoundTripTest {
 		catch (IOException e) {
 			assumeNoException("katana not available", e);
 			return null;
-		}
-	}
-
-	private static int exec(Path wd, String... cmd) {
-		try {
-			Process p = new ProcessBuilder(cmd).directory(wd.toFile()).inheritIO().start();
-			return p.waitFor(120, TimeUnit.SECONDS) ? p.exitValue() : -1;
-		}
-		catch (IOException | InterruptedException e) {
-			return -1;
 		}
 	}
 }

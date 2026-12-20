@@ -77,7 +77,8 @@ import ghidra.util.task.TaskMonitor;
 	packageName = MiscellaneousPluginPackage.NAME,
 	category = PluginCategoryNames.ANALYSIS,
 	shortDescription = "Edit .eh_frame as Dwarfscript and patch ELF files with Katana.",
-	description = "Katana Plugin: emit, edit and replace .eh_frame as Dwarfscript, and open a Katana shell."
+	description = "Katana Plugin: emit, edit and replace .eh_frame as Dwarfscript, " +
+		"and open a Katana shell."
 )
 //@formatter:on
 public class KatanaPlugin extends ProgramPlugin {

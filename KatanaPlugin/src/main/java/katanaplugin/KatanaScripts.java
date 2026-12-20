@@ -20,8 +20,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Builds the Katana shell scripts that the plugin runs. This class has no Ghidra dependencies so that it can be
- * tested on its own.
+ * Builds the Katana shell scripts that the plugin runs. This class has no
+ * Ghidra dependencies so that it can be tested on its own.
  */
 public final class KatanaScripts {
 

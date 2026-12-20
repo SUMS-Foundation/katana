@@ -129,23 +129,16 @@ public final class KatanaRunner {
 		Process p = start(katana, workDir, script.toString());
 		p.getOutputStream().close();
 
-		StringBuilder log = new StringBuilder();
-		Thread pump = pumpLines(p.getInputStream(), line -> {
-			synchronized (log) {
-				log.append(line).append('\n');
-			}
-		}, () -> {}, "katana-output");
+		StringBuffer log = new StringBuffer();
+		Thread pump = pumpLines(p.getInputStream(), line -> log.append(line + "\n"),
+			() -> {}, "katana-output");
 
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
 		boolean wasCancelled = false;
 		boolean timedOut = false;
 		while (!p.waitFor(200, TimeUnit.MILLISECONDS)) {
-			if (cancelled.getAsBoolean()) {
-				wasCancelled = true;
-			}
-			else if (System.nanoTime() - deadline > 0) {
-				timedOut = true;
-			}
+			wasCancelled = cancelled.getAsBoolean();
+			timedOut = !wasCancelled && System.nanoTime() - deadline > 0;
 			if (wasCancelled || timedOut) {
 				p.destroyForcibly();
 				p.waitFor(5, TimeUnit.SECONDS);
@@ -154,10 +147,6 @@ public final class KatanaRunner {
 		}
 		pump.join(2000);
 		int exit = p.isAlive() ? -1 : p.exitValue();
-		String text;
-		synchronized (log) {
-			text = log.toString();
-		}
-		return new Result(exit, text, wasCancelled, timedOut);
+		return new Result(exit, log.toString(), wasCancelled, timedOut);
 	}
 }
