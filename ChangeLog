@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Unwind targets stopped in the vDSO
+
 	Print the failing address correctly in memcpyFromTargetNoDeath
 
 	Restore registers the CIE has no rule for

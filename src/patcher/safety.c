@@ -68,6 +68,7 @@
 #include "safety.h"
 #include "katana_config.h"
 #include "elfutil.h"
+#include <sys/auxv.h>
 
 static const int MAX_WAIT_SECONDS_BEFORE_TRY_CURRENT_FRAME = 2;
 
@@ -344,12 +345,122 @@ struct user_regs_struct restoreRegsFromRegisterRules(struct user_regs_struct cur
   return regs;
 }
 
+//libunwind-ptrace finds unwind information by opening the file behind
+//each mapping, so it cannot unwind through the vDSO, which has no
+//file. A target stopped in a system call made through the vDSO (always
+//on i386, via __kernel_vsyscall) then gives no frames at all. We read
+//the vDSO's .eh_frame_hdr from the target and hand its search table to
+//libunwind ourselves. This is the approach Linux perf takes.
+extern int UNW_OBJ(dwarf_search_unwind_table)(unw_addr_space_t as,unw_word_t ip,
+                                              unw_dyn_info_t* di,unw_proc_info_t* pi,
+                                              int needUnwindInfo,void* arg);
+static unw_accessors_t unwindAccessors;
+static unw_dyn_info_t vdsoUnwindInfo;
+static bool haveVdsoUnwindInfo=false;
+
+static int findProcInfoWithVdso(unw_addr_space_t as,unw_word_t ip,unw_proc_info_t* pi,
+                                int needUnwindInfo,void* arg)
+{
+  if(haveVdsoUnwindInfo && ip>=vdsoUnwindInfo.start_ip && ip<vdsoUnwindInfo.end_ip)
+  {
+    return UNW_OBJ(dwarf_search_unwind_table)(as,ip,&vdsoUnwindInfo,pi,needUnwindInfo,arg);
+  }
+  return _UPT_find_proc_info(as,ip,pi,needUnwindInfo,arg);
+}
+
+//fill vdsoUnwindInfo from the target's vDSO. Only the common
+//.eh_frame_hdr encodings (pcrel sdata4 eh_frame_ptr, udata4 count,
+//datarel sdata4 table) are understood; anything else leaves the vDSO
+//without unwind information, as before
+static void findVdsoUnwindInfo(int pid)
+{
+  haveVdsoUnwindInfo=false;
+  //the kernel passes the vDSO's address as AT_SYSINFO_EHDR
+  char auxvPath[64];
+  snprintf(auxvPath,sizeof(auxvPath),"/proc/%i/auxv",pid);
+  FILE* auxvFile=fopen(auxvPath,"r");
+  if(!auxvFile)
+  {
+    return;
+  }
+  addr_t low=0,high=0;
+  addr_t auxv[2];
+  while(2==fread(auxv,sizeof(addr_t),2,auxvFile) && AT_NULL!=auxv[0])
+  {
+    if(AT_SYSINFO_EHDR==auxv[0])
+    {
+      low=auxv[1];
+    }
+  }
+  fclose(auxvFile);
+  if(!low)
+  {
+    return;
+  }
+  ElfXX_Ehdr ehdr;
+  if(!memcpyFromTargetNoDeath((byte*)&ehdr,low,sizeof(ehdr)) ||
+     memcmp(ehdr.e_ident,ELFMAG,SELFMAG))
+  {
+    return;
+  }
+  addr_t loadBias=0;
+  addr_t ehFrameHdr=0;
+  bool haveLoad=false;
+  for(int i=0;i<ehdr.e_phnum;i++)
+  {
+    ElfXX_Phdr phdr;
+    if(!memcpyFromTargetNoDeath((byte*)&phdr,low+ehdr.e_phoff+i*ehdr.e_phentsize,sizeof(phdr)))
+    {
+      return;
+    }
+    if(PT_LOAD==phdr.p_type && !haveLoad)
+    {
+      loadBias=low-(phdr.p_vaddr-phdr.p_offset);
+      high=low+phdr.p_memsz;
+      haveLoad=true;
+    }
+    else if(PT_GNU_EH_FRAME==phdr.p_type)
+    {
+      ehFrameHdr=phdr.p_vaddr;
+    }
+  }
+  if(!haveLoad || !ehFrameHdr)
+  {
+    return;
+  }
+  ehFrameHdr+=loadBias;
+  byte hdr[12];
+  if(!memcpyFromTargetNoDeath(hdr,ehFrameHdr,sizeof(hdr)))
+  {
+    return;
+  }
+  if(1!=hdr[0] || 0x1b!=hdr[1] || 0x03!=hdr[2] || 0x3b!=hdr[3])
+  {
+    logprintf(ELL_WARN,ELS_SAFETY,"Unsupported vDSO .eh_frame_hdr encoding, not unwinding through the vDSO\n");
+    return;
+  }
+  uint32_t fdeCount;
+  memcpy(&fdeCount,hdr+8,4);
+  memset(&vdsoUnwindInfo,0,sizeof(vdsoUnwindInfo));
+  vdsoUnwindInfo.format=UNW_INFO_FORMAT_REMOTE_TABLE;
+  vdsoUnwindInfo.start_ip=low;
+  vdsoUnwindInfo.end_ip=high;
+  vdsoUnwindInfo.u.rti.segbase=ehFrameHdr;
+  vdsoUnwindInfo.u.rti.table_data=ehFrameHdr+12;
+  //each table entry is two 4-byte values; table_len counts words
+  vdsoUnwindInfo.u.rti.table_len=fdeCount*8/sizeof(unw_word_t);
+  haveVdsoUnwindInfo=true;
+}
+
 unw_addr_space_t unwindAddrSpace;
 void* unwindUPTHandle;
 unw_cursor_t unwindCursor;
 void startLibUnwind(int pid)
 {
-  unwindAddrSpace=unw_create_addr_space(&_UPT_accessors,__LITTLE_ENDIAN);
+  findVdsoUnwindInfo(pid);
+  unwindAccessors=_UPT_accessors;
+  unwindAccessors.find_proc_info=findProcInfoWithVdso;
+  unwindAddrSpace=unw_create_addr_space(&unwindAccessors,__LITTLE_ENDIAN);
   unwindUPTHandle=_UPT_create(pid);
   if(!unwindUPTHandle)
   {
@@ -391,7 +502,8 @@ DList* findActivationFrames(ElfInfo* elf,int pid)
   addr_t lowpc=shdr.sh_addr;
   addr_t highpc=lowpc+shdr.sh_size;
   
-  while (unw_step(&unwindCursor) > 0)
+  int r;
+  while ((r=unw_step(&unwindCursor)) > 0)
   {
     unw_get_reg(&unwindCursor, UNW_REG_IP, &ip);
     if(lowpc<=ip && ip<=highpc)

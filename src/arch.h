@@ -81,6 +81,7 @@
 #define ElfXX_Rela Elf64_Rela
 #define ElfXX_Shdr Elf64_Shdr
 #define ElfXX_Ehdr Elf64_Ehdr
+#define ElfXX_Phdr Elf64_Phdr
 #define ElfXX_Dyn Elf64_Dyn
 #define elfxx_getshdr elf64_getshdr
 #define elfxx_newehdr elf64_newehdr
@@ -110,6 +111,7 @@
 #define ElfXX_Rela Elf32_Rela
 #define ElfXX_Shdr Elf32_Shdr
 #define ElfXX_Ehdr Elf32_Ehdr
+#define ElfXX_Phdr Elf32_Phdr
 #define ElfXX_Dyn Elf32_Dyn
 #define elfxx_getshdr elf32_getshdr
 #define elfxx_newehdr elf32_newehdr
