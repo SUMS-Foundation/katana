@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -45,6 +46,11 @@ import ghidra.MiscellaneousPluginPackage;
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
 import ghidra.app.services.ProgramManager;
+import ghidra.app.util.bin.ByteProvider;
+import ghidra.app.util.bin.FileByteProvider;
+import ghidra.app.util.bin.format.elf.ElfException;
+import ghidra.app.util.bin.format.elf.ElfHeader;
+import ghidra.app.util.bin.format.elf.ElfSectionHeader;
 import ghidra.app.util.importer.MessageLog;
 import ghidra.app.util.importer.ProgramLoader;
 import ghidra.app.util.opinion.LoadResults;
@@ -53,7 +59,6 @@ import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.listing.Program;
-import ghidra.program.model.mem.MemoryBlock;
 import ghidra.util.HelpLocation;
 import ghidra.util.Msg;
 import ghidra.util.Swing;
@@ -374,6 +379,17 @@ public class KatanaPlugin extends ProgramPlugin {
 			return true;
 		}
 
+		/** Returns the section names of an ELF file, read with Ghidra's ELF parser. */
+		private static Set<String> sectionNames(Path elf) throws IOException, ElfException {
+			try (ByteProvider bytes = new FileByteProvider(elf.toFile(), null, AccessMode.READ)) {
+				ElfHeader header = new ElfHeader(bytes, msg -> Msg.warn(KatanaProvider.class, msg));
+				header.parse();
+				return Stream.of(header.getSections())
+						.map(ElfSectionHeader::getNameAsString)
+						.collect(Collectors.toSet());
+			}
+		}
+
 		/**
 		 * Runs a script and returns its log. Throws if Katana fails, is cancelled,
 		 * times out, or prints a failure line.
@@ -473,10 +489,7 @@ public class KatanaPlugin extends ProgramPlugin {
 				Files.writeString(dsEdit, text, StandardCharsets.UTF_8);
 				Files.deleteIfExists(patchedElf);
 				Swing.runNow(() -> patchedProgram = null);
-				// Ghidra names the memory blocks of an ELF program after its sections.
-				Set<String> sections = Stream.of(p.getMemory().getBlocks())
-						.map(MemoryBlock::getName)
-						.collect(Collectors.toSet());
+				Set<String> sections = sectionNames(srcElf);
 				runScript(KatanaScripts.replaceScript(srcElf, dsEdit, sections, patchedElf),
 					"replace", monitor);
 				if (!Files.isRegularFile(patchedElf)) {

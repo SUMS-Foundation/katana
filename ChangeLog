@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Read section names from the ELF file in KatanaPlugin
+
 	Read library names longer than 32 bytes from the link map
 
 	Simplify the configuration parser and share the t5_pointers sources
