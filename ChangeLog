@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Declare dwarfErrorHandler in write_to_dwarf.c
+
 	Locate FDE augmentation data without a byte search
 
 	Fix the DWARF expression stack in dwarfvm.c
