@@ -1,0 +1,27 @@
+Known bugs and limitations in Katana
+
+* Library names in the log are cut at 32 bytes.
+  locateSymbolInLinkMap (src/patcher/linkmap.c) reads the name of each
+  loaded object 32 bytes at a time, but checks for the end of the
+  string one byte past what it read, so it stops after the first 32
+  bytes. Long library paths appear truncated in the log, for example
+  "/home/user/kds/tests/hotpatch/t5". Symbol lookup is not affected.
+
+* Position-independent executables (PIE) cannot be patched.
+  Katana rejects ET_DYN targets (src/patcher/patchapply.c). Build the
+  target with -no-pie.
+
+* Programs built with -fno-plt: GOT-relative relocations
+  (R_X86_64_GOTPCREL, GOTPCRELX, REX_GOTPCRELX) are handled only for
+  calls to functions in shared libraries, not for data symbols or
+  symbols defined in the program itself.
+
+* i386: R_386_GOT32/GOT32X relative to a GOT base register (PIC code)
+  are not supported; Katana stops with an error.
+
+* Unwinding through the vDSO reads only the usual .eh_frame_hdr
+  encodings. With others, a target stopped in the vDSO shows no stack
+  frames and patching is refused.
+
+* The MPX PLT layout (.plt.bnd) is supported but untested: current
+  linkers ignore -z bndplt, so no test program can be built.

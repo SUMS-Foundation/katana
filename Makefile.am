@@ -4,7 +4,7 @@ SUBDIRS= src tests doc
 TESTS_ENVIRONMENT=PATH=$(PWD):$(PATH)
 TESTS=tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh ./run_dwarf_tests.sh  ./patch_unit_tests
 
-EXTRA_DIST=LICENSE $(TESTS) validator.py
+EXTRA_DIST=LICENSE KNOWN_BUGS $(TESTS) validator.py
 
 all-local : src/katana
 	if [ ! -x katana ]; then ln -s src/katana katana ;fi
