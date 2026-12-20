@@ -129,10 +129,18 @@ typedef struct
   ElfXX_Sym sym;//the symbol found
 } SymbolLookup;
 
-//1 if symIdx is a visible definition of the symbol looked up (the
-//symbol is then in lookup->sym), 0 if it is another symbol or a
-//hidden version, -1 if it is an undefined reference to it
-static int checkSymbolCandidate(SymbolLookup* lookup,ElfXX_Word symIdx)
+#ifndef VERSYM_HIDDEN
+#define VERSYM_HIDDEN 0x8000 //as in binutils; glibc's elf.h lacks it
+#endif
+
+typedef enum
+{
+  ESC_OTHER,//another symbol, or a hidden version of this one
+  ESC_DEFINED,//a visible definition, now in lookup->sym
+  ESC_IMPORT//an undefined reference to the symbol
+} E_SYMBOL_CANDIDATE;
+
+static E_SYMBOL_CANDIDATE checkSymbolCandidate(SymbolLookup* lookup,ElfXX_Word symIdx)
 {
   logprintf(ELL_INFO_V4,ELS_LINKMAP,"symbol index is %i\n",symIdx);
   ElfXX_Sym sym;
@@ -141,29 +149,29 @@ static int checkSymbolCandidate(SymbolLookup* lookup,ElfXX_Word symIdx)
   //match exactly
   if(!strnmatchTarget(lookup->symName,lookup->strtab+sym.st_name))
   {
-    return 0;
+    return ESC_OTHER;
   }
   if(SHN_UNDEF==sym.st_shndx)
   {
-    return -1;//this is an import symbol
+    return ESC_IMPORT;
   }
   if(lookup->versym)
   {
     uint16_t versym;
     memcpyFromTarget((byte*)&versym,lookup->versym+sizeof(uint16_t)*symIdx,sizeof(versym));
-    if(versym & 0x8000)
+    if(versym & VERSYM_HIDDEN)
     {
-      return 0;//a hidden (non-default) version such as malloc@GLIBC_old
+      return ESC_OTHER;//a non-default version such as malloc@GLIBC_old
     }
   }
   lookup->sym=sym;
-  return 1;
+  return ESC_DEFINED;
 }
 
 //look up through a DT_HASH (SysV) table. Returns the symbol index or
 //STN_UNDEF. *readable is false if the table could not be read.
 //Hash table entries are Elf32_Word in both ELF classes
-static ElfXX_Word lookupSysvHash(SymbolLookup* lookup,addr_t hashtable,int symNameHash,bool* readable)
+static ElfXX_Word lookupSysvHash(SymbolLookup* lookup,addr_t hashtable,bool* readable)
 {
   uint32_t header[2];
   *readable=memcpyFromTargetNoDeath((byte*)header,hashtable,sizeof(header)) && header[0];
@@ -176,14 +184,14 @@ static ElfXX_Word lookupSysvHash(SymbolLookup* lookup,addr_t hashtable,int symNa
   addr_t buckets=hashtable+2*sizeof(uint32_t);
   addr_t chains=buckets+numBuckets*sizeof(uint32_t);
   uint32_t symIdx;
-  memcpyFromTarget((byte*)&symIdx,buckets+sizeof(uint32_t)*((uint32_t)symNameHash % numBuckets),sizeof(symIdx));
+  memcpyFromTarget((byte*)&symIdx,buckets+sizeof(uint32_t)*(elf_hash(lookup->symName) % numBuckets),sizeof(symIdx));
   for(;symIdx!=STN_UNDEF && symIdx<numChains;
       memcpyFromTarget((byte*)&symIdx,chains+sizeof(uint32_t)*symIdx,sizeof(symIdx)))
   {
-    int check=checkSymbolCandidate(lookup,symIdx);
-    if(check)
+    E_SYMBOL_CANDIDATE check=checkSymbolCandidate(lookup,symIdx);
+    if(ESC_OTHER!=check)
     {
-      return check>0?symIdx:STN_UNDEF;
+      return ESC_DEFINED==check?symIdx:STN_UNDEF;
     }
   }
   return STN_UNDEF;
@@ -239,10 +247,10 @@ static ElfXX_Word lookupGnuHash(SymbolLookup* lookup,addr_t hashtable,bool* read
     memcpyFromTarget((byte*)&chainHash,chains+sizeof(uint32_t)*(symIdx-symOffset),sizeof(chainHash));
     if((chainHash|1)==(h|1))
     {
-      int check=checkSymbolCandidate(lookup,symIdx);
-      if(check)
+      E_SYMBOL_CANDIDATE check=checkSymbolCandidate(lookup,symIdx);
+      if(ESC_OTHER!=check)
       {
-        return check>0?symIdx:STN_UNDEF;
+        return ESC_DEFINED==check?symIdx:STN_UNDEF;
       }
     }
     if(chainHash&1)
@@ -255,7 +263,7 @@ static ElfXX_Word lookupGnuHash(SymbolLookup* lookup,addr_t hashtable,bool* read
 //looks for the dynamic symbol with a given name
 //in a linkmap entry
 //returns true (and stores result) on success
-bool locateSymbolInLinkMap(struct link_map* lm,addr_t* result,char* symName,int symNameHash)
+static bool locateSymbolInLinkMap(struct link_map* lm,addr_t* result,char* symName)
 {
   //todo: this is unsafe, need to check pages mapped into target
   //to make sure this access will be ok
@@ -336,7 +344,7 @@ bool locateSymbolInLinkMap(struct link_map* lm,addr_t* result,char* symName,int 
   bool readable;
   ElfXX_Word symIdx=gnuHashtable?
     lookupGnuHash(&lookup,gnuHashtable,&readable):
-    lookupSysvHash(&lookup,hashtable,symNameHash,&readable);
+    lookupSysvHash(&lookup,hashtable,&readable);
   if(!readable)
   {
     logprintf(ELL_WARN,ELS_LINKMAP,"Not examining symbols in this library ('%s'), doesn't seem to contain valid hashtable\n",nameBuf);
@@ -370,9 +378,7 @@ addr_t locateRuntimeSymbolInTarget(ElfInfo* e,char* name)
   for(;;memcpyFromTarget((byte*)&lm,(addr_t)lm.l_next,sizeof(lm)))
   {
     addr_t addr;//store the result address
-    //can't seem to get rid of a sign cast warning in below line, it seems
-    //different library versions of libelf have different signdness for the param there
-    if(locateSymbolInLinkMap(&lm,&addr,name,elf_hash(name)))
+    if(locateSymbolInLinkMap(&lm,&addr,name))
     {
       return addr;
     }

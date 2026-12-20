@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Tidy the link map symbol lookup
+
 	Fix the i386 PLT0 copy and check PLT copies in the hot-patch tests
 
 	Reword error messages that named a person
