@@ -19,5 +19,6 @@ doTest()
 }
 
 doTest infoeh
+doTest infolist
 doTest passthrough
 doTest identity

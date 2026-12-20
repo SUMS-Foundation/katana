@@ -64,6 +64,7 @@
 #include "util/logging.h"
 #include "util/refcounted.h"
 #include "util/path.h"
+#include "katana_config.h"
 #include "dwarfvm.h"
 
 Dictionary* cuIdentifiers=NULL;
@@ -130,6 +131,18 @@ int readAttributeAsInt(Dwarf_Attribute attr)
   case DW_FORM_flag_present:
     result = 1;
     break;
+  case DW_FORM_udata:
+    dwarf_formudata(attr,&data,&err);
+    result=(int)data;
+    break;
+  case DW_FORM_sdata:
+  case DW_FORM_implicit_const://DWARF 5, value stored in the abbreviation
+    {
+      Dwarf_Signed sdata=0;
+      dwarf_formsdata(attr,&sdata,&err);
+      result=(int)sdata;
+    }
+    break;
   default:
     fprintf(stderr,"readAttributeAsInt cannot handle form type 0x%x yet\n",form);
     death(NULL);
@@ -189,10 +202,21 @@ addr_t readAttributeAsAddr(Dwarf_Attribute attr,Dwarf_Debug dbg,addr_t startAddr
   case DW_FORM_data2:
   case DW_FORM_data4:
   case DW_FORM_data8:
+  case DW_FORM_udata:
+  case DW_FORM_implicit_const://DWARF 5, value stored in the abbreviation
     {
       //todo: do we expect this to be signed or unsigned
-      Dwarf_Unsigned value;
-      dwarf_formudata(attr, &value, &err);
+      Dwarf_Unsigned value=0;
+      if(DW_FORM_implicit_const==form)
+      {
+        Dwarf_Signed svalue=0;
+        dwarf_formsdata(attr,&svalue,&err);
+        value=(Dwarf_Unsigned)svalue;
+      }
+      else
+      {
+        dwarf_formudata(attr, &value, &err);
+      }
       Dwarf_Half attrID;
       dwarf_whatattr(attr,&attrID,&err);
       if(DW_AT_data_member_location==attrID)
@@ -668,7 +692,16 @@ void* addStructureFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   {
     if(!type->declaration)
     {
-      death("Type %s already exists\n",name);
+      if(EKM_GEN_PATCH==config.mode)
+      {
+        death("Type %s already exists\n",name);
+      }
+      //C++ types in different namespaces or classes, or C types
+      //local to different functions, can share a name. Good enough
+      //for listing, not for generating a patch
+      logprintf(ELL_INFO_V2,ELS_DWARFTYPES,"more than one type named %s, keeping the first\n",name);
+      setParsedDie(die,type,cu);
+      return type;
     }
   }
   else
@@ -859,13 +892,15 @@ void* addConstTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   TypeInfo* pointedType=getTypeInfoFromATType(dbg,die,cu);
   if(!pointedType)
   {
-    logprintf(ELL_ERR,ELS_DWARFTYPES,"cannot add const type %s when the type it refers to does not exist\n",type->name);
+    //e.g. a C++ type Katana does not parse. Keep an incomplete type
+    //rather than stopping
+    logprintf(ELL_WARN,ELS_DWARFTYPES,"const type %s refers to a type Katana could not read\n",type->name);
     type->pointedType=NULL;
+    type->length=0;
+    getTypeFDE(type,die);
+    return type;
   }
-  else
-  {
-    type->pointedType=pointedType;
-  }
+  type->pointedType=pointedType;
   type->length=pointedType->length;
   getTypeFDE(type,die);
   type->incomplete=false;
@@ -1203,8 +1238,38 @@ SubprogramInfo* addSubprogramFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUn
   {
     prog->highpc=readAttributeAsAddr(attr,dbg,0);
   }
-  dictInsert(cu->subprograms,prog->name,prog);
+  SubprogramInfo* existing=dictGet(cu->subprograms,prog->name);
+  if(existing)
+  {
+    //C++ overloads and declarations share a name. Keep the one with
+    //code (a low pc), otherwise the first one
+    logprintf(ELL_INFO_V2,ELS_DWARFTYPES,"more than one subprogram named %s\n",prog->name);
+    if(existing->lowpc || !prog->lowpc)
+    {
+      return prog;
+    }
+  }
+  dictSet(cu->subprograms,prog->name,prog,NULL);
   return prog;
+}
+
+//whether die belongs to a C++ compilation unit
+static bool isCPlusPlusDie(Dwarf_Debug dbg,Dwarf_Die die)
+{
+  Dwarf_Error err=NULL;
+  Dwarf_Off cuOffset=0;
+  Dwarf_Die cuDie=NULL;
+  Dwarf_Unsigned lang=0;
+  if(DW_DLV_OK!=dwarf_CU_dieoffset_given_die(die,&cuOffset,&err) ||
+     DW_DLV_OK!=dwarf_offdie(dbg,cuOffset,&cuDie,&err))
+  {
+    return false;
+  }
+  int res=dwarf_srclang(cuDie,&lang,&err);
+  dwarf_dealloc(dbg,cuDie,DW_DLA_DIE);
+  return DW_DLV_OK==res &&
+    (DW_LANG_C_plus_plus==lang || DW_LANG_C_plus_plus_03==lang ||
+     DW_LANG_C_plus_plus_11==lang || DW_LANG_C_plus_plus_14==lang);
 }
 
 //subroutineType supports function pointers
@@ -1217,6 +1282,11 @@ void* addSubroutineType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   if(DW_DLV_OK==res)
   {
     isPrototype=readAttributeAsInt(attr);
+  }
+  else if(isCPlusPlusDie(dbg,die))
+  {
+    //DW_AT_prototyped is only used for C. C++ functions always have prototypes
+    isPrototype=1;
   }
   if(!isPrototype)
   {
@@ -1328,13 +1398,29 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
     result=addBaseTypeFromDie(dbg,die,*cu);
     break;
   case DW_TAG_pointer_type:
+  case DW_TAG_reference_type:
+  case DW_TAG_rvalue_reference_type:
+    //a C++ reference has the same memory layout as a pointer
     result=addPointerTypeFromDie(dbg,die,*cu);
+    break;
+  case DW_TAG_namespace:
+    //nothing to record, but its children are read
+    break;
+  case DW_TAG_imported_declaration:
+  case DW_TAG_imported_module:
+  case DW_TAG_unspecified_type:
+  case DW_TAG_template_type_parameter:
+  case DW_TAG_template_value_parameter:
+    //C++ using declarations, decltype(nullptr) and template
+    //parameters: no memory layout
     break;
   case DW_TAG_array_type:
     result=addArrayTypeFromDie(dbg,die,*cu);
     *parseChildren=false;
     break;
   case DW_TAG_structure_type:
+  case DW_TAG_class_type:
+    //a C++ class has the same memory layout rules as a structure
     result=addStructureFromDie(dbg,die,*cu);
     *parseChildren=false;//reading the structure will have taken care of that
     break;
@@ -1382,6 +1468,16 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
     break;
   case DW_TAG_lexical_block:
     //we may care about its children, but not its definition itself
+    break;
+  case DW_TAG_call_site:
+  case DW_TAG_GNU_call_site:
+    //call site descriptions for debuggers, nothing about memory layout
+    *parseChildren=false;
+    break;
+  case DW_TAG_inlined_subroutine:
+    //an inlined copy of a function described elsewhere. Its
+    //parameters belong to that function, not to the enclosing one
+    *parseChildren=false;
     break;
   case DW_TAG_label: //any reason we should care about labels?
     break;
