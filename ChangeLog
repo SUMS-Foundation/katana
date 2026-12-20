@@ -1,5 +1,11 @@
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Version 0.3.0e.
+
+	* configure.ac (AC_INIT): Set the version to 0.3.0e.
+	* configure: Regenerate.
+	* KatanaPlugin/extension.properties (description): Start with
+	KatanaPlugin 0.3.0e.
 	* src/shell/shell.cpp (doShell): Return 1 in file mode when the
 	file cannot be opened or parsed, or when a command fails, and 0
 	otherwise. Interactive and pipe mode return 0.
