@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import javax.swing.*;
 
 import org.junit.*;
+import org.junit.rules.TemporaryFolder;
 
 import docking.ComponentProvider;
 import ghidra.app.services.ProgramManager;
@@ -31,6 +32,9 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 	private ComponentProvider provider;
 	private Path work;
 
+	@Rule
+	public TemporaryFolder tmp = new TemporaryFolder();
+
 	@Before
 	public void setUp() throws Exception {
 		try {
@@ -40,7 +44,7 @@ public class KatanaPluginGhidraTest extends AbstractGhidraHeadedIntegrationTest 
 			assumeNoException("katana not on PATH", e);
 		}
 		env = new TestEnv();
-		work = Files.createTempDirectory("katana-ghidra-test");
+		work = tmp.newFolder().toPath();
 		tool = env.showTool();
 		tool.addPlugin(KatanaPlugin.class.getName());
 		provider = tool.getComponentProvider("Katana Plugin");

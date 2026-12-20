@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Tidy KatanaPlugin
+
 	Close the shell script file on a parse error and test C++20 listing
 
 	Tidy the ptrace, vDSO unwind and patch directory code

@@ -35,8 +35,18 @@ import java.util.function.Consumer;
  */
 public final class KatanaRunner {
 
-	/** Exit code, log and how the run ended. */
-	public record Result(int exitCode, String log, boolean cancelled, boolean timedOut) {
+	/** How a run ended. */
+	public enum Outcome {
+		/** Katana exited by itself. */
+		EXITED,
+		/** Katana was killed because the run was cancelled. */
+		CANCELLED,
+		/** Katana was killed because it ran past the timeout. */
+		TIMED_OUT
+	}
+
+	/** Exit code (-1 if Katana did not exit), log and how the run ended. */
+	public record Result(int exitCode, String log, Outcome outcome) {
 	}
 
 	private KatanaRunner() {
@@ -130,16 +140,19 @@ public final class KatanaRunner {
 		p.getOutputStream().close();
 
 		StringBuffer log = new StringBuffer();
-		Thread pump = pumpLines(p.getInputStream(), line -> log.append(line + "\n"),
+		Thread pump = pumpLines(p.getInputStream(), line -> log.append(line).append('\n'),
 			() -> {}, "katana-output");
 
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
-		boolean wasCancelled = false;
-		boolean timedOut = false;
+		Outcome outcome = Outcome.EXITED;
 		while (!p.waitFor(200, TimeUnit.MILLISECONDS)) {
-			wasCancelled = cancelled.getAsBoolean();
-			timedOut = !wasCancelled && System.nanoTime() - deadline > 0;
-			if (wasCancelled || timedOut) {
+			if (cancelled.getAsBoolean()) {
+				outcome = Outcome.CANCELLED;
+			}
+			else if (System.nanoTime() - deadline > 0) {
+				outcome = Outcome.TIMED_OUT;
+			}
+			if (outcome != Outcome.EXITED) {
 				p.destroyForcibly();
 				p.waitFor(5, TimeUnit.SECONDS);
 				break;
@@ -147,6 +160,6 @@ public final class KatanaRunner {
 		}
 		pump.join(2000);
 		int exit = p.isAlive() ? -1 : p.exitValue();
-		return new Result(exit, log.toString(), wasCancelled, timedOut);
+		return new Result(exit, log.toString(), outcome);
 	}
 }

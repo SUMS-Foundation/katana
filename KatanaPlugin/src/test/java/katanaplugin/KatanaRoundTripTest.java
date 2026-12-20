@@ -23,7 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 /**
  * Runs the Emit and Replace scripts through Katana on a C and a C++ program,
@@ -31,6 +33,9 @@ import org.junit.Test;
  * KATANA environment variable), cc or c++ is missing.
  */
 public class KatanaRoundTripTest {
+
+	@Rule
+	public TemporaryFolder tmp = new TemporaryFolder();
 
 	@Test
 	public void cProgramWithoutExceptionTable() throws Exception {
@@ -42,10 +47,10 @@ public class KatanaRoundTripTest {
 		roundTrip(TestPrograms.CXX, Set.copyOf(KatanaScripts.COMPILED_SECTIONS), "e\nok\n");
 	}
 
-	private static void roundTrip(String source, Set<String> sections, String expectedOutput)
+	private void roundTrip(String source, Set<String> sections, String expectedOutput)
 			throws Exception {
 		Path katana = katana();
-		Path wd = Files.createTempDirectory("katana-roundtrip");
+		Path wd = tmp.newFolder().toPath();
 		Path elf = TestPrograms.compile(wd, source, "input.elf");
 
 		Path ds = wd.resolve("eh_frame.ds");

@@ -51,12 +51,9 @@ public final class KatanaScripts {
 	 */
 	public static String quote(Path path) {
 		String s = path.toString();
-		for (int i = 0; i < s.length(); i++) {
-			char c = s.charAt(i);
-			if (c == '"' || c == '\\' || c == '\n' || c == '\r') {
-				throw new IllegalArgumentException(
-					"Path contains a character Katana cannot quote: " + s);
-			}
+		if (s.chars().anyMatch(c -> "\"\\\n\r".indexOf(c) >= 0)) {
+			throw new IllegalArgumentException(
+				"Path contains a character Katana cannot quote: " + s);
 		}
 		return "\"" + s + "\"";
 	}
@@ -94,8 +91,8 @@ public final class KatanaScripts {
 			}
 		}
 		if (replaced == 0) {
-			throw new IllegalArgumentException("The ELF file has no .eh_frame, " +
-				".eh_frame_hdr or .gcc_except_table section to replace");
+			throw new IllegalArgumentException("The ELF file has none of the sections " +
+				String.join(", ", COMPILED_SECTIONS) + " to replace");
 		}
 		sb.append("save $elf ").append(quote(out)).append('\n');
 		return sb.toString();
