@@ -263,8 +263,11 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
         }
         else
         {
-          //there was no inital rule. Is there ever a valid usage for this?
-          death("Unable to create DW_CFA_restore rule because no rule assigned in the CIE\n");
+          //the CIE gave no rule for this register, so restore to no rule
+          PoReg regLH=rule->regLH;
+          memset(rule,0,sizeof(PoRegRule));
+          rule->regLH=regLH;
+          rule->type=ERRT_UNDEF;
         }
       }
       break;
