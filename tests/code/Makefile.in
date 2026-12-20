@@ -89,7 +89,8 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 target_triplet = @target@
-bin_PROGRAMS = listsort$(EXEEXT) lebtest$(EXEEXT) configtest$(EXEEXT)
+bin_PROGRAMS = listsort$(EXEEXT) lebtest$(EXEEXT) configtest$(EXEEXT) \
+	peektest$(EXEEXT)
 subdir = tests/code
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -124,6 +125,17 @@ listsort_OBJECTS = $(am_listsort_OBJECTS)
 listsort_LDADD = $(LDADD)
 listsort_LINK = $(CCLD) $(listsort_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) \
 	$(LDFLAGS) -o $@
+am_peektest_OBJECTS = peektest-peektest.$(OBJEXT) \
+	../../src/patcher/peektest-target.$(OBJEXT) \
+	../../src/peektest-katana_config.$(OBJEXT) \
+	../../src/util/peektest-map.$(OBJEXT) \
+	../../src/util/peektest-hash.$(OBJEXT) \
+	../../src/util/peektest-util.$(OBJEXT) \
+	../../src/util/peektest-logging.$(OBJEXT)
+peektest_OBJECTS = $(am_peektest_OBJECTS)
+peektest_LDADD = $(LDADD)
+peektest_LINK = $(CCLD) $(peektest_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) \
+	$(LDFLAGS) -o $@
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
 am__v_P_0 = false
@@ -141,13 +153,20 @@ depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ../../src/$(DEPDIR)/configtest-katana_config.Po \
 	../../src/$(DEPDIR)/lebtest-leb.Po \
+	../../src/$(DEPDIR)/peektest-katana_config.Po \
+	../../src/patcher/$(DEPDIR)/peektest-target.Po \
 	../../src/util/$(DEPDIR)/configtest-logging.Po \
 	../../src/util/$(DEPDIR)/configtest-util.Po \
 	../../src/util/$(DEPDIR)/lebtest-util.Po \
 	../../src/util/$(DEPDIR)/listsort-list.Po \
+	../../src/util/$(DEPDIR)/peektest-hash.Po \
+	../../src/util/$(DEPDIR)/peektest-logging.Po \
+	../../src/util/$(DEPDIR)/peektest-map.Po \
+	../../src/util/$(DEPDIR)/peektest-util.Po \
 	./$(DEPDIR)/configtest-configtest.Po \
 	./$(DEPDIR)/lebtest-lebtest.Po \
-	./$(DEPDIR)/listsort-listsort.Po
+	./$(DEPDIR)/listsort-listsort.Po \
+	./$(DEPDIR)/peektest-peektest.Po
 am__mv = mv -f
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -165,9 +184,10 @@ AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
-SOURCES = $(configtest_SOURCES) $(lebtest_SOURCES) $(listsort_SOURCES)
+SOURCES = $(configtest_SOURCES) $(lebtest_SOURCES) $(listsort_SOURCES) \
+	$(peektest_SOURCES)
 DIST_SOURCES = $(configtest_SOURCES) $(lebtest_SOURCES) \
-	$(listsort_SOURCES)
+	$(listsort_SOURCES) $(peektest_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -309,6 +329,8 @@ listsort_SOURCES = listsort.c ../../src/util/list.c
 lebtest_SOURCES = lebtest.c ../../src/leb.c ../../src/util/util.c
 lebtest_LDADD = -lm
 configtest_SOURCES = configtest.c ../../src/katana_config.c ../../src/util/util.c ../../src/util/logging.c
+peektest_CFLAGS = $(COMMON_CFLAGS) -I $(top_builddir)
+peektest_SOURCES = peektest.c ../../src/patcher/target.c ../../src/katana_config.c ../../src/util/map.c ../../src/util/hash.c ../../src/util/util.c ../../src/util/logging.c
 all: all-am
 
 .SUFFIXES:
@@ -423,10 +445,37 @@ lebtest$(EXEEXT): $(lebtest_OBJECTS) $(lebtest_DEPENDENCIES) $(EXTRA_lebtest_DEP
 listsort$(EXEEXT): $(listsort_OBJECTS) $(listsort_DEPENDENCIES) $(EXTRA_listsort_DEPENDENCIES) 
 	@rm -f listsort$(EXEEXT)
 	$(AM_V_CCLD)$(listsort_LINK) $(listsort_OBJECTS) $(listsort_LDADD) $(LIBS)
+../../src/patcher/$(am__dirstamp):
+	@$(MKDIR_P) ../../src/patcher
+	@: > ../../src/patcher/$(am__dirstamp)
+../../src/patcher/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) ../../src/patcher/$(DEPDIR)
+	@: > ../../src/patcher/$(DEPDIR)/$(am__dirstamp)
+../../src/patcher/peektest-target.$(OBJEXT):  \
+	../../src/patcher/$(am__dirstamp) \
+	../../src/patcher/$(DEPDIR)/$(am__dirstamp)
+../../src/peektest-katana_config.$(OBJEXT): ../../src/$(am__dirstamp) \
+	../../src/$(DEPDIR)/$(am__dirstamp)
+../../src/util/peektest-map.$(OBJEXT): ../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+../../src/util/peektest-hash.$(OBJEXT):  \
+	../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+../../src/util/peektest-util.$(OBJEXT):  \
+	../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+../../src/util/peektest-logging.$(OBJEXT):  \
+	../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+
+peektest$(EXEEXT): $(peektest_OBJECTS) $(peektest_DEPENDENCIES) $(EXTRA_peektest_DEPENDENCIES) 
+	@rm -f peektest$(EXEEXT)
+	$(AM_V_CCLD)$(peektest_LINK) $(peektest_OBJECTS) $(peektest_LDADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
 	-rm -f ../../src/*.$(OBJEXT)
+	-rm -f ../../src/patcher/*.$(OBJEXT)
 	-rm -f ../../src/util/*.$(OBJEXT)
 
 distclean-compile:
@@ -434,13 +483,20 @@ distclean-compile:
 
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/$(DEPDIR)/configtest-katana_config.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/$(DEPDIR)/lebtest-leb.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/$(DEPDIR)/peektest-katana_config.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/patcher/$(DEPDIR)/peektest-target.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/configtest-logging.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/configtest-util.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/lebtest-util.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/listsort-list.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/peektest-hash.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/peektest-logging.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/peektest-map.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/peektest-util.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/configtest-configtest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/lebtest-lebtest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/listsort-listsort.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/peektest-peektest.Po@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -590,6 +646,104 @@ listsort-listsort.obj: listsort.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(listsort_CFLAGS) $(CFLAGS) -c -o ../../src/util/listsort-list.obj `if test -f '../../src/util/list.c'; then $(CYGPATH_W) '../../src/util/list.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/list.c'; fi`
 
+peektest-peektest.o: peektest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT peektest-peektest.o -MD -MP -MF $(DEPDIR)/peektest-peektest.Tpo -c -o peektest-peektest.o `test -f 'peektest.c' || echo '$(srcdir)/'`peektest.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/peektest-peektest.Tpo $(DEPDIR)/peektest-peektest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='peektest.c' object='peektest-peektest.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o peektest-peektest.o `test -f 'peektest.c' || echo '$(srcdir)/'`peektest.c
+
+peektest-peektest.obj: peektest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT peektest-peektest.obj -MD -MP -MF $(DEPDIR)/peektest-peektest.Tpo -c -o peektest-peektest.obj `if test -f 'peektest.c'; then $(CYGPATH_W) 'peektest.c'; else $(CYGPATH_W) '$(srcdir)/peektest.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/peektest-peektest.Tpo $(DEPDIR)/peektest-peektest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='peektest.c' object='peektest-peektest.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o peektest-peektest.obj `if test -f 'peektest.c'; then $(CYGPATH_W) 'peektest.c'; else $(CYGPATH_W) '$(srcdir)/peektest.c'; fi`
+
+../../src/patcher/peektest-target.o: ../../src/patcher/target.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/patcher/peektest-target.o -MD -MP -MF ../../src/patcher/$(DEPDIR)/peektest-target.Tpo -c -o ../../src/patcher/peektest-target.o `test -f '../../src/patcher/target.c' || echo '$(srcdir)/'`../../src/patcher/target.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/patcher/$(DEPDIR)/peektest-target.Tpo ../../src/patcher/$(DEPDIR)/peektest-target.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/patcher/target.c' object='../../src/patcher/peektest-target.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/patcher/peektest-target.o `test -f '../../src/patcher/target.c' || echo '$(srcdir)/'`../../src/patcher/target.c
+
+../../src/patcher/peektest-target.obj: ../../src/patcher/target.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/patcher/peektest-target.obj -MD -MP -MF ../../src/patcher/$(DEPDIR)/peektest-target.Tpo -c -o ../../src/patcher/peektest-target.obj `if test -f '../../src/patcher/target.c'; then $(CYGPATH_W) '../../src/patcher/target.c'; else $(CYGPATH_W) '$(srcdir)/../../src/patcher/target.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/patcher/$(DEPDIR)/peektest-target.Tpo ../../src/patcher/$(DEPDIR)/peektest-target.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/patcher/target.c' object='../../src/patcher/peektest-target.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/patcher/peektest-target.obj `if test -f '../../src/patcher/target.c'; then $(CYGPATH_W) '../../src/patcher/target.c'; else $(CYGPATH_W) '$(srcdir)/../../src/patcher/target.c'; fi`
+
+../../src/peektest-katana_config.o: ../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/peektest-katana_config.o -MD -MP -MF ../../src/$(DEPDIR)/peektest-katana_config.Tpo -c -o ../../src/peektest-katana_config.o `test -f '../../src/katana_config.c' || echo '$(srcdir)/'`../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/$(DEPDIR)/peektest-katana_config.Tpo ../../src/$(DEPDIR)/peektest-katana_config.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/katana_config.c' object='../../src/peektest-katana_config.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/peektest-katana_config.o `test -f '../../src/katana_config.c' || echo '$(srcdir)/'`../../src/katana_config.c
+
+../../src/peektest-katana_config.obj: ../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/peektest-katana_config.obj -MD -MP -MF ../../src/$(DEPDIR)/peektest-katana_config.Tpo -c -o ../../src/peektest-katana_config.obj `if test -f '../../src/katana_config.c'; then $(CYGPATH_W) '../../src/katana_config.c'; else $(CYGPATH_W) '$(srcdir)/../../src/katana_config.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/$(DEPDIR)/peektest-katana_config.Tpo ../../src/$(DEPDIR)/peektest-katana_config.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/katana_config.c' object='../../src/peektest-katana_config.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/peektest-katana_config.obj `if test -f '../../src/katana_config.c'; then $(CYGPATH_W) '../../src/katana_config.c'; else $(CYGPATH_W) '$(srcdir)/../../src/katana_config.c'; fi`
+
+../../src/util/peektest-map.o: ../../src/util/map.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-map.o -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-map.Tpo -c -o ../../src/util/peektest-map.o `test -f '../../src/util/map.c' || echo '$(srcdir)/'`../../src/util/map.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-map.Tpo ../../src/util/$(DEPDIR)/peektest-map.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/map.c' object='../../src/util/peektest-map.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-map.o `test -f '../../src/util/map.c' || echo '$(srcdir)/'`../../src/util/map.c
+
+../../src/util/peektest-map.obj: ../../src/util/map.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-map.obj -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-map.Tpo -c -o ../../src/util/peektest-map.obj `if test -f '../../src/util/map.c'; then $(CYGPATH_W) '../../src/util/map.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/map.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-map.Tpo ../../src/util/$(DEPDIR)/peektest-map.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/map.c' object='../../src/util/peektest-map.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-map.obj `if test -f '../../src/util/map.c'; then $(CYGPATH_W) '../../src/util/map.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/map.c'; fi`
+
+../../src/util/peektest-hash.o: ../../src/util/hash.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-hash.o -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-hash.Tpo -c -o ../../src/util/peektest-hash.o `test -f '../../src/util/hash.c' || echo '$(srcdir)/'`../../src/util/hash.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-hash.Tpo ../../src/util/$(DEPDIR)/peektest-hash.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/hash.c' object='../../src/util/peektest-hash.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-hash.o `test -f '../../src/util/hash.c' || echo '$(srcdir)/'`../../src/util/hash.c
+
+../../src/util/peektest-hash.obj: ../../src/util/hash.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-hash.obj -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-hash.Tpo -c -o ../../src/util/peektest-hash.obj `if test -f '../../src/util/hash.c'; then $(CYGPATH_W) '../../src/util/hash.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/hash.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-hash.Tpo ../../src/util/$(DEPDIR)/peektest-hash.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/hash.c' object='../../src/util/peektest-hash.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-hash.obj `if test -f '../../src/util/hash.c'; then $(CYGPATH_W) '../../src/util/hash.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/hash.c'; fi`
+
+../../src/util/peektest-util.o: ../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-util.o -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-util.Tpo -c -o ../../src/util/peektest-util.o `test -f '../../src/util/util.c' || echo '$(srcdir)/'`../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-util.Tpo ../../src/util/$(DEPDIR)/peektest-util.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/util.c' object='../../src/util/peektest-util.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-util.o `test -f '../../src/util/util.c' || echo '$(srcdir)/'`../../src/util/util.c
+
+../../src/util/peektest-util.obj: ../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-util.obj -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-util.Tpo -c -o ../../src/util/peektest-util.obj `if test -f '../../src/util/util.c'; then $(CYGPATH_W) '../../src/util/util.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/util.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-util.Tpo ../../src/util/$(DEPDIR)/peektest-util.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/util.c' object='../../src/util/peektest-util.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-util.obj `if test -f '../../src/util/util.c'; then $(CYGPATH_W) '../../src/util/util.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/util.c'; fi`
+
+../../src/util/peektest-logging.o: ../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-logging.o -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-logging.Tpo -c -o ../../src/util/peektest-logging.o `test -f '../../src/util/logging.c' || echo '$(srcdir)/'`../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-logging.Tpo ../../src/util/$(DEPDIR)/peektest-logging.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/logging.c' object='../../src/util/peektest-logging.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-logging.o `test -f '../../src/util/logging.c' || echo '$(srcdir)/'`../../src/util/logging.c
+
+../../src/util/peektest-logging.obj: ../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -MT ../../src/util/peektest-logging.obj -MD -MP -MF ../../src/util/$(DEPDIR)/peektest-logging.Tpo -c -o ../../src/util/peektest-logging.obj `if test -f '../../src/util/logging.c'; then $(CYGPATH_W) '../../src/util/logging.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/logging.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/peektest-logging.Tpo ../../src/util/$(DEPDIR)/peektest-logging.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/logging.c' object='../../src/util/peektest-logging.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(peektest_CFLAGS) $(CFLAGS) -c -o ../../src/util/peektest-logging.obj `if test -f '../../src/util/logging.c'; then $(CYGPATH_W) '../../src/util/logging.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/logging.c'; fi`
+
 ID: $(am__tagged_files)
 	$(am__define_uniq_tagged_files); mkid -fID $$unique
 tags: tags-am
@@ -709,6 +863,8 @@ distclean-generic:
 	-test . = "$(srcdir)" || test -z "$(CONFIG_CLEAN_VPATH_FILES)" || rm -f $(CONFIG_CLEAN_VPATH_FILES)
 	-rm -f ../../src/$(DEPDIR)/$(am__dirstamp)
 	-rm -f ../../src/$(am__dirstamp)
+	-rm -f ../../src/patcher/$(DEPDIR)/$(am__dirstamp)
+	-rm -f ../../src/patcher/$(am__dirstamp)
 	-rm -f ../../src/util/$(DEPDIR)/$(am__dirstamp)
 	-rm -f ../../src/util/$(am__dirstamp)
 
@@ -722,13 +878,20 @@ clean-am: clean-binPROGRAMS clean-generic mostlyclean-am
 distclean: distclean-am
 		-rm -f ../../src/$(DEPDIR)/configtest-katana_config.Po
 	-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+	-rm -f ../../src/$(DEPDIR)/peektest-katana_config.Po
+	-rm -f ../../src/patcher/$(DEPDIR)/peektest-target.Po
 	-rm -f ../../src/util/$(DEPDIR)/configtest-logging.Po
 	-rm -f ../../src/util/$(DEPDIR)/configtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/lebtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/listsort-list.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-hash.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-logging.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-map.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-util.Po
 	-rm -f ./$(DEPDIR)/configtest-configtest.Po
 	-rm -f ./$(DEPDIR)/lebtest-lebtest.Po
 	-rm -f ./$(DEPDIR)/listsort-listsort.Po
+	-rm -f ./$(DEPDIR)/peektest-peektest.Po
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -776,13 +939,20 @@ installcheck-am:
 maintainer-clean: maintainer-clean-am
 		-rm -f ../../src/$(DEPDIR)/configtest-katana_config.Po
 	-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+	-rm -f ../../src/$(DEPDIR)/peektest-katana_config.Po
+	-rm -f ../../src/patcher/$(DEPDIR)/peektest-target.Po
 	-rm -f ../../src/util/$(DEPDIR)/configtest-logging.Po
 	-rm -f ../../src/util/$(DEPDIR)/configtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/lebtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/listsort-list.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-hash.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-logging.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-map.Po
+	-rm -f ../../src/util/$(DEPDIR)/peektest-util.Po
 	-rm -f ./$(DEPDIR)/configtest-configtest.Po
 	-rm -f ./$(DEPDIR)/lebtest-lebtest.Po
 	-rm -f ./$(DEPDIR)/listsort-listsort.Po
+	-rm -f ./$(DEPDIR)/peektest-peektest.Po
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 

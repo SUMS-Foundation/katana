@@ -163,10 +163,11 @@ void modifyTarget(addr_t addr,word_t value)
   //test to make sure the write went through
   if(isFlag(EKCF_CHECK_PTRACE_WRITES))
   {
+    errno=0;
     word_t val=ptrace(PTRACE_PEEKDATA,pid,addr);
     if(errno)
     {
-      logprintf(ELL_ERR, ELS_HOTPATCH, "Failed to peek data at 0x%x. Errno %d\n", (word_t)addr, errno);
+      logprintf(ELL_ERR, ELS_HOTPATCH, "Failed to peek data at 0x%lx. Errno %d\n", (unsigned long)addr, errno);
       perror("ptrace PEEKDATA failed\n");
       death(NULL);
     }
@@ -240,32 +241,68 @@ void memcpyToTarget(addr_t addr,byte* data,int numBytes)
   }
 }
 
+//read the word at addr in the target. Returns false if ptrace fails
+static bool peekTargetWord(addr_t addr,word_t* value)
+{
+  //PEEKDATA returns the data, so errno is the only error indication
+  errno=0;
+  *value=(word_t)ptrace(PTRACE_PEEKDATA,pid,addr,NULL);
+  if(errno)
+  {
+    //Do not log as error because the callers may not die on it
+    logprintf(ELL_INFO_V1,ELS_HOTPATCH,"Failed to peek data at 0x%lx. Errno %d\n",(unsigned long)addr,errno);
+    return false;
+  }
+  return true;
+}
+
 //like memcpyFromTarget except doesn't kill katana
 //if ptrace fails
 //returns true if it succeseds
+//Never reads target memory outside [addr,addr+numBytes) except for a
+//range shorter than a word, so a range ending at the end of a mapping
+//can be read
 bool memcpyFromTargetNoDeath(byte* data,long addr,int numBytes)
 {
-  logprintf(ELL_INFO_V4,ELS_HOTPATCH,"memcpyFromTarget: getting %i bytes from 0x%x\n",numBytes,(uint)addr);
-  for(int i=0;i<numBytes;i+=4)
+  logprintf(ELL_INFO_V4,ELS_HOTPATCH,"memcpyFromTarget: getting %i bytes from 0x%lx\n",numBytes,(unsigned long)addr);
+  assert(sizeof(word_t)==PTRACE_WORD_SIZE);
+  word_t val;
+  int i=0;
+  for(;i+PTRACE_WORD_SIZE<=numBytes;i+=PTRACE_WORD_SIZE)
   {
-    uint val=ptrace(PTRACE_PEEKDATA,pid,addr+i);
-    if(errno)
+    if(!peekTargetWord(addr+i,&val))
     {
-      //Do not log as error because this function is NoDeath
-      logprintf(ELL_INFO_V1, ELS_HOTPATCH, "Failed to peek data at 0x%lx. Errno %d\n", (unsigned long)(addr + i), errno);
       return false;
     }
-    if(i+PTRACE_WORD_SIZE<=numBytes)
-    {
-      memcpy(data+i,&val,PTRACE_WORD_SIZE);
-    }
-    else
-    {
-      logprintf(ELL_INFO_V4,ELS_HOTPATCH,"memcpyFromTarget: wasn't aligned\n");
-      //at the end and wasn't aligned
-      memcpy(data+i,&val,numBytes-i);
-    }
+    memcpy(data+i,&val,PTRACE_WORD_SIZE);
   }
+  int tail=numBytes-i;
+  if(0==tail)
+  {
+    return true;
+  }
+  if(numBytes>=PTRACE_WORD_SIZE)
+  {
+    //read the word that ends exactly at the end of the range
+    if(!peekTargetWord(addr+numBytes-PTRACE_WORD_SIZE,&val))
+    {
+      return false;
+    }
+    memcpy(data+i,(byte*)&val+PTRACE_WORD_SIZE-tail,tail);
+    return true;
+  }
+  //the whole range is shorter than a word: read forward, and if that
+  //crosses the end of a mapping, read the word ending at the range end
+  if(peekTargetWord(addr,&val))
+  {
+    memcpy(data,&val,tail);
+    return true;
+  }
+  if(!peekTargetWord(addr+numBytes-PTRACE_WORD_SIZE,&val))
+  {
+    return false;
+  }
+  memcpy(data,(byte*)&val+PTRACE_WORD_SIZE-tail,tail);
   return true;
 }
 
