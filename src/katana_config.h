@@ -115,5 +115,9 @@ void loadConfigurationFile(const char* fname);
 //load /etc/katana, $HOME/.katana, $HOME/.config/katana and ./.katana,
 //in that order, skipping the ones that do not exist
 void loadDefaultConfigurationFiles(void);
+//the home directory of the user running katana, or NULL. Uses $HOME
+//unless katana runs in secure-execution mode (e.g. with file
+//capabilities from setcap_katana.sh), then the password database
+const char* homeDirectory(void);
 
 #endif

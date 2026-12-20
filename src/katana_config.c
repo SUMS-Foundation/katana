@@ -301,10 +301,7 @@ void loadConfigurationFile(const char* fname)
   logprintf(ELL_INFO_V2,ELS_CONFIG,"Loaded configuration file %s\n",fname);
 }
 
-//the home directory of the user running katana. Uses $HOME unless
-//katana runs in secure-execution mode (e.g. with file capabilities
-//from setcap_katana.sh), then the password database
-static const char* homeDirectory(void)
+const char* homeDirectory(void)
 {
   const char* home=secure_getenv("HOME");
   if(!home || !home[0])

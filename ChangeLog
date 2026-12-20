@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Find the shell history file when HOME is not set
+
 	Share the test programs between the KatanaPlugin tests
 
 	Simplify the PLT entry lookup

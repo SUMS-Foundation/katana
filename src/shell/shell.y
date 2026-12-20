@@ -38,11 +38,6 @@ extern "C"
   char* ks_savedVarName=NULL;
   char* ks_savedString=NULL;
   int ks_savedInt=0;
-  #define lineNumber ks_lineNumber
-  #define savedVarName ks_savedVarName
-  #define savedString ks_savedString
-  #define savedInt ks_savedInt
-  #define returnedEOFAlready ks_returnedEOFAlready
 }
 
 
@@ -328,29 +323,29 @@ param : variable
 variable : T_VARIABLE
 {
   $$.type=PNT_VAR;
-  $$.u.var=(ShellVariable*)dictGet(shellVariables,savedVarName);
+  $$.u.var=(ShellVariable*)dictGet(shellVariables,ks_savedVarName);
   if(!$$.u.var)
   {
-    $$.u.var=new ShellVariable(savedVarName);
-    dictInsert(shellVariables,savedVarName,$$.u.var);
+    $$.u.var=new ShellVariable(ks_savedVarName);
+    dictInsert(shellVariables,ks_savedVarName,$$.u.var);
   }
 }
 
 stringParam : T_STRING_LITERAL
 {
-  $$.u.string=savedString;
+  $$.u.string=ks_savedString;
   $$.type=PNT_STR;
 }
 
 nonneg_int_lit : T_NONNEG_INT
 {
-  $$.u.intval=savedInt;
+  $$.u.intval=ks_savedInt;
 }
 
 %%
 int yyerror(char *s)
 {
-  fprintf(stderr, "%s at line %d\n", s, lineNumber);
+  fprintf(stderr, "%s at line %d\n", s, ks_lineNumber);
   return 0;
 }
 

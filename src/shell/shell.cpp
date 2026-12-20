@@ -60,6 +60,7 @@
 extern "C"
 {
 #include "util/dictionary.h"
+#include "katana_config.h"
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -72,7 +73,7 @@ extern int yydebug;
 extern FILE *yyin;
 extern int yyparse();
 extern ParseNode rootParseNode;
-bool returnedEOFAlready;
+bool ks_returnedEOFAlready;
 
 //dictionary mapping variable names to the ShellVariable objects themselves
 //note that shell.y makes use of this
@@ -168,14 +169,19 @@ bool doShellCommand(char* cmdString)
 int doShell(char* inputFilename)
 {
   int status=0;
+  //without a home directory there is no history file
+  const char* home=homeDirectory();
   char historyPath[512];
-  snprintf(historyPath,512,"%s/.katana_history",getenv("HOME"));
+  snprintf(historyPath,512,"%s/.katana_history",home?home:"");
   shellVariables=dictCreate(100);//todo: sensible number not arbitrary number 100
   //yydebug=1;
   if(!inputFilename)
   {
     //in interactive or pipe mode, reading from stdin
-    read_history(historyPath);
+    if(home)
+    {
+      read_history(historyPath);
+    }
     char* line;
     char* prompt=(char*)"> ";
     bool isInputTty=isatty(fileno(stdin));
@@ -187,7 +193,7 @@ int doShell(char* inputFilename)
     }
     while((line=rlgets(prompt,isInputTty)))
     {
-      returnedEOFAlready=false;
+      ks_returnedEOFAlready=false;
       yy_scan_string(line);
       bool parseSuccess = (0==yyparse());
       if(!parseSuccess)
@@ -199,7 +205,10 @@ int doShell(char* inputFilename)
       CommandList* list=rootParseNode.u.listItem;
       doCommandList(list);
     }
-    write_history(historyPath);
+    if(home)
+    {
+      write_history(historyPath);
+    }
   }
   else
   {

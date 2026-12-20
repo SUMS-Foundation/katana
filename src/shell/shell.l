@@ -18,15 +18,10 @@
 void accumulateText(char* text);
 char* finishAccumulateText();
 int keywordOrID();
-#define lineNumber ks_lineNumber
 extern int ks_lineNumber;
-#define savedVarName ks_savedVarName
 extern char* ks_savedVarName;
-#define savedString ks_savedString
 extern char* ks_savedString;
-#define savedInt ks_savedInt
 extern int ks_savedInt;
-#define returnedEOFAlready ks_returnedEOFAlready
 extern bool ks_returnedEOFAlready;
 }
 
@@ -70,47 +65,47 @@ S_QUOTE_STRING  [\'][^\'\n][\']
 "\[" return '[';
 "\]" return ']';
 
-{VARIABLE}   savedVarName=strdup(yytext);return T_VARIABLE;
-{NONNEG_INT}   savedInt=atoi(yytext); return T_NONNEG_INT;
-{HEX}   savedInt=strtol(yytext, NULL, 16); return T_NONNEG_INT;
+{VARIABLE}   ks_savedVarName=strdup(yytext);return T_VARIABLE;
+{NONNEG_INT}   ks_savedInt=atoi(yytext); return T_NONNEG_INT;
+{HEX}   ks_savedInt=strtol(yytext, NULL, 16); return T_NONNEG_INT;
 
 
 <IN_STRING>{
-"\""        savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
+"\""        ks_savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
 [^\"\n\\]*  accumulateText(yytext);
-\\\n        lineNumber++;//eat newlines
+\\\n        ks_lineNumber++;//eat newlines
 \\\"        accumulateText(yytext);
 \\          accumulateText(yytext);
 }
 
 <IN_SHELL_CMD>{
-  [^\n]*  accumulateText(yytext);savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
+  [^\n]*  accumulateText(yytext);ks_savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
  }
 
 <STAR_COMMENT>{
 "*/"      BEGIN(INITIAL);
 [^*\n]+   // eat comment in chunks
-"\n"      lineNumber++;  
+"\n"      ks_lineNumber++;  
 "*"       // eat the lone star
 }
 
 <SLASH_COMMENT>{
-[\n]      lineNumber++;BEGIN(INITIAL);
+[\n]      ks_lineNumber++;BEGIN(INITIAL);
 [^\n]+   // eat comment in chunks
 }
 
 <POUND_COMMENT>{
-  [\n]      lineNumber++;BEGIN(INITIAL);
+  [\n]      ks_lineNumber++;BEGIN(INITIAL);
   [^\n]+   // eat comment in chunks
 }
 
 [ \t]+
 
-\n  lineNumber++; return T_EOL;
+\n  ks_lineNumber++; return T_EOL;
 <INITIAL><<EOF>> {
-  if(!returnedEOFAlready)
+  if(!ks_returnedEOFAlready)
   {
-    returnedEOFAlready=true;
+    ks_returnedEOFAlready=true;
     return T_EOF;
   }
   else
