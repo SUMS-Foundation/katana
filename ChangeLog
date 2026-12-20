@@ -13,6 +13,14 @@
 	the top anchor Katana_Plugin.
 	* KatanaPlugin/README.md: State Katana's license as GPL version 2 or
 	later.
+	* src/commandLine.c (printUsage): New function. Print the version
+	and a summary of the command-line modes.
+	(configureFromCommandLine): Print the usage summary for -h. Add -V,
+	which prints the version.
+	* doc/katana.man (SYNOPSIS): Document -h and -V.
+	* configure.ac (AC_INIT): Set the bug-report address to the GitHub
+	issues page.
+	* configure: Regenerate.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

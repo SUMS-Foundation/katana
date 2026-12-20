@@ -23,6 +23,12 @@ Apply a patch:
 List patch information:
 \fBkatana\fP -l PATCH_FILE
 
+Print a usage summary:
+\fBkatana\fP -h
+
+Print the version:
+\fBkatana\fP -V
+
 
 .\ enable filling again
 .fi

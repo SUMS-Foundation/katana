@@ -53,15 +53,34 @@
   Description: Parsing of the command line
 */
 
+#include "config.h"
 #include "katana_config.h"
 #include <unistd.h>
 #include "util/util.h"
 #include "util/logging.h"
 
+static void printUsage(void)
+{
+  fprintf(stdout,
+          "%s\n"
+          "Usage:\n"
+          "  katana                  Run the Katana shell interactively\n"
+          "  katana SCRIPT_FILENAME  Run a Katana shell script\n"
+          "  katana [-c CONFIG] -g [-o OUTPUT_FILE] OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE_NAME\n"
+          "                          Generate a patch\n"
+          "  katana [-c CONFIG] -p [-s] PATCH_FILENAME PID\n"
+          "                          Apply a patch to a running process\n"
+          "  katana -l PATCH_FILE    List patch information\n"
+          "  katana -h               Print this help\n"
+          "  katana -V               Print the version\n"
+          "See the katana(1) man page and doc/katana.org for details.\n",
+          PACKAGE_STRING);
+}
+
 void configureFromCommandLine(int argc,char** argv)
 {
   int opt;
-  while((opt=getopt(argc,argv,"hcslrHgpo:"))>0)
+  while((opt=getopt(argc,argv,"hcslrHgpo:V"))>0)
   {
     switch(opt)
     {
@@ -119,8 +138,10 @@ void configureFromCommandLine(int argc,char** argv)
       config.mode=EKM_TEST_PASSTHROUGH;
       break;
     case 'h':
-      //todo: write help information
-      fprintf(stdout,"Help has not yet been written. Consult the katana manpage or documentation\n");
+      printUsage();
+      exit(0);
+    case 'V':
+      fprintf(stdout,"%s\n",PACKAGE_STRING);
       exit(0);
     }
   }
