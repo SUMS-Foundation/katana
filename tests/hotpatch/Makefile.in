@@ -288,7 +288,7 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 CFLAGS_RELOC = -Xlinker --emit-relocs -ffunction-sections -fdata-sections --save-temps
 AM_CFLAGS = -Wall -g -fno-pie -no-pie $(CFLAGS_RELOC) -std=c99 -D_POSIX_SOURCE -D_BSD_SOURCE -D_DEFAULT_SOURCE -fno-merge-constants
-SUBDIRS = t1_basic t2_nested_types t3_multiple_cu t4_new_var t5_pointers t6_unions_enums t7_const
+SUBDIRS = t1_basic t1_basic_classic t2_nested_types t3_multiple_cu t4_new_var t5_pointers t6_unions_enums t7_const
 all: all-recursive
 
 .SUFFIXES:
