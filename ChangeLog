@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Run the Ghidra integration tests with the KatanaPlugin tests
+
 	Read section names from the ELF file in KatanaPlugin
 
 	Read library names longer than 32 bytes from the link map

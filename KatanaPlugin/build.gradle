@@ -61,7 +61,24 @@ dependencies {
 }
 
 // KatanaRoundTripTest runs katana from PATH, or from the KATANA environment
-// variable, and is skipped when it is missing.
+// variable, and is skipped when it is missing. KatanaPluginGhidraTest is
+// skipped without katana on PATH, and left out on Linux without a display.
 test {
 	useJUnit()
+	if (System.getProperty('os.name') == 'Linux' && !System.env.DISPLAY) {
+		exclude '**/KatanaPluginGhidraTest*'
+	}
+	// The Ghidra test framework reaches into AWT and Swing internals.
+	jvmArgs '--add-opens=java.base/java.util.concurrent=ALL-UNNAMED',
+		'--add-opens=java.desktop/sun.awt=ALL-UNNAMED',
+		'--add-opens=java.desktop/sun.swing=ALL-UNNAMED',
+		'--add-opens=java.desktop/java.awt=ALL-UNNAMED',
+		'--add-opens=java.desktop/javax.swing=ALL-UNNAMED',
+		'--add-opens=java.desktop/javax.swing.text=ALL-UNNAMED'
+	// Keep Ghidra's settings and the temporary files of the tests in build/.
+	def tmp = layout.buildDirectory.dir('test-tmp').get().asFile
+	doFirst { tmp.mkdirs() }
+	jvmArgs "-Djava.io.tmpdir=${tmp}"
+	environment 'XDG_CONFIG_HOME', "${tmp}/config"
+	environment 'XDG_CACHE_HOME', "${tmp}/cache"
 }
