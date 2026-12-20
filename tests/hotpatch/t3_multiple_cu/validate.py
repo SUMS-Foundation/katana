@@ -15,8 +15,8 @@ def validate(logname):
   linecount=0
   regexMod2="Foo: (42),(66)"
   regexMod3="field 1 at addr: ([a-f0-9]{4,8}), field 2 at addr: ([a-f0-9]{4,8})"
-  regexMod0="\(Other\) Foo: (31),(13)"
-  regexMod1="\(Other\) field 1 at addr: ([a-f0-9]{4,8}), field 2 at addr: ([a-f0-9]{4,8})"
+  regexMod0=r"\(Other\) Foo: (31),(13)"
+  regexMod1=r"\(Other\) field 1 at addr: ([a-f0-9]{4,8}), field 2 at addr: ([a-f0-9]{4,8})"
   addr1=None
   addr2=None
   addr1New=None

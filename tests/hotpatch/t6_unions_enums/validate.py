@@ -14,16 +14,16 @@ def validate(logname):
     return False
 
 
-  regexLives="(alpha|beta|gamma\.foo|delta\.foo1|delta\.foo2) lives at 0x([a-f0-9]*)"
+  regexLives=r"(alpha|beta|gamma\.foo|delta\.foo1|delta\.foo2) lives at 0x([a-f0-9]*)"
   regexAlphaVal="alpha is 42"
   regexBetaLives="beta lives at 0x([a-f0-9]*)"
   regexBetaVal="beta: 43, 44"
   regexGammaIdx="gamma idx is 45"
-  regexGammaFooVal="gamma\.foo: 43, 46"
-  regexSizeof="sizeof\(Baz\) is ([0-9]*)"
+  regexGammaFooVal=r"gamma\.foo: 43, 46"
+  regexSizeof=r"sizeof\(Baz\) is ([0-9]*)"
   regexDeltaIdx="delta idx is 1"
-  regexDeltaFoo1Val="delta\.foo1: NULL, 2"
-  regexDeltaFoo2Val="delta\.foo2: NULL, 3"
+  regexDeltaFoo1Val=r"delta\.foo1: NULL, 2"
+  regexDeltaFoo2Val=r"delta\.foo2: NULL, 3"
 
   
   linecount=0

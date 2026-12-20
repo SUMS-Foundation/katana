@@ -13,8 +13,8 @@ def validate(logname):
     sys.stderr.write("Cannot open log file for test3\n");
     return False
 
-  regexValues="alpha: (42),\(foo: (111,128)\),(69)"
-  regexNewFields="v1: foo\.field_extra is (0) and field3 is (0)"
+  regexValues=r"alpha: (42),\(foo: (111,128)\),(69)"
+  regexNewFields=r"v1: foo\.field_extra is (0) and field3 is (0)"
   linecount=0
   patchingHappened=False
   for line in f:
