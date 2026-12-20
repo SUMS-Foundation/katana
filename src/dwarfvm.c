@@ -264,10 +264,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
         else
         {
           //the CIE gave no rule for this register, so restore to no rule
-          PoReg regLH=rule->regLH;
-          memset(rule,0,sizeof(PoRegRule));
-          rule->regLH=regLH;
-          rule->type=ERRT_UNDEF;
+          *rule=(PoRegRule){.regLH=rule->regLH,.type=ERRT_UNDEF};
         }
       }
       break;

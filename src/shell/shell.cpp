@@ -61,6 +61,7 @@ extern "C"
 {
 #include "util/dictionary.h"
 #include "katana_config.h"
+#include <limits.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -166,72 +167,80 @@ bool doShellCommand(char* cmdString)
   return true;
 }
 
-int doShell(char* inputFilename)
+//read commands from stdin, interactively or from a pipe
+static void doInteractiveShell()
 {
-  int status=0;
   //without a home directory there is no history file
   const char* home=homeDirectory();
-  char historyPath[512];
-  snprintf(historyPath,512,"%s/.katana_history",home?home:"");
-  shellVariables=dictCreate(100);//todo: sensible number not arbitrary number 100
-  //yydebug=1;
-  if(!inputFilename)
+  char historyPath[PATH_MAX];
+  bool haveHistory=home && snprintf(historyPath,sizeof(historyPath),"%s/.katana_history",home)<(int)sizeof(historyPath);
+  if(haveHistory)
   {
-    //in interactive or pipe mode, reading from stdin
-    if(home)
-    {
-      read_history(historyPath);
-    }
-    char* line;
-    char* prompt=(char*)"> ";
-    bool isInputTty=isatty(fileno(stdin));
-    if(!isInputTty)
-    {
-      //a program on the other end of a pipe needs each line as it is
-      //printed, and stdout to a pipe is fully buffered by default
-      setvbuf(stdout,NULL,_IOLBF,0);
-    }
-    while((line=rlgets(prompt,isInputTty)))
-    {
-      ks_returnedEOFAlready=false;
-      yy_scan_string(line);
-      bool parseSuccess = (0==yyparse());
-      if(!parseSuccess)
-      {
-        printf("Unable to parse your input. Try again\n");
-        continue;
-      }
-      assert(rootParseNode.type==PNT_LIST);
-      CommandList* list=rootParseNode.u.listItem;
-      doCommandList(list);
-    }
-    if(home)
-    {
-      write_history(historyPath);
-    }
+    read_history(historyPath);
   }
-  else
+  char* line;
+  char* prompt=(char*)"> ";
+  bool isInputTty=isatty(fileno(stdin));
+  if(!isInputTty)
   {
-    FILE* file=fopen(inputFilename,"r");
-    if(!file)
-    {
-      logprintf(ELL_ERR,ELS_SHELL,"Cannot open shell input file %s\n",inputFilename);
-      return 1;
-    }
-    yyin=file;
+    //a program on the other end of a pipe needs each line as it is
+    //printed, and stdout to a pipe is fully buffered by default
+    setvbuf(stdout,NULL,_IOLBF,0);
+  }
+  while((line=rlgets(prompt,isInputTty)))
+  {
+    ks_returnedEOFAlready=false;
+    yy_scan_string(line);
     bool parseSuccess = (0==yyparse());
     if(!parseSuccess)
     {
-      printf("Unable to parse file %s\n",inputFilename);
-      return 1;
+      printf("Unable to parse your input. Try again\n");
+      continue;
     }
-    fclose(file);
     assert(rootParseNode.type==PNT_LIST);
     CommandList* list=rootParseNode.u.listItem;
-    if(!doCommandList(list))
-    {
-      status=1;
-    }
+    doCommandList(list);
+  }
+  if(haveHistory)
+  {
+    write_history(historyPath);
+  }
+}
+
+//returns 0 if the file parses and every command succeeds, 1 otherwise
+static int doShellFile(char* inputFilename)
+{
+  FILE* file=fopen(inputFilename,"r");
+  if(!file)
+  {
+    logprintf(ELL_ERR,ELS_SHELL,"Cannot open shell input file %s\n",inputFilename);
+    return 1;
+  }
+  yyin=file;
+  bool parseSuccess = (0==yyparse());
+  fclose(file);
+  if(!parseSuccess)
+  {
+    printf("Unable to parse file %s\n",inputFilename);
+    return 1;
+  }
+  assert(rootParseNode.type==PNT_LIST);
+  CommandList* list=rootParseNode.u.listItem;
+  return doCommandList(list)?0:1;
+}
+
+int doShell(char* inputFilename)
+{
+  shellVariables=dictCreate(100);//todo: sensible number not arbitrary number 100
+  //yydebug=1;
+  int status=0;
+  if(inputFilename)
+  {
+    status=doShellFile(inputFilename);
+  }
+  else
+  {
+    doInteractiveShell();
   }
   dictDelete(shellVariables,ShellVariable::deleteShellVariable);
   return status;

@@ -211,7 +211,9 @@ addr_t readAttributeAsAddr(Dwarf_Attribute attr,Dwarf_Debug dbg,addr_t startAddr
       Dwarf_Unsigned value=0;
       if(DW_FORM_implicit_const==form)
       {
-        dwarf_formsdata(attr,(Dwarf_Signed*)&value,&err);
+        Dwarf_Signed signedValue=0;
+        dwarf_formsdata(attr,&signedValue,&err);
+        value=signedValue;
       }
       else
       {
