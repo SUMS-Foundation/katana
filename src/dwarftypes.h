@@ -65,5 +65,10 @@ DwarfInfo* readDWARFTypes(ElfInfo* elf,char* workingDir);
 
 
 void dwarfErrorHandler(Dwarf_Error err,Dwarf_Ptr arg);
+//dwarf_elf_init for reading. Relocations are applied only for
+//relocatable objects: in executables and shared objects the linker has
+//applied them, and the extra .rela sections kept by --emit-relocs
+//(e.g. PC32 entries in .rela.eh_frame) make libdwarf fail
+int dwarfElfInitForReading(Elf* e,Dwarf_Debug* dbg,Dwarf_Error* err);
 
 #endif

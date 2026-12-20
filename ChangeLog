@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Apply DWARF relocations only for relocatable objects
+
 	Add a classic-PLT copy of the t1 hot-patch test
 
 	Support CET, MPX and .plt.got PLT layouts

@@ -88,7 +88,7 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 target_triplet = @target@
-check_PROGRAMS = ctest$(EXEEXT) cpptest$(EXEEXT)
+check_PROGRAMS = ctest$(EXEEXT) cpptest$(EXEEXT) crelocs$(EXEEXT)
 subdir = tests/dwarf/infolist
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -103,6 +103,11 @@ am_cpptest_OBJECTS = cpptest-cpptest.$(OBJEXT)
 cpptest_OBJECTS = $(am_cpptest_OBJECTS)
 cpptest_LDADD = $(LDADD)
 cpptest_LINK = $(CXXLD) $(cpptest_CXXFLAGS) $(CXXFLAGS) $(AM_LDFLAGS) \
+	$(LDFLAGS) -o $@
+am_crelocs_OBJECTS = crelocs-ctest.$(OBJEXT)
+crelocs_OBJECTS = $(am_crelocs_OBJECTS)
+crelocs_LDADD = $(LDADD)
+crelocs_LINK = $(CCLD) $(crelocs_CFLAGS) $(CFLAGS) $(crelocs_LDFLAGS) \
 	$(LDFLAGS) -o $@
 am_ctest_OBJECTS = ctest-ctest.$(OBJEXT)
 ctest_OBJECTS = $(am_ctest_OBJECTS)
@@ -125,7 +130,7 @@ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/cpptest-cpptest.Po \
-	./$(DEPDIR)/ctest-ctest.Po
+	./$(DEPDIR)/crelocs-ctest.Po ./$(DEPDIR)/ctest-ctest.Po
 am__mv = mv -f
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -156,8 +161,8 @@ AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
-SOURCES = $(cpptest_SOURCES) $(ctest_SOURCES)
-DIST_SOURCES = $(cpptest_SOURCES) $(ctest_SOURCES)
+SOURCES = $(cpptest_SOURCES) $(crelocs_SOURCES) $(ctest_SOURCES)
+DIST_SOURCES = $(cpptest_SOURCES) $(crelocs_SOURCES) $(ctest_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -294,6 +299,10 @@ ctest_CFLAGS = -Wall -g
 ctest_SOURCES = ctest.c
 cpptest_CXXFLAGS = -Wall -g
 cpptest_SOURCES = cpptest.cpp
+#keeps relocation sections in the program, like the hot-patch tests
+crelocs_CFLAGS = -Wall -g
+crelocs_LDFLAGS = -Wl,--emit-relocs
+crelocs_SOURCES = ctest.c
 all: all-am
 
 .SUFFIXES:
@@ -335,6 +344,10 @@ cpptest$(EXEEXT): $(cpptest_OBJECTS) $(cpptest_DEPENDENCIES) $(EXTRA_cpptest_DEP
 	@rm -f cpptest$(EXEEXT)
 	$(AM_V_CXXLD)$(cpptest_LINK) $(cpptest_OBJECTS) $(cpptest_LDADD) $(LIBS)
 
+crelocs$(EXEEXT): $(crelocs_OBJECTS) $(crelocs_DEPENDENCIES) $(EXTRA_crelocs_DEPENDENCIES) 
+	@rm -f crelocs$(EXEEXT)
+	$(AM_V_CCLD)$(crelocs_LINK) $(crelocs_OBJECTS) $(crelocs_LDADD) $(LIBS)
+
 ctest$(EXEEXT): $(ctest_OBJECTS) $(ctest_DEPENDENCIES) $(EXTRA_ctest_DEPENDENCIES) 
 	@rm -f ctest$(EXEEXT)
 	$(AM_V_CCLD)$(ctest_LINK) $(ctest_OBJECTS) $(ctest_LDADD) $(LIBS)
@@ -346,6 +359,7 @@ distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpptest-cpptest.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/crelocs-ctest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ctest-ctest.Po@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
@@ -367,6 +381,20 @@ am--depfiles: $(am__depfiles_remade)
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='$<' object='$@' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(COMPILE) -c -o $@ `$(CYGPATH_W) '$<'`
+
+crelocs-ctest.o: ctest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(crelocs_CFLAGS) $(CFLAGS) -MT crelocs-ctest.o -MD -MP -MF $(DEPDIR)/crelocs-ctest.Tpo -c -o crelocs-ctest.o `test -f 'ctest.c' || echo '$(srcdir)/'`ctest.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/crelocs-ctest.Tpo $(DEPDIR)/crelocs-ctest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ctest.c' object='crelocs-ctest.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(crelocs_CFLAGS) $(CFLAGS) -c -o crelocs-ctest.o `test -f 'ctest.c' || echo '$(srcdir)/'`ctest.c
+
+crelocs-ctest.obj: ctest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(crelocs_CFLAGS) $(CFLAGS) -MT crelocs-ctest.obj -MD -MP -MF $(DEPDIR)/crelocs-ctest.Tpo -c -o crelocs-ctest.obj `if test -f 'ctest.c'; then $(CYGPATH_W) 'ctest.c'; else $(CYGPATH_W) '$(srcdir)/ctest.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/crelocs-ctest.Tpo $(DEPDIR)/crelocs-ctest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='ctest.c' object='crelocs-ctest.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(crelocs_CFLAGS) $(CFLAGS) -c -o crelocs-ctest.obj `if test -f 'ctest.c'; then $(CYGPATH_W) 'ctest.c'; else $(CYGPATH_W) '$(srcdir)/ctest.c'; fi`
 
 ctest-ctest.o: ctest.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(ctest_CFLAGS) $(CFLAGS) -MT ctest-ctest.o -MD -MP -MF $(DEPDIR)/ctest-ctest.Tpo -c -o ctest-ctest.o `test -f 'ctest.c' || echo '$(srcdir)/'`ctest.c
@@ -535,6 +563,7 @@ clean-am: clean-checkPROGRAMS clean-generic mostlyclean-am
 
 distclean: distclean-am
 		-rm -f ./$(DEPDIR)/cpptest-cpptest.Po
+	-rm -f ./$(DEPDIR)/crelocs-ctest.Po
 	-rm -f ./$(DEPDIR)/ctest-ctest.Po
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
@@ -582,6 +611,7 @@ installcheck-am:
 
 maintainer-clean: maintainer-clean-am
 		-rm -f ./$(DEPDIR)/cpptest-cpptest.Po
+	-rm -f ./$(DEPDIR)/crelocs-ctest.Po
 	-rm -f ./$(DEPDIR)/ctest-ctest.Po
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic

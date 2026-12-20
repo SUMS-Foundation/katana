@@ -530,7 +530,7 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
   Dwarf_Debug dbg;
   addr_t* lsdaPointers=NULL;
   int numLSDAPointers=0;
-  if(DW_DLV_OK!=dwarf_elf_init(elf->e,DW_DLC_READ,&dwarfErrorHandler,NULL,&dbg,&err))
+  if(DW_DLV_OK!=dwarfElfInitForReading(elf->e,&dbg,&err))
   {
     dwarfErrorHandler(err,NULL);
   }

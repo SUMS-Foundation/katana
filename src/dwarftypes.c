@@ -89,6 +89,14 @@ void dwarfErrorHandler(Dwarf_Error err,Dwarf_Ptr arg)
   death("Dwarf error: %s\n",err?dwarf_errmsg(err):"no error details");
 }
 
+int dwarfElfInitForReading(Elf* e,Dwarf_Debug* dbg,Dwarf_Error* err)
+{
+  GElf_Ehdr ehdr;
+  bool relocatable=gelf_getehdr(e,&ehdr) && ET_REL==ehdr.e_type;
+  dwarf_set_reloc_application(relocatable?1:0);
+  return dwarf_elf_init(e,DW_DLC_READ,&dwarfErrorHandler,NULL,dbg,err);
+}
+
 int readAttributeAsInt(Dwarf_Attribute attr)
 {
   Dwarf_Half form;
@@ -1583,7 +1591,7 @@ DwarfInfo* readDWARFTypes(ElfInfo* elf,char* workingDir_)
   di=zmalloc(sizeof(DwarfInfo));
   Dwarf_Error err=NULL;
   Dwarf_Debug dbg;
-  if(DW_DLV_OK!=dwarf_elf_init(elf->e,DW_DLC_READ,&dwarfErrorHandler,NULL,&dbg,&err))
+  if(DW_DLV_OK!=dwarfElfInitForReading(elf->e,&dbg,&err))
   {
     dwarfErrorHandler(err,NULL);
   }
