@@ -281,9 +281,7 @@ bool locateSymbolInLinkMap(struct link_map* lm,addr_t* result,char* symName,int 
   
   logprintf(ELL_INFO_V2,ELS_LINKMAP,"Looking for symbol %s in link map for object %s loaded at 0x%lx with dynamic section at 0x%lx\n",symName,nameBuf,(unsigned long)lm->l_addr,(unsigned long)lm->l_ld);
     
-  SymbolLookup lookup;
-  memset(&lookup,0,sizeof(lookup));
-  lookup.symName=symName;
+  SymbolLookup lookup={.symName=symName};
   addr_t hashtable=0;
   addr_t gnuHashtable=0;
   

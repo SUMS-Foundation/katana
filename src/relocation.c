@@ -188,7 +188,7 @@ int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
       pos+=4;
       continue;
     }
-    if(pos<len && 0xf2==entry[pos])
+    if(0xf2==entry[pos])
     {
       pos++;
     }
@@ -232,11 +232,12 @@ static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
   return 0;
 }
 
-//find the entry of section scnName whose jmp goes through slot
+//find the entry of section scnName whose jmp goes through slot.
+//Returns 0 if slot is 0 or there is no such entry
 static addr_t findPLTEntryForGotSlot(ElfInfo* e,char* scnName,addr_t slot)
 {
   Elf_Scn* scn=getSectionByName(e,scnName);
-  if(!scn)
+  if(!slot || !scn)
   {
     return 0;
   }
@@ -324,33 +325,25 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   //through it. This works for every PLT layout: classic, CET (calls go
   //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
   //binding. Katana's copies (.katana) are preferred when they exist
+  char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
+                    ".plt.sec",".plt.bnd",".plt",NULL};
   addr_t slot=findJumpSlotForSym(e,symIdx);
-  if(slot)
+  addr_t entry=0;
+  for(int i=0;!entry && callable[i];i++)
   {
-    char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
-                      ".plt.sec",".plt.bnd",".plt",NULL};
-    for(int i=0;callable[i];i++)
-    {
-      addr_t entry=findPLTEntryForGotSlot(e,callable[i],slot);
-      if(entry)
-      {
-        return entry;
-      }
-    }
+    entry=findPLTEntryForGotSlot(e,callable[i],slot);
   }
-  //functions whose address is also taken get a GLOB_DAT slot and an
-  //entry in .plt.got instead
-  slot=findGlobDatSlotForSym(e,symIdx);
-  if(slot)
+  if(!entry)
   {
-    addr_t entry=findPLTEntryForGotSlot(e,".plt.got",slot);
-    if(entry)
-    {
-      return entry;
-    }
+    //functions whose address is also taken get a GLOB_DAT slot and an
+    //entry in .plt.got instead
+    entry=findPLTEntryForGotSlot(e,".plt.got",findGlobDatSlotForSym(e,symIdx));
   }
-  death("could not find symbol in PLT\n");
-  return 0;
+  if(!entry)
+  {
+    death("could not find symbol in PLT\n");
+  }
+  return entry;
 #else
   return getPLTEntryForSymByPushIndex(e,symIdx);
 #endif

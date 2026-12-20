@@ -304,7 +304,7 @@ void loadConfigurationFile(const char* fname)
 //the home directory of the user running katana. Uses $HOME unless
 //katana runs in secure-execution mode (e.g. with file capabilities
 //from setcap_katana.sh), then the password database
-static char* homeDirectory(void)
+static const char* homeDirectory(void)
 {
   const char* home=secure_getenv("HOME");
   if(!home || !home[0])
@@ -312,7 +312,7 @@ static char* homeDirectory(void)
     struct passwd* pw=getpwuid(getuid());
     home=pw?pw->pw_dir:NULL;
   }
-  return (home && home[0])?strdup(home):NULL;
+  return (home && home[0])?home:NULL;
 }
 
 static void loadIfPresent(const char* fname)
@@ -327,7 +327,7 @@ static void loadIfPresent(const char* fname)
 void loadDefaultConfigurationFiles(void)
 {
   loadIfPresent("/etc/katana");
-  char* home=homeDirectory();
+  const char* home=homeDirectory();
   if(home)
   {
     char* path=zmalloc(strlen(home)+strlen("/.config/katana")+1);
@@ -336,7 +336,6 @@ void loadDefaultConfigurationFiles(void)
     sprintf(path,"%s/.config/katana",home);
     loadIfPresent(path);
     free(path);
-    free(home);
   }
   loadIfPresent(".katana");
 }

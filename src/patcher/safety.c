@@ -68,7 +68,6 @@
 #include "safety.h"
 #include "katana_config.h"
 #include "elfutil.h"
-#include <sys/auxv.h>
 
 static const int MAX_WAIT_SECONDS_BEFORE_TRY_CURRENT_FRAME = 2;
 
