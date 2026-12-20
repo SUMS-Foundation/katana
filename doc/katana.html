@@ -695,23 +695,22 @@ where CONFIG is the name of a configuration file to load
 <h4 id="sec-3.5.8"><span class="section-number-4">3.5.8</span> Configuration Files </h4>
 <div class="outline-text-4" id="text-3.5.8">
 
-<p>Note that this feature is a work in progress. There isn't much you
-can do with configuration files right now and the information here
-may be out of date. Please do not rely on it.
-</p>
 <p>
-Katana loads configuration files as follows. Configuration files
-loaded later in the sequence may overwrite settings from files
-earlier in the sequence.
+Katana loads configuration files in the order below. Settings in
+later files override settings from earlier ones, and missing files
+are skipped.
 </p><ul>
 <li>
-<i>etc/katana     + ~</i>.katana
+/etc/katana
 </li>
 <li>
-~/.config/katana
+$HOME/.katana
 </li>
 <li>
-./katana
+$HOME/.config/katana
+</li>
+<li>
+./.katana
 </li>
 <li>
 any file specified with -c
@@ -721,13 +720,14 @@ any file specified with -c
 
 <p>Configuration files are written in JSON. The JSON requirement that
 strings be quoted is relaxed (i.e. anything is assumed to be a
-string unless it can be interpreted otherwise). The following
+string unless it can be interpreted otherwise), and a trailing
+comma is allowed. A file may be up to 64 KiB. The following
 properties are recognized:
 </p><ul>
 <li>
 maxWaitForPatching &lt;INTEGER&gt;
-This value specifies the maximum number of seconds to wait for
-the target to enter a safe state.
+This value specifies the maximum number of seconds (1 to 86400)
+to wait for the target to enter a safe state. The default is 100.
 </li>
 <li>
 flags &lt;OBJECT&gt;
@@ -739,11 +739,23 @@ checkPtraceWrites
 Whenever something is written into the target memory, read the
 value back out and verify that it was written correctly. This
 has a performance penalty, but does provide some more robust
-error checking, although it should not be necessary.
+error checking, although it should not be necessary. The
+default is true.
 </li>
 </ul>
 </li>
 </ul>
+
+<p>Katana warns about properties it does not recognize and ignores
+them. Any other error in a configuration file stops Katana with
+the file name and line number, as does a file given with -c that
+cannot be read. For example:
+</p>
+<pre class="example">{
+  maxWaitForPatching: 30,
+  flags: { checkPtraceWrites: false }
+}
+</pre>
 </div>
 
 </div>
@@ -870,13 +882,12 @@ hope that the information that is provided will be of some use.
 <h3 id="sec-3.8"><span class="section-number-3">3.8</span> Configuration </h3>
 <div class="outline-text-3" id="text-3.8">
 
-<p>Note that this feature is a work in progress. There isn't much you
-can do with configuration files right now.
-</p>
 <p>
-Katana reads configuration files from (in order, with later
+Katana reads configuration files (in order, with later
 configuration files overriding options found in earlier ones) from
-<code>/etc/katana</code>, <code>~/.katana</code>, <code>~/.config/katana</code>, and <code>./.katana</code>.
+<code>/etc/katana</code>, <code>$HOME/.katana</code>, <code>$HOME/.config/katana</code>, <code>./.katana</code>,
+and the file given with <code>-c</code>. See <a href="#sec-3.5.8">Configuration Files</a> for the
+format.
 </p>
 </div>
 

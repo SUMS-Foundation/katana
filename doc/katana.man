@@ -40,9 +40,10 @@ Katana was developed initially for hotpatching. It was then extended
 as a more general binary manipulation framework, especially for
 research into security issues surrounding the DWARF format. The rest
 of this manual page deals with use for hotpatching. For information on
-the usage of the Katana shell, see the complete Katana User's Guide which
-can be found at http://katana.nongnu.org or in the katana subdirectory
-of your system's standard location for installing documentation.
+the usage of the Katana shell, see the complete Katana User's Guide,
+doc/katana.org in the Katana source tree, which is also installed in the
+katana subdirectory of your system's standard location for installing
+documentation.
 
 As a patcher, Katana is intended to be used in two stages. The first
 stage generates a patch object from two different versions of an
@@ -120,18 +121,21 @@ it is possible to view some information about a patch with
 
 .SH CONFIGURATION FILES
 The -c CONFIG option tells katana to load the configuration file
-CONFIG. Additionally, and of the files /etc/katana, ~/.katana,
-~/.config/katana, and ./.katana which exist will be loaded (in that
+CONFIG. Additionally, any of the files /etc/katana, $HOME/.katana,
+$HOME/.config/katana, and ./.katana which exist will be loaded (in that
 order) as configuration files regardless of the -c option. The CONFIG
 file specified by -c will be loaded last. Later configuration files
 may override settings from earlier ones. Configuration files are
-written in JSON (with the requirement to quote strings relaxed). For a
-complete guide to configuration options, see the Katana User's Guide
-which should be available at http://katana.nongnu.org.
+written in JSON (with the requirement to quote strings relaxed) and
+recognize maxWaitForPatching (seconds, 1 to 86400, default 100) and
+flags.checkPtraceWrites (true or false, default true). An error in a
+configuration file stops katana with the file name and line number.
+For a complete guide to configuration options, see the Katana User's
+Guide.
 
 .SH SEE ALSO
-Read the complete Katana User's Guide which should be available in
-several formats at http://katana.nongnu.org or in the katana
+Read the complete Katana User's Guide, doc/katana.org in the Katana
+source tree, which is also installed in several formats in the katana
 subdirectory of your system's standard location for installing
 documentation.
 
