@@ -281,19 +281,10 @@ bool memcpyFromTargetNoDeath(byte* data,long addr,int numBytes)
   {
     return true;
   }
-  if(numBytes>=PTRACE_WORD_SIZE)
-  {
-    //read the word that ends exactly at the end of the range
-    if(!peekTargetWord(addr+numBytes-PTRACE_WORD_SIZE,&val))
-    {
-      return false;
-    }
-    memcpy(data+i,(byte*)&val+PTRACE_WORD_SIZE-tail,tail);
-    return true;
-  }
-  //the whole range is shorter than a word: read forward, and if that
-  //crosses the end of a mapping, read the word ending at the range end
-  if(peekTargetWord(addr,&val))
+  //a range shorter than a word may be read forward past its end. If
+  //that fails (end of a mapping), or the range is longer, read the
+  //word that ends exactly at the end of the range
+  if(numBytes<PTRACE_WORD_SIZE && peekTargetWord(addr,&val))
   {
     memcpy(data,&val,tail);
     return true;
@@ -302,7 +293,7 @@ bool memcpyFromTargetNoDeath(byte* data,long addr,int numBytes)
   {
     return false;
   }
-  memcpy(data,(byte*)&val+PTRACE_WORD_SIZE-tail,tail);
+  memcpy(data+i,(byte*)&val+PTRACE_WORD_SIZE-tail,tail);
   return true;
 }
 

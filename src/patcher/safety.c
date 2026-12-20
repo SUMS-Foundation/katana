@@ -350,7 +350,7 @@ struct user_regs_struct restoreRegsFromRegisterRules(struct user_regs_struct cur
 //file. A target stopped in a system call made through the vDSO (always
 //on i386, via __kernel_vsyscall) then gives no frames at all. We read
 //the vDSO's .eh_frame_hdr from the target and hand its search table to
-//libunwind ourselves. This is the approach Linux perf takes.
+//libunwind ourselves.
 extern int UNW_OBJ(dwarf_search_unwind_table)(unw_addr_space_t as,unw_word_t ip,
                                               unw_dyn_info_t* di,unw_proc_info_t* pi,
                                               int needUnwindInfo,void* arg);
@@ -370,8 +370,8 @@ static int findProcInfoWithVdso(unw_addr_space_t as,unw_word_t ip,unw_proc_info_
 
 //fill vdsoUnwindInfo from the target's vDSO. Only the common
 //.eh_frame_hdr encodings (pcrel sdata4 eh_frame_ptr, udata4 count,
-//datarel sdata4 table) are understood; anything else leaves the vDSO
-//without unwind information, as before
+//datarel sdata4 table) are understood; with anything else the vDSO
+//has no unwind information
 static void findVdsoUnwindInfo(int pid)
 {
   haveVdsoUnwindInfo=false;
@@ -405,7 +405,6 @@ static void findVdsoUnwindInfo(int pid)
   }
   addr_t loadBias=0;
   addr_t ehFrameHdr=0;
-  bool haveLoad=false;
   for(int i=0;i<ehdr.e_phnum;i++)
   {
     ElfXX_Phdr phdr;
@@ -413,18 +412,17 @@ static void findVdsoUnwindInfo(int pid)
     {
       return;
     }
-    if(PT_LOAD==phdr.p_type && !haveLoad)
+    if(PT_LOAD==phdr.p_type && !high)
     {
       loadBias=low-(phdr.p_vaddr-phdr.p_offset);
       high=low+phdr.p_memsz;
-      haveLoad=true;
     }
     else if(PT_GNU_EH_FRAME==phdr.p_type)
     {
       ehFrameHdr=phdr.p_vaddr;
     }
   }
-  if(!haveLoad || !ehFrameHdr)
+  if(!high || !ehFrameHdr)
   {
     return;
   }
@@ -434,7 +432,8 @@ static void findVdsoUnwindInfo(int pid)
   {
     return;
   }
-  if(1!=hdr[0] || 0x1b!=hdr[1] || 0x03!=hdr[2] || 0x3b!=hdr[3])
+  if(1!=hdr[0] || (DW_EH_PE_pcrel|DW_EH_PE_sdata4)!=hdr[1] ||
+     DW_EH_PE_udata4!=hdr[2] || (DW_EH_PE_datarel|DW_EH_PE_sdata4)!=hdr[3])
   {
     logprintf(ELL_WARN,ELS_SAFETY,"Unsupported vDSO .eh_frame_hdr encoding, not unwinding through the vDSO\n");
     return;
@@ -502,8 +501,7 @@ DList* findActivationFrames(ElfInfo* elf,int pid)
   addr_t lowpc=shdr.sh_addr;
   addr_t highpc=lowpc+shdr.sh_size;
   
-  int r;
-  while ((r=unw_step(&unwindCursor)) > 0)
+  while (unw_step(&unwindCursor) > 0)
   {
     unw_get_reg(&unwindCursor, UNW_REG_IP, &ip);
     if(lowpc<=ip && ip<=highpc)
