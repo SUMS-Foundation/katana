@@ -5,7 +5,7 @@
 #Date, January, 2010
 #Description: validate the output of a single unit test for katana
 
-import subprocess,sys,os,os.path,time,string
+import subprocess,sys,os,os.path,time,string,pwd,glob
 from optparse import OptionParser
 
 proc=None
@@ -103,6 +103,17 @@ if 0!=kproc.wait():
   sys.stdout.write(space)
   cleanup()
   sys.exit(1)
+
+#the PLT copy in the patched program must only refer to the GOT copies
+if not options.superuser:
+  user=pwd.getpwuid(os.getuid()).pw_name
+  saved=sorted(glob.glob("/tmp/katana-"+user+"/patched/"+str(proc.pid)+"/*/exe"))
+  checkCmd=[sys.executable,"tests/hotpatch/check_plt_copy.py"]+saved[-1:]
+  if not saved or 0!=subprocess.call(checkCmd,stdout=vlogf,stderr=vlogf):
+    vlogf.write("Validator failed because the PLT copy check failed\n")
+    sys.stdout.write(''.join([' ' for x in range(0,17)]))
+    cleanup()
+    sys.exit(1)
 
 sys.stdout.write("...patch...|")
 sys.stdout.flush()

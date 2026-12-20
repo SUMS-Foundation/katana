@@ -72,6 +72,9 @@ typedef struct
   char name[PATH_MAX];
 } MappedRegion;
 
+//the name of a region that maps no file
+#define PMAP_ANONYMOUS_NAME "(no corresponding file)"
+
 //returns the number of mapped regions found
 //these regions are placed in MappedRegion** regions
 //this memory should be freed when it is no longer needed

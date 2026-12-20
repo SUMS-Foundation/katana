@@ -95,8 +95,7 @@ int getMemoryMap(int pid,MappedRegion** regions)
     }
     else
     {
-      char* name="(no corresponding file)";
-      strcpy((*regions)[numRegions-1].name,name);
+      strcpy((*regions)[numRegions-1].name,PMAP_ANONYMOUS_NAME);
     }
   }
   fclose(f);

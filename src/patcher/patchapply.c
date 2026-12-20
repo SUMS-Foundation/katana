@@ -591,10 +591,6 @@ void fixupPatchRelocations(ElfInfo* patch)
   }
 }
 
-#if defined(KATANA_X86_64_ARCH)
-//PLT sections that calls go to in the CET (IBT) and MPX layouts
-static char* secondaryPLTs[]={".plt.sec",".plt.bnd",NULL};
-
 typedef struct
 {
   addr_t oldAddr;
@@ -602,9 +598,24 @@ typedef struct
   addr_t newAddr;
 } GotCopy;
 
+//where address target in one of the GOT sections in gots is in its copy,
+//or 0 if target is in none of them
+static addr_t translateToGotCopy(addr_t target,GotCopy* gots,int numGots)
+{
+  for(int g=0;g<numGots;g++)
+  {
+    if(gots[g].size && target>=gots[g].oldAddr && target<gots[g].oldAddr+gots[g].size)
+    {
+      return target-gots[g].oldAddr+gots[g].newAddr;
+    }
+  }
+  return 0;
+}
+
 //rewrite the GOT operands of the PLT copy pltScn (copied from oldPLTAddress)
-//so they reach the copies of the GOT sections in gots
-static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
+//so they reach the copies of the GOT sections in gots. Lazy stubs have no
+//GOT operand; their relative jmp to PLT0 still holds
+static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots,int numGots)
 {
   GElf_Shdr shdr;
   getShdr(pltScn,&shdr);
@@ -613,31 +624,22 @@ static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
   for(int entryOffset=0;entryOffset+entsize<=pltData->d_size;entryOffset+=entsize)
   {
     byte* entry=(byte*)pltData->d_buf+entryOffset;
-    int offsets[3];
-    int n=getPLTGotOperands(entry,entsize,offsets,3);
+    int offsets[PLT_MAX_GOT_OPERANDS];
+    int n=getPLTGotOperands(entry,entsize,offsets,PLT_MAX_GOT_OPERANDS);
     for(int i=0;i<n;i++)
     {
       addr_t target=pltOperandTarget(entry,offsets[i],oldPLTAddress+entryOffset);
-      addr_t newTarget=0;
-      for(int g=0;g<2;g++)
-      {
-        if(gots[g].size && target>=gots[g].oldAddr && target<gots[g].oldAddr+gots[g].size)
-        {
-          newTarget=target-gots[g].oldAddr+gots[g].newAddr;
-        }
-      }
+      addr_t newTarget=translateToGotCopy(target,gots,numGots);
       if(!newTarget)
       {
         logprintf(ELL_WARN,ELS_PATCHAPPLY,"PLT entry at 0x%zx refers to 0x%zx, outside the GOT\n",(size_t)(oldPLTAddress+entryOffset),(size_t)target);
         continue;
       }
-      int32_t newDisp=(int32_t)(newTarget-(shdr.sh_addr+entryOffset+offsets[i]+4));
-      memcpy(entry+offsets[i],&newDisp,4);
-      memcpyToTarget(shdr.sh_addr+entryOffset+offsets[i],(byte*)&newDisp,4);
+      setPLTOperandTarget(entry,offsets[i],shdr.sh_addr+entryOffset,newTarget);
+      memcpyToTarget(shdr.sh_addr+entryOffset+offsets[i],entry+offsets[i],4);
     }
   }
 }
-#endif
 
 //fill a GOT copy at newAddr with the target's live GOT at oldAddr.
 //The executable on disk holds unresolved slots (lazy stub addresses,
@@ -685,9 +687,7 @@ void katanaPLT()
   //////////////////////////////////////////////////
   //copy in the PLT section so other sections can reference it
   getShdrByERS(targetBin,ERS_PLT,&shdr);
-  #ifdef KATANA_X86_64_ARCH
   addr_t oldPLTAddress=shdr.sh_addr;
-  #endif
   copyInEntireSection(targetBin,".plt",".plt.katana");
   Elf_Scn* pltScn=getSectionByName(patchedBin,".plt.katana");
   assert(pltScn);
@@ -774,89 +774,36 @@ void katanaPLT()
 
   ////////////////////////////////////////////////////
   //actually deal with the PLT
-#if defined(KATANA_X86_64_ARCH)
-  //point the GOT operands of the PLT copies at the GOT copies. Lazy
-  //stubs have no GOT operand; their relative jmp to PLT0 still holds
-  GotCopy gots[2]={{oldGOTAddress,oldGOTSize,newGOTAddress},
-                   {oldGOTPLTAddress,oldGOTPLTSize,newGOTPLTAddress}};
-  rewritePLTCopy(pltScn,oldPLTAddress,gots);
-  for(int i=0;secondaryPLTs[i];i++)
+  //point the GOT operands of the PLT copies at the GOT copies
+  GotCopy gots[]={{oldGOTAddress,oldGOTSize,newGOTAddress},
+                  {oldGOTPLTAddress,oldGOTPLTSize,newGOTPLTAddress}};
+  int numGots=sizeof(gots)/sizeof(gots[0]);
+  rewritePLTCopy(pltScn,oldPLTAddress,gots,numGots);
+  for(int i=0;secondaryPLTSections[i];i++)
   {
-    Elf_Scn* scn=getSectionByName(targetBin,secondaryPLTs[i]);
+    Elf_Scn* scn=getSectionByName(targetBin,secondaryPLTSections[i]);
     if(scn)
     {
       char newName[32];
-      snprintf(newName,sizeof(newName),"%s.katana",secondaryPLTs[i]);
+      snprintf(newName,sizeof(newName),"%s.katana",secondaryPLTSections[i]);
       GElf_Shdr oldShdr;
       getShdr(scn,&oldShdr);
-      copyInEntireSection(targetBin,secondaryPLTs[i],newName);
-      rewritePLTCopy(getSectionByName(patchedBin,newName),oldShdr.sh_addr,gots);
+      copyInEntireSection(targetBin,secondaryPLTSections[i],newName);
+      rewritePLTCopy(getSectionByName(patchedBin,newName),oldShdr.sh_addr,gots,numGots);
     }
   }
-#else
-  getShdr(pltScn,&shdr);
-  //it contains lots of references to the GOT, which have now changed
-  Elf_Data* pltData=elf_getdata(pltScn,NULL);
-  //PLT0 is special, we fix it up first
-  //todo: support large code model under x86_64
-  //uint32 here is applicable for small and medium
-  uint32_t addr=newGOTAddress-(shdr.sh_addr+6); //subtraction because relative addressing
-#ifdef KATANA_X86_ARCH
-  addr+=4;
-#elif defined(KATANA_X86_64_ARCH)
-    addr+=8;
-#else
-#error Unknown architecture
-#endif
-  memcpyToTarget(shdr.sh_addr+2,(byte*)&addr,sizeof(addr));
-  memcpy(pltData->d_buf+2,&addr,sizeof(addr));
-  //now fix up the jmp in PLT0
-  addr=newGOTAddress-(shdr.sh_addr+12); //subtraction because relative addressing
-#ifdef KATANA_X86_ARCH
-  addr+=8;
-#elif defined(KATANA_X86_64_ARCH)
-  addr+=16;
-#endif
-  memcpyToTarget(shdr.sh_addr+8,(byte*)&addr,sizeof(addr));
-  memcpy(pltData->d_buf+8,&addr,sizeof(addr));
-  //now we've fixed up PLT0,
-  //proceed to the rest
-  uint pltEntsize=shdr.sh_entsize;
-  #ifdef KATANA_X86_ARCH
-  //will always be the case, since it doesn't vary on x86
-  //gcc seems to set it to 4, which seems incorrect by any metric
-  //I can think of. gcc on x86_64 sets it in a sensible manner
-  pltEntsize=0x10;
-  #endif
+}
 
-  int numPLTEntries=shdr.sh_size/pltEntsize;
-  for(int i=1;i<numPLTEntries;i++)
+static word_t sectionSizeOrZero(ElfInfo* e,char* name)
+{
+  Elf_Scn* scn=getSectionByName(e,name);
+  if(!scn)
   {
-    //even though at present we only support small code model PLT,
-    //use full sized addresses internally because we turn relative addresses
-    //into absolute ones, and want to make sure we don't lose any information
-    addr_t oldAddr=0;//old address of the GOT entry corresponding to this plt entry
-    word_t entryOffset=i*pltEntsize;
-    //todo: support x86_64 large code model where will be 8 bytes,
-    //not 4
-    memcpy(&oldAddr,pltData->d_buf+entryOffset+2,4);
-    #ifdef KATANA_X86_64_ARCH
-    oldAddr+=oldPLTAddress+entryOffset+6;//was a PC-relative address
-    #endif
-
-    //create newAddr as an absolute address, the new address of the
-    //GOT entry corresponding to this PLT entry
-    addr_t newAddr=oldAddr-oldGOTAddress+newGOTAddress;
-
-#ifdef KATANA_X86_64_ARCH
-    //make it a pc-relative address again
-    newAddr-=shdr.sh_addr+entryOffset+6;
-#endif
-    memcpyToTarget(shdr.sh_addr+entryOffset+2,(byte*)&newAddr,4);//todo: support large code model
-    memcpy(pltData->d_buf+entryOffset+2,&newAddr,4);
+    return 0;
   }
-
-#endif
+  GElf_Shdr shdr;
+  getShdr(scn,&shdr);
+  return shdr.sh_size;
 }
 
 void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
@@ -940,14 +887,16 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   }
   //include their sizes so we can use ALTPLT/EXTPLT technique from ERESI/Elfsh
   //(programs built with -fno-plt have no .plt, katanaPLT then copies nothing)
-  char* sectionsToCopy[]={".got",".got.plt",".plt",".plt.sec",".plt.bnd",NULL};
-  for(int i=0;targetBin->sectionIndices[ERS_PLT] && sectionsToCopy[i];i++)
+  if(targetBin->sectionIndices[ERS_PLT])
   {
-    Elf_Scn* scn=getSectionByName(targetBin,sectionsToCopy[i]);
-    if(scn)
+    char* tables[]={".got",".got.plt",".plt"};
+    for(int i=0;i<sizeof(tables)/sizeof(tables[0]);i++)
     {
-      getShdr(scn,&shdr);
-      amount+=shdr.sh_size;
+      amount+=sectionSizeOrZero(targetBin,tables[i]);
+    }
+    for(int i=0;secondaryPLTSections[i];i++)
+    {
+      amount+=sectionSizeOrZero(targetBin,secondaryPLTSections[i]);
     }
   }
 
@@ -968,7 +917,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
     int last=0;
     while(last+1<numRegions && regions[last+1].low==regions[last].high &&
           (!strcmp(regions[last+1].name,regions[0].name) ||
-           !strcmp(regions[last+1].name,"(no corresponding file)")))
+           !strcmp(regions[last+1].name,PMAP_ANONYMOUS_NAME)))
     {
       last++;
     }

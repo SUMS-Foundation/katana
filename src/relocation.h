@@ -119,15 +119,30 @@ addr_t getAddendForReloc(RelocInfo* reloc);
 //todo: does this belong in this module?
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);
 
-//find the RIP-relative GOT operands (disp32 of "jmp *disp(%rip)" or
-//"push disp(%rip)") in an x86-64 PLT entry of len bytes. Writes their
-//offsets within the entry to offsets and returns how many were found
+//the PLT sections that calls go to in the CET (IBT) and MPX layouts
+extern char* const secondaryPLTSections[];
+
+//ModRM bytes with mod=00 rm=101: a disp32 operand, absolute on i386
+//and RIP-relative on x86-64. With opcode ff, reg 4 is jmp and reg 6 push
+#define MODRM_MOD_RM_MASK 0xC7
+#define MODRM_DISP32 0x05
+#define MODRM_DISP32_JMP 0x25
+#define MODRM_DISP32_PUSH 0x35
+//PLT0 has a push and a jmp through the GOT, other entries one jmp
+#define PLT_MAX_GOT_OPERANDS 2
+
+//find the GOT operands (the disp32 of "jmp *disp32" or "push disp32")
+//in a non-PIC PLT entry of len bytes. Writes their offsets within the
+//entry to offsets and returns how many were found
 int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets);
-//size of the entries of a PLT section (16 if sh_entsize is not set)
+//size of the entries of a PLT section
 int pltEntrySize(GElf_Shdr* shdr);
-//the address that the RIP-relative disp32 at offset in a PLT entry at
+//the address that the disp32 operand at offset in a PLT entry at
 //entryAddr refers to
 addr_t pltOperandTarget(const byte* entry,int offset,addr_t entryAddr);
+//make the disp32 operand at offset in a PLT entry that will be at
+//entryAddr refer to target
+void setPLTOperandTarget(byte* entry,int offset,addr_t entryAddr,addr_t target);
 
 //the GOT slot of dynamic symbol symIdx, from its JUMP_SLOT or GLOB_DAT
 //relocation. Dies if there is none

@@ -171,28 +171,35 @@ static addr_t getPLTEntryForSymByPushIndex(ElfInfo* e,int symIdx)
 
 #endif
 
+char* const secondaryPLTSections[]={".plt.sec",".plt.bnd",NULL};
+
+//x86 encodings in PLT entries
+static const byte endbr64[]={0xf3,0x0f,0x1e,0xfa};//CET (IBT) entries
+#define X86_BND_PREFIX 0xf2 //MPX entries
+#define X86_OPCODE_FF 0xff //opcode of jmp and push with a ModRM operand
+
 int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
 {
-  //x86-64 PLT entries reach the GOT through RIP-relative
-  //"jmp *disp32(%rip)" (ff 25) or, in PLT0, "push disp32(%rip)" (ff 35).
-  //CET (IBT) entries start with endbr64 (f3 0f 1e fa) and MPX entries
-  //put a bnd prefix (f2) before the jmp. Lazy stubs ("push $n; jmp")
-  //have no GOT reference and yield nothing
+  //PLT entries reach the GOT through "jmp *disp32" or, in PLT0,
+  //"push disp32" (RIP-relative on x86-64, absolute in i386 non-PIC
+  //code). x86-64 CET entries start with endbr64 and MPX entries put a
+  //bnd prefix before the jmp. Lazy stubs ("push $n; jmp") have no GOT
+  //reference and yield nothing
   int count=0;
   int pos=0;
   while(pos<len && count<maxOffsets)
   {
-    if(pos+4<=len && 0xf3==entry[pos] && 0x0f==entry[pos+1] &&
-       0x1e==entry[pos+2] && 0xfa==entry[pos+3])
+    if(pos+sizeof(endbr64)<=len && !memcmp(entry+pos,endbr64,sizeof(endbr64)))
     {
-      pos+=4;
+      pos+=sizeof(endbr64);
       continue;
     }
-    if(0xf2==entry[pos])
+    if(X86_BND_PREFIX==entry[pos])
     {
       pos++;
     }
-    if(pos+6<=len && 0xff==entry[pos] && (0x25==entry[pos+1] || 0x35==entry[pos+1]))
+    if(pos+6<=len && X86_OPCODE_FF==entry[pos] &&
+       (MODRM_DISP32_JMP==entry[pos+1] || MODRM_DISP32_PUSH==entry[pos+1]))
     {
       offsets[count++]=pos+2;
       pos+=6;
@@ -205,26 +212,42 @@ int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
 
 int pltEntrySize(GElf_Shdr* shdr)
 {
-  return shdr->sh_entsize?shdr->sh_entsize:0x10;
+  //an entry holds at least a 6-byte indirect jmp. The i386 linker
+  //sets sh_entsize of .plt to 4 although its entries are 16 bytes
+  return shdr->sh_entsize>=6?shdr->sh_entsize:0x10;
 }
 
 addr_t pltOperandTarget(const byte* entry,int offset,addr_t entryAddr)
 {
   int32_t disp;
   memcpy(&disp,entry+offset,4);
-  return entryAddr+offset+4+disp;
+#if defined(KATANA_X86_64_ARCH)
+  return entryAddr+offset+4+disp;//RIP-relative
+#else
+  return (uint32_t)disp;//absolute
+#endif
+}
+
+void setPLTOperandTarget(byte* entry,int offset,addr_t entryAddr,addr_t target)
+{
+#if defined(KATANA_X86_64_ARCH)
+  int32_t disp=(int32_t)(target-(entryAddr+offset+4));
+#else
+  int32_t disp=(int32_t)target;
+#endif
+  memcpy(entry+offset,&disp,4);
 }
 
 #if defined(KATANA_X86_64_ARCH)
-//the address of the GOT slot that a 16-byte PLT entry at entryAddr jumps
+//the address of the GOT slot that the PLT entry at entryAddr jumps
 //through, or 0 if the entry has no such jmp
 static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
 {
-  int offsets[2];
-  int n=getPLTGotOperands(entry,len,offsets,2);
+  int offsets[PLT_MAX_GOT_OPERANDS];
+  int n=getPLTGotOperands(entry,len,offsets,PLT_MAX_GOT_OPERANDS);
   for(int i=0;i<n;i++)
   {
-    if(0x25==entry[offsets[i]-1])//jmp, not push
+    if(MODRM_DISP32_JMP==entry[offsets[i]-1])//jmp, not push
     {
       return pltOperandTarget(entry,offsets[i],entryAddr);
     }
@@ -253,6 +276,25 @@ static addr_t findPLTEntryForGotSlot(ElfInfo* e,char* scnName,addr_t slot)
     }
   }
   return 0;
+}
+
+//find the entry whose jmp goes through slot in the PLTs that calls go
+//to (the secondary PLTs, then .plt), each name followed by suffix
+static addr_t findCallablePLTEntryForGotSlot(ElfInfo* e,const char* suffix,addr_t slot)
+{
+  char name[32];
+  addr_t entry=0;
+  for(int i=0;!entry && secondaryPLTSections[i];i++)
+  {
+    snprintf(name,sizeof(name),"%s%s",secondaryPLTSections[i],suffix);
+    entry=findPLTEntryForGotSlot(e,name,slot);
+  }
+  if(!entry)
+  {
+    snprintf(name,sizeof(name),".plt%s",suffix);
+    entry=findPLTEntryForGotSlot(e,name,slot);
+  }
+  return entry;
 }
 
 #endif
@@ -325,13 +367,11 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   //through it. This works for every PLT layout: classic, CET (calls go
   //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
   //binding. Katana's copies (.katana) are preferred when they exist
-  char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
-                    ".plt.sec",".plt.bnd",".plt",NULL};
   addr_t slot=findJumpSlotForSym(e,symIdx);
-  addr_t entry=0;
-  for(int i=0;!entry && callable[i];i++)
+  addr_t entry=findCallablePLTEntryForGotSlot(e,".katana",slot);
+  if(!entry)
   {
-    entry=findPLTEntryForGotSlot(e,callable[i],slot);
+    entry=findCallablePLTEntryForGotSlot(e,"",slot);
   }
   if(!entry)
   {
@@ -438,7 +478,7 @@ static bool relocateThroughGOT(RelocInfo* rel,idx_t symIdxDynamic,addr_t* value,
   Elf_Data* scnData=elf_getdata(relScn,NULL);
   addr_t fieldOffset=rel->r_offset-shdr.sh_addr;
   if(fieldOffset<1 || fieldOffset+4>scnData->d_size ||
-     0x05!=(((byte*)scnData->d_buf)[fieldOffset-1]&0xC7))
+     MODRM_DISP32!=(((byte*)scnData->d_buf)[fieldOffset-1]&MODRM_MOD_RM_MASK))
   {
     death("R_386_GOT32/GOT32X relative to a GOT base register is not supported yet\n");
   }
