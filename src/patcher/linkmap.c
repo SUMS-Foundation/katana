@@ -269,7 +269,7 @@ bool locateSymbolInLinkMap(struct link_map* lm,addr_t* result,char* symName,int 
   {
     memcpyFromTarget((byte*)nameBuf, (addr_t)lm->l_name, maxName);
   }
-  while(nameBuf[maxName] != '\0' && (maxName += 32) <= 256);
+  while(!memchr(nameBuf,'\0',maxName) && (maxName += 32) <= 256);
   
   nameBuf[255]=0;
   if(!strlen(nameBuf))

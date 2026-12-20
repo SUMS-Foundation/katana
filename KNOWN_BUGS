@@ -1,12 +1,5 @@
 Known bugs and limitations in Katana
 
-* Library names in the log are cut at 32 bytes.
-  locateSymbolInLinkMap (src/patcher/linkmap.c) reads the name of each
-  loaded object 32 bytes at a time, but checks for the end of the
-  string one byte past what it read, so it stops after the first 32
-  bytes. Long library paths appear truncated in the log, for example
-  "/home/user/kds/tests/hotpatch/t5". Symbol lookup is not affected.
-
 * Position-independent executables (PIE) cannot be patched.
   Katana rejects ET_DYN targets (src/patcher/patchapply.c). Build the
   target with -no-pie.

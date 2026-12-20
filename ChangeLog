@@ -1,5 +1,9 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Read library names longer than 32 bytes from the link map
+
+	Simplify the configuration parser and share the t5_pointers sources
+
 	Simplify KatanaPlugin
 
 	Simplify command-line, DWARF, PLT/GOT, ptrace and configuration code
