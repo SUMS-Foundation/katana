@@ -460,6 +460,7 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
     else if(R_X86_64_32S==rel->relocType)
     {
       newAddrAccessed=addrNew+signExtend32To64(rel->r_addend);
+      bytesInAddr=4;//a 32-bit field, sign-extended by the CPU
     }
     else
     {

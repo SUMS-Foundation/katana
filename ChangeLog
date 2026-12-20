@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Write R_X86_64_32S relocations as 4 bytes
+
 	Apply DWARF relocations only for relocatable objects
 
 	Add a classic-PLT copy of the t1 hot-patch test
