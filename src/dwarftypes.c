@@ -111,12 +111,9 @@ int readAttributeAsInt(Dwarf_Attribute attr)
     //dwarf_add_frame_fde). dwarf_formudata does not accept this form
     {
       Dwarf_Off off=0;
-      Dwarf_Error offErr=NULL;
-      int res=dwarf_global_formref(attr,&off,&offErr);
-      if(DW_DLV_OK!=res)
+      if(DW_DLV_OK!=dwarf_global_formref(attr,&off,&err))
       {
-        death("Unable to read DW_FORM_sec_offset attribute: %s\n",
-              DW_DLV_ERROR==res?dwarf_errmsg(offErr):"no entry");
+        dwarfErrorHandler(err,"Unable to read DW_FORM_sec_offset attribute");
       }
       result=(int)off;
     }
@@ -900,18 +897,13 @@ void* addConstTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   TypeInfo* pointedType=getTypeInfoFromATType(dbg,die,cu);
   if(!pointedType)
   {
-    //e.g. a C++ type Katana does not parse. Keep an incomplete type
-    //rather than stopping
+    //e.g. a C++ type Katana does not parse: keep an incomplete type
     logprintf(ELL_WARN,ELS_DWARFTYPES,"const type %s refers to a type Katana could not read\n",type->name);
-    type->pointedType=NULL;
-    type->length=0;
-    getTypeFDE(type,die);
-    return type;
   }
   type->pointedType=pointedType;
-  type->length=pointedType->length;
+  type->length=pointedType?pointedType->length:0;
   getTypeFDE(type,die);
-  type->incomplete=false;
+  type->incomplete=!pointedType;
   return type;
 }
 
@@ -1479,12 +1471,9 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
     break;
   case DW_TAG_call_site:
   case DW_TAG_GNU_call_site:
-    //call site descriptions for debuggers, nothing about memory layout
-    *parseChildren=false;
-    break;
   case DW_TAG_inlined_subroutine:
-    //an inlined copy of a function described elsewhere. Its
-    //parameters belong to that function, not to the enclosing one
+    //call sites describe calls for debuggers, and an inlined copy's
+    //parameters belong to the function it copies
     *parseChildren=false;
     break;
   case DW_TAG_label: //any reason we should care about labels?

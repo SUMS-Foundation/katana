@@ -81,6 +81,15 @@ static void printUsage(FILE* out)
           PACKAGE_STRING);
 }
 
+static void setMode(E_KATANA_MODE mode)
+{
+  if(config.mode!=EKM_NONE)
+  {
+    death("only one of g,p,l,r may be specified\n");
+  }
+  config.mode=mode;
+}
+
 void configureFromCommandLine(int argc,char** argv)
 {
   int opt;
@@ -91,28 +100,16 @@ void configureFromCommandLine(int argc,char** argv)
     switch(opt)
     {
     case 'g':
-      if(config.mode!=EKM_NONE)
-      {
-        death("only one of g,p,l,r may be specified\n");
-      }
-      config.mode=EKM_GEN_PATCH;
+      setMode(EKM_GEN_PATCH);
       break;
     case 'p':
-      if(config.mode!=EKM_NONE)
-      {
-        death("only one of g,p,l,r may be specified\n");
-      }
-      config.mode=EKM_APPLY_PATCH;
+      setMode(EKM_APPLY_PATCH);
       break;
     case 'o':
       config.outfileName=strdup(optarg);
       break;
     case 'l':
-      if(config.mode!=EKM_NONE)
-      {
-        death("only one of g,p,l,r may be specified\n");
-      }
-      config.mode=EKM_INFO;
+      setMode(EKM_INFO);
       break;
     case 's':
       stopTarget=true;
@@ -124,17 +121,13 @@ void configureFromCommandLine(int argc,char** argv)
       setFlag(EKCF_EH_FRAME,true);
       break;
     case 'r':
-      if(config.mode!=EKM_NONE)
-      {
-        death("only one of g,p,l,r may be specified\n");
-      }
       //this is a debug option at the moment. It is not intended to be
       //used generally. It's functionality may change from time to
       //time. At the moment it is a new major mode of operation which
       //expects there to be one argument after the options which
       //specifies a program to read. That program is loaded and then
       //written out again.
-      config.mode=EKM_TEST_PASSTHROUGH;
+      setMode(EKM_TEST_PASSTHROUGH);
       break;
     case 'h':
       printUsage(stdout);

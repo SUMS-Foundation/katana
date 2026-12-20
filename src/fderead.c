@@ -536,20 +536,10 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
   }
 
   Elf_Scn* scn=NULL;
-  int res;
-  if(!ehInsteadOfDebug)
-  {
-    res=dwarf_get_fde_list(dbg, &cieData, &cieElementCount,
-                           &fdeData, &fdeElementCount, &err);
-  }
-  else
-  {
-    res=dwarf_get_fde_list_eh(dbg, &cieData, &cieElementCount,
-                              &fdeData, &fdeElementCount, &err);
-  }
+  int res=(ehInsteadOfDebug?dwarf_get_fde_list_eh:dwarf_get_fde_list)
+    (dbg,&cieData,&cieElementCount,&fdeData,&fdeElementCount,&err);
   if(DW_DLV_NO_ENTRY==res)
   {
-    //the section does not exist. Compilers today emit only .eh_frame
     logprintf(ELL_INFO_V2,ELS_DWARF_FRAME,"%s has no %s section\n",elf->fname,
               ehInsteadOfDebug?".eh_frame":".debug_frame");
     elf->callFrameInfo.numCIEs=0;
