@@ -638,6 +638,18 @@ static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
 }
 #endif
 
+//fill a GOT copy at newAddr with the target's live GOT at oldAddr.
+//The executable on disk holds unresolved slots (lazy stub addresses,
+//empty GOT[1] and GOT[2]); with BIND_NOW the lazy stubs are never set
+//up, so the copy must carry the values the dynamic linker wrote
+static void copyLiveGOT(addr_t oldAddr,addr_t newAddr,word_t size)
+{
+  byte* buf=zmalloc(size);
+  memcpyFromTarget(buf,oldAddr,size);
+  memcpyToTarget(newAddr,buf,size);
+  free(buf);
+}
+
 //copy PLT and GOT to new locations, as we may need to expand them
 ///todo: this function may not work for x86-64 Large Code Model
 void katanaPLT()
@@ -690,6 +702,8 @@ void katanaPLT()
   //whether this resides in .got or .got.plt
   //todo: figure out what does reside in .got if .got.plt exists
   addr_t newGOTAddress=copyInEntireSection(targetBin,".got",".got.katana");
+  getShdrByERS(targetBin,ERS_GOT,&shdr);
+  copyLiveGOT(oldGOTAddress,newGOTAddress,shdr.sh_size);
   Elf_Scn* gotScn=getSectionByName(patchedBin,".got.katana");
   assert(gotScn);
   patchedBin->sectionIndices[ERS_GOT]=elf_ndxscn(gotScn);
@@ -699,6 +713,7 @@ void katanaPLT()
     oldGOTPLTAddress=shdr.sh_addr;
     oldGOTPLTSize=shdr.sh_size;
     newGOTPLTAddress=copyInEntireSection(targetBin,".got.plt",".got.plt.katana");
+    copyLiveGOT(oldGOTPLTAddress,newGOTPLTAddress,oldGOTPLTSize);
     Elf_Scn* gotPltScn=getSectionByName(patchedBin,".got.plt.katana");
     assert(gotPltScn);
     patchedBin->sectionIndices[ERS_GOTPLT]=elf_ndxscn(gotPltScn);

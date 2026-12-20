@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Copy the live GOT for programs linked with -z now
+
 	Unwind targets stopped in the vDSO
 
 	Print the failing address correctly in memcpyFromTargetNoDeath
