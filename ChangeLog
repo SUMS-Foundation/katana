@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Look up runtime symbols through DT_GNU_HASH
+
 	Read target memory without crossing the end of the range
 
 	Copy the live GOT for programs linked with -z now
