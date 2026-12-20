@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Place patch pages after the executable's mappings
+
 	Match versioned symbol names
 
 	Reject PIE targets, and build the hot-patch tests with -no-pie

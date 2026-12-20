@@ -868,11 +868,20 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   //all possibilities into account
   MappedRegion* regions=0;
   int numRegions=getMemoryMap(pid,&regions);
-  if(numRegions>=2)
+  if(numRegions>=1)
   {
-    desiredAddress=(regions[1].high+1+sizeof(word_t));
-    uint misalignment=desiredAddress%sizeof(word_t);
-    desiredAddress-=misalignment;
+    //ask for the space right after the executable's own mappings:
+    //the regions contiguous with the first one that belong to the
+    //same file or are anonymous (.bss). Current linkers map an
+    //executable as four or more segments, not two
+    int last=0;
+    while(last+1<numRegions && regions[last+1].low==regions[last].high &&
+          (!strcmp(regions[last+1].name,regions[0].name) ||
+           !strcmp(regions[last+1].name,"(no corresponding file)")))
+    {
+      last++;
+    }
+    desiredAddress=regions[last].high;
   }
   #endif
 
