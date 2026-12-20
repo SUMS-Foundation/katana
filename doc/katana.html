@@ -670,7 +670,10 @@ should know what it will do. This goal is not yet fully realized,
 but it is possible to view some information about a patch with
 </p>
 <p>
-<code>katana [OPTIONS] -l PATCH</code>
+<code>katana [OPTIONS] -l [-H] PATCH</code>
+</p>
+<p>With -H, call frame information is read from .eh_frame instead
+of .debug_frame.
 </p></div>
 
 </div>
@@ -686,7 +689,21 @@ one is generating, applying, or viewing a patch:
 -c CONFIG
 where CONFIG is the name of a configuration file to load
 </li>
+<li>
+-h
+print a usage summary
+</li>
+<li>
+-V
+print the version
+</li>
 </ul>
+
+<p>For debugging Katana itself,
+<code>katana -r -o OUTPUT_FILE ELF_FILE</code>
+reads ELF_FILE and writes it back out to OUTPUT_FILE. Its behavior
+may change between versions.
+</p>
 </div>
 
 </div>

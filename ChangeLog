@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Fix -s, unknown options and -r, and document -H and -r
+
 	Document configuration files
 
 	Parse configuration files, and add configuration tests

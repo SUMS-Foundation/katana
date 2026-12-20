@@ -384,7 +384,10 @@ Table of Contents
     should know what it will do. This goal is not yet fully realized,
     but it is possible to view some information about a patch with
 
-    `katana [OPTIONS] -l PATCH'
+    `katana [OPTIONS] -l [-H] PATCH'
+
+    With -H, call frame information is read from .eh_frame instead
+    of .debug_frame.
 
 3.5.7 Options 
 --------------
@@ -392,6 +395,15 @@ Table of Contents
     one is generating, applying, or viewing a patch:
     + -c CONFIG
       where CONFIG is the name of a configuration file to load
+    + -h
+      print a usage summary
+    + -V
+      print the version
+
+    For debugging Katana itself,
+    `katana -r -o OUTPUT_FILE ELF_FILE'
+    reads ELF_FILE and writes it back out to OUTPUT_FILE. Its behavior
+    may change between versions.
 
 3.5.8 Configuration Files 
 --------------------------

@@ -21,13 +21,16 @@ Apply a patch:
 \fBkatana\fP [-c CONFIG] -p [-s] PATCH_FILENAME PID
 
 List patch information:
-\fBkatana\fP -l PATCH_FILE
+\fBkatana\fP -l [-H] PATCH_FILE
 
 Print a usage summary:
 \fBkatana\fP -h
 
 Print the version:
 \fBkatana\fP -V
+
+Read an ELF file and write it back out (for debugging Katana):
+\fBkatana\fP -r -o OUTPUT_FILE ELF_FILE
 
 
 .\ enable filling again
@@ -117,7 +120,10 @@ increase the transparency of patches: a user about to apply a patch
 should know what it will do. This goal is not yet fully realized, but
 it is possible to view some information about a patch with
 
-\fBkatana\fP -l PATCH_FILENAME
+\fBkatana\fP -l [-H] PATCH_FILENAME
+
+With -H, call frame information is read from .eh_frame instead of
+\&.debug_frame.
 
 .SH CONFIGURATION FILES
 The -c CONFIG option tells katana to load the configuration file

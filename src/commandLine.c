@@ -59,9 +59,9 @@
 #include "util/util.h"
 #include "util/logging.h"
 
-static void printUsage(void)
+static void printUsage(FILE* out)
 {
-  fprintf(stdout,
+  fprintf(out,
           "%s\n"
           "Usage:\n"
           "  katana                  Run the Katana shell interactively\n"
@@ -70,7 +70,11 @@ static void printUsage(void)
           "                          Generate a patch\n"
           "  katana [-c CONFIG] -p [-s] PATCH_FILENAME PID\n"
           "                          Apply a patch to a running process\n"
-          "  katana -l PATCH_FILE    List patch information\n"
+          "  katana -l [-H] PATCH_FILE\n"
+          "                          List patch information (-H: call frame\n"
+          "                          information from .eh_frame, not .debug_frame)\n"
+          "  katana -r -o OUTPUT_FILE ELF_FILE\n"
+          "                          Read an ELF file and write it back out (debugging)\n"
           "  katana -h               Print this help\n"
           "  katana -V               Print the version\n"
           "See the katana(1) man page and doc/katana.org for details.\n",
@@ -81,6 +85,7 @@ void configureFromCommandLine(int argc,char** argv)
 {
   int opt;
   char* configFile=NULL;
+  bool stopTarget=false;
   while((opt=getopt(argc,argv,"hc:slrHgpo:V"))>0)
   {
     switch(opt)
@@ -88,14 +93,14 @@ void configureFromCommandLine(int argc,char** argv)
     case 'g':
       if(config.mode!=EKM_NONE)
       {
-        death("only one of g,p,l may be specified\n");
+        death("only one of g,p,l,r may be specified\n");
       }
       config.mode=EKM_GEN_PATCH;
       break;
     case 'p':
       if(config.mode!=EKM_NONE)
       {
-        death("only one of g,p,l may be specified\n");
+        death("only one of g,p,l,r may be specified\n");
       }
       config.mode=EKM_APPLY_PATCH;
       break;
@@ -105,23 +110,12 @@ void configureFromCommandLine(int argc,char** argv)
     case 'l':
       if(config.mode!=EKM_NONE)
       {
-        death("only one of g,p,l may be specified\n");
+        death("only one of g,p,l,r may be specified\n");
       }
       config.mode=EKM_INFO;
       break;
     case 's':
-      if(EKM_NONE==config.mode)
-      {
-        death("Must specify a mode (-g,-p, or -l) before any other options");
-      }
-      if(EKM_INFO==config.mode)
-      {
-        setFlag(EKCF_P_STOP_TARGET,true);
-      }
-      else
-      {
-        death("-s flag has no meaning for this mode\n");
-      }
+      stopTarget=true;
       break;
     case 'c':
       configFile=optarg;
@@ -130,6 +124,10 @@ void configureFromCommandLine(int argc,char** argv)
       setFlag(EKCF_EH_FRAME,true);
       break;
     case 'r':
+      if(config.mode!=EKM_NONE)
+      {
+        death("only one of g,p,l,r may be specified\n");
+      }
       //this is a debug option at the moment. It is not intended to be
       //used generally. It's functionality may change from time to
       //time. At the moment it is a new major mode of operation which
@@ -139,12 +137,26 @@ void configureFromCommandLine(int argc,char** argv)
       config.mode=EKM_TEST_PASSTHROUGH;
       break;
     case 'h':
-      printUsage();
+      printUsage(stdout);
       exit(0);
     case 'V':
       fprintf(stdout,"%s\n",PACKAGE_STRING);
       exit(0);
+    default:
+      //getopt has already reported the unknown option or missing argument
+      printUsage(stderr);
+      exit(2);
     }
+  }
+
+  //-s only applies when applying a patch
+  if(stopTarget)
+  {
+    if(EKM_APPLY_PATCH!=config.mode)
+    {
+      death("-s may only be used with -p\n");
+    }
+    setFlag(EKCF_P_STOP_TARGET,true);
   }
 
   //the file given with -c loads last, after the default files
@@ -179,7 +191,7 @@ void configureFromCommandLine(int argc,char** argv)
   {
     if(argc-optind<2)
     {
-      death("Usage to apply patch: katana -p [OPTIOJNS] PATCH_FILE PID\nSee the man page for a description of options\n");
+      death("Usage to apply patch: katana -p [-s] PATCH_FILE PID\nSee the man page for a description of options\n");
     }
     config.objectName=argv[optind];
     printf("patch file is %s\n",config.objectName);
@@ -190,7 +202,7 @@ void configureFromCommandLine(int argc,char** argv)
   {
     if(argc-optind<1)
     {
-      death("Usage to list patch info: katana -l PATCH_FILE\n");
+      death("Usage to list patch info: katana -l [-H] PATCH_FILE\n");
     }
     config.objectName=argv[optind];
     logprintf(ELL_INFO_V3,ELS_MISC,"patch file is %s\n",config.objectName);
@@ -199,7 +211,11 @@ void configureFromCommandLine(int argc,char** argv)
   {
     if(argc-optind<1)
     {
-      death("Usage to rewrite binary: katana -r ELF_FILE\n");
+      death("Usage to rewrite binary: katana -r -o OUTPUT_FILE ELF_FILE\n");
+    }
+    if(!config.outfileName)
+    {
+      death("-r needs an output file given with -o\n");
     }
     config.objectName=argv[optind];
   }

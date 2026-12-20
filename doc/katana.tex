@@ -450,7 +450,10 @@
     should know what it will do. This goal is not yet fully realized,
     but it is possible to view some information about a patch with
 
-    \texttt{katana [OPTIONS] -l PATCH}
+    \texttt{katana [OPTIONS] -l [-H] PATCH}
+
+    With -H, call frame information is read from .eh\_frame instead
+    of .debug\_frame.
 \subsubsection{Options}
 \label{sec-3.5.7}
 
@@ -459,7 +462,16 @@
 \begin{itemize}
 \item -c CONFIG
       where CONFIG is the name of a configuration file to load
+\item -h
+      print a usage summary
+\item -V
+      print the version
 \end{itemize}
+    For debugging Katana itself,
+    \texttt{katana -r -o OUTPUT\_FILE ELF\_FILE}
+    reads ELF\_FILE and writes it back out to OUTPUT\_FILE. Its behavior
+    may change between versions.
+
 \subsubsection{Configuration Files}
 \label{sec-3.5.8}
 
