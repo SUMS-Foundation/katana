@@ -366,6 +366,17 @@ static int findProcInfoWithVdso(unw_addr_space_t as,unw_word_t ip,unw_proc_info_
   return _UPT_find_proc_info(as,ip,pi,needUnwindInfo,arg);
 }
 
+//the start of .eh_frame_hdr, followed by the search table
+typedef struct __attribute__((packed))
+{
+  uint8_t version;
+  uint8_t ehFramePtrEnc;
+  uint8_t fdeCountEnc;
+  uint8_t tableEnc;
+  int32_t ehFramePtr;
+  uint32_t fdeCount;
+} EhFrameHdr;
+
 //fill vdsoUnwindInfo from the target's vDSO. Only the common
 //.eh_frame_hdr encodings (pcrel sdata4 eh_frame_ptr, udata4 count,
 //datarel sdata4 table) are understood; with anything else the vDSO
@@ -425,26 +436,24 @@ static void findVdsoUnwindInfo(int pid)
     return;
   }
   ehFrameHdr+=loadBias;
-  byte hdr[12];
-  if(!memcpyFromTargetNoDeath(hdr,ehFrameHdr,sizeof(hdr)))
+  EhFrameHdr hdr;
+  if(!memcpyFromTargetNoDeath((byte*)&hdr,ehFrameHdr,sizeof(hdr)))
   {
     return;
   }
-  if(1!=hdr[0] || (DW_EH_PE_pcrel|DW_EH_PE_sdata4)!=hdr[1] ||
-     DW_EH_PE_udata4!=hdr[2] || (DW_EH_PE_datarel|DW_EH_PE_sdata4)!=hdr[3])
+  if(1!=hdr.version || (DW_EH_PE_pcrel|DW_EH_PE_sdata4)!=hdr.ehFramePtrEnc ||
+     DW_EH_PE_udata4!=hdr.fdeCountEnc || (DW_EH_PE_datarel|DW_EH_PE_sdata4)!=hdr.tableEnc)
   {
     logprintf(ELL_WARN,ELS_SAFETY,"Unsupported vDSO .eh_frame_hdr encoding, not unwinding through the vDSO\n");
     return;
   }
-  uint32_t fdeCount;
-  memcpy(&fdeCount,hdr+8,4);
   vdsoUnwindInfo.format=UNW_INFO_FORMAT_REMOTE_TABLE;
   vdsoUnwindInfo.start_ip=low;
   vdsoUnwindInfo.end_ip=high;
   vdsoUnwindInfo.u.rti.segbase=ehFrameHdr;
-  vdsoUnwindInfo.u.rti.table_data=ehFrameHdr+12;
+  vdsoUnwindInfo.u.rti.table_data=ehFrameHdr+sizeof(hdr);
   //each table entry is two 4-byte values; table_len counts words
-  vdsoUnwindInfo.u.rti.table_len=fdeCount*8/sizeof(unw_word_t);
+  vdsoUnwindInfo.u.rti.table_len=hdr.fdeCount*2*sizeof(int32_t)/sizeof(unw_word_t);
 }
 
 unw_addr_space_t unwindAddrSpace;

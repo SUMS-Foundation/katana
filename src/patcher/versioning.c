@@ -57,6 +57,7 @@
 #include <sys/types.h>
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <pwd.h>
 #include <unistd.h>
 #include "util/logging.h"
@@ -82,6 +83,8 @@ static void makePrivateDir(const char* dir)
   }
 }
 
+#define KATANA_TMP_DIR_SIZE (sizeof("/tmp/katana-")+LOGIN_NAME_MAX)
+
 //writes /tmp/katana-USER into buf, with USER from the password
 //database (or the numeric uid) rather than the environment
 static void getKatanaTmpDir(char* buf,size_t len)
@@ -97,14 +100,20 @@ static void getKatanaTmpDir(char* buf,size_t len)
   }
 }
 
+//writes /tmp/katana-USER/patched/PID into buf
+static void getPatchedProcDir(char* buf,size_t len,int pid)
+{
+  char katanaDir[KATANA_TMP_DIR_SIZE];
+  getKatanaTmpDir(katanaDir,sizeof(katanaDir));
+  snprintf(buf,len,"%s/patched/%i",katanaDir,pid);
+}
+
 ElfInfo* getElfRepresentingProc(int pid)
 {
   ElfInfo* result=NULL;
   struct stat s;
-  char tmpDir[128];
-  getKatanaTmpDir(tmpDir,sizeof(tmpDir));
-  char previousPatchesDir[256];
-  snprintf(previousPatchesDir,256,"%s/patched/%i",tmpDir,pid);
+  char previousPatchesDir[PATH_MAX];
+  getPatchedProcDir(previousPatchesDir,sizeof(previousPatchesDir),pid);
   //todo: enable this when actually supporting multiple versions
   //of patches
   if(0==stat(previousPatchesDir,&s) && false)
@@ -138,17 +147,18 @@ ElfInfo* getElfRepresentingProc(int pid)
 
 char* createKatanaDirs(int pid,int version)
 {
-  char buf1[128];
-  getKatanaTmpDir(buf1,sizeof(buf1));
-  makePrivateDir(buf1);
-  char buf2[256];
-  snprintf(buf2,256,"%s/patched",buf1);
-  makePrivateDir(buf2);
-  snprintf(buf2,256,"%s/patched/%i",buf1,pid);
-  makePrivateDir(buf2);
-  snprintf(buf2,256,"%s/patched/%i/%i",buf1,pid,version);
-  makePrivateDir(buf2);
-  return strdup(buf2);
+  char katanaDir[KATANA_TMP_DIR_SIZE];
+  getKatanaTmpDir(katanaDir,sizeof(katanaDir));
+  makePrivateDir(katanaDir);
+  char dir[PATH_MAX];
+  snprintf(dir,sizeof(dir),"%s/patched",katanaDir);
+  makePrivateDir(dir);
+  getPatchedProcDir(dir,sizeof(dir),pid);
+  makePrivateDir(dir);
+  size_t len=strlen(dir);
+  snprintf(dir+len,sizeof(dir)-len,"/%i",version);
+  makePrivateDir(dir);
+  return strdup(dir);
 }
 
 int calculateVersionAfterPatch(int pid,ElfInfo* patch)

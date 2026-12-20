@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Tidy the ptrace, vDSO unwind and patch directory code
+
 	Tidy the configuration parser and katana -l
 
 	Tidy the link map symbol lookup

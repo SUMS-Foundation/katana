@@ -57,6 +57,7 @@
 #include <sys/ptrace.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/wait.h>
 #include "types.h"
 #include <assert.h>
@@ -151,25 +152,40 @@ void endPtrace(bool stopProcess)
 }
 
 
+//read the word at addr in the target. Returns false, with errno set,
+//if ptrace fails
+static bool peekTargetWord(addr_t addr,word_t* value)
+{
+  //PEEKDATA returns the data, so errno is the only error indication
+  errno=0;
+  *value=(word_t)ptrace(PTRACE_PEEKDATA,pid,addr,NULL);
+  int err=errno;
+  if(err)
+  {
+    //Do not log as error because the callers may not die on it
+    logprintf(ELL_INFO_V1,ELS_HOTPATCH,"Failed to peek data at 0x%lx. Errno %d\n",(unsigned long)addr,err);
+    errno=err;
+    return false;
+  }
+  return true;
+}
+
 void modifyTarget(addr_t addr,word_t value)
 {
-  logprintf(ELL_INFO_V2,ELS_HOTPATCH,"Trying to poke data at 0x%x with value 0x%x\n",(word_t)addr,(word_t)value);
+  logprintf(ELL_INFO_V2,ELS_HOTPATCH,"Trying to poke data at 0x%lx with value 0x%lx\n",(unsigned long)addr,(unsigned long)value);
   if(ptrace(PTRACE_POKEDATA,pid,addr,value)<0)
   {
-    logprintf(ELL_ERR,ELS_HOTPATCH,"Failed to poke data at 0x%x with value 0x%x\n",(word_t)addr,(word_t)value);
+    logprintf(ELL_ERR,ELS_HOTPATCH,"Failed to poke data at 0x%lx with value 0x%lx\n",(unsigned long)addr,(unsigned long)value);
     perror("ptrace POKEDATA failed in modifyTarget\n");
     death(NULL);
   }
   //test to make sure the write went through
   if(isFlag(EKCF_CHECK_PTRACE_WRITES))
   {
-    errno=0;
-    word_t val=ptrace(PTRACE_PEEKDATA,pid,addr);
-    if(errno)
+    word_t val;
+    if(!peekTargetWord(addr,&val))
     {
-      logprintf(ELL_ERR, ELS_HOTPATCH, "Failed to peek data at 0x%lx. Errno %d\n", (unsigned long)addr, errno);
-      perror("ptrace PEEKDATA failed\n");
-      death(NULL);
+      death("ptrace PEEKDATA failed at 0x%lx: %s\n",(unsigned long)addr,strerror(errno));
     }
     if(val!=value)
     {
@@ -239,21 +255,6 @@ void memcpyToTarget(addr_t addr,byte* data,int numBytes)
       modifyTarget(addr+i,tmp);
     }
   }
-}
-
-//read the word at addr in the target. Returns false if ptrace fails
-static bool peekTargetWord(addr_t addr,word_t* value)
-{
-  //PEEKDATA returns the data, so errno is the only error indication
-  errno=0;
-  *value=(word_t)ptrace(PTRACE_PEEKDATA,pid,addr,NULL);
-  if(errno)
-  {
-    //Do not log as error because the callers may not die on it
-    logprintf(ELL_INFO_V1,ELS_HOTPATCH,"Failed to peek data at 0x%lx. Errno %d\n",(unsigned long)addr,errno);
-    return false;
-  }
-  return true;
 }
 
 //like memcpyFromTarget except doesn't kill katana
