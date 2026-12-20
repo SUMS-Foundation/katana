@@ -63,18 +63,12 @@ public class KatanaRoundTripTest {
 			exec(wd, compiler, "-O0", "-o", elf.toString(), src.toString()) == 0);
 
 		Path ds = wd.resolve("eh_frame.ds");
-		KatanaRunner.Result r = runScript(katana, wd, "emit.ds", KatanaScripts.emitScript(elf, ds));
-		assertEquals(r.log(), 0, r.exitCode());
-		assertTrue(r.log(), KatanaScripts.failureLines(r.log()).isEmpty());
-		assertTrue(Files.isRegularFile(ds));
+		runScript(katana, wd, "emit.ds", KatanaScripts.emitScript(elf, ds), ds);
 
 		Set<String> sections = KatanaScripts.readSectionNames(elf);
 		Path patched = wd.resolve("patched.elf");
-		r = runScript(katana, wd, "replace.ds",
-			KatanaScripts.replaceScript(elf, ds, sections, patched));
-		assertEquals(r.log(), 0, r.exitCode());
-		assertTrue(r.log(), KatanaScripts.failureLines(r.log()).isEmpty());
-		assertTrue(Files.isRegularFile(patched));
+		runScript(katana, wd, "replace.ds",
+			KatanaScripts.replaceScript(elf, ds, sections, patched), patched);
 
 		assertTrue(patched.toFile().setExecutable(true));
 		Path out = wd.resolve("run.out");
@@ -86,11 +80,15 @@ public class KatanaRoundTripTest {
 		assertEquals(expectedOutput, Files.readString(out, StandardCharsets.UTF_8));
 	}
 
-	private static KatanaRunner.Result runScript(Path katana, Path wd, String name, String text)
+	/** Runs a script and checks that it succeeded and wrote output. */
+	private static void runScript(Path katana, Path wd, String name, String text, Path output)
 			throws IOException, InterruptedException {
 		Path script = wd.resolve(name);
 		Files.writeString(script, text);
-		return KatanaRunner.run(katana, wd, script, 120, () -> false);
+		KatanaRunner.Result r = KatanaRunner.run(katana, wd, script, 120, () -> false);
+		assertEquals(r.log(), 0, r.exitCode());
+		assertTrue(r.log(), KatanaScripts.failureLines(r.log()).isEmpty());
+		assertTrue(Files.isRegularFile(output));
 	}
 
 	private static Path katana() {
