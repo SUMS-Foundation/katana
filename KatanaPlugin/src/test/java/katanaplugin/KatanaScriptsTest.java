@@ -86,6 +86,13 @@ public class KatanaScriptsTest {
 	}
 
 	@Test
+	public void importNameIsOneFileName() {
+		assertEquals("cxxdemo-katana-20261220-015806",
+			KatanaScripts.importName("cxxdemo", "20261220-015806"));
+		assertEquals("a_b_c-katana-t", KatanaScripts.importName("a/b\\c", "t"));
+	}
+
+	@Test
 	public void failureLinesFindsKatanaErrors() {
 		String log = "Loaded ELF \"x\"\n" +
 			"WARNING: Unable to execute command, error message is 'Cannot replace section'\n" +

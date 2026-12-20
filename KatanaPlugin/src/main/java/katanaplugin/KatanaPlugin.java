@@ -487,16 +487,23 @@ public class KatanaPlugin extends ProgramPlugin {
 				setStatus("Nothing to import for this program. Run Replace first.");
 				return;
 			}
-			String name = p.getName() + "-katana-" +
-				new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+			String name = KatanaScripts.importName(p.getName(),
+				new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date()));
 			launch("Import", p, monitor -> {
 				ProgramManager pm = plugin.getTool().getService(ProgramManager.class);
 				if (pm == null) {
 					throw new IOException("No program manager in this tool");
 				}
+				// Ghidra names the program after the file it loads, so load a
+				// copy that carries the name of the project file.
+				Path namedCopy = workDir.resolve(name).normalize();
+				if (!workDir.equals(namedCopy.getParent())) {
+					throw new IOException("Bad import name: " + name);
+				}
+				Files.copy(patchedElf, namedCopy, StandardCopyOption.REPLACE_EXISTING);
 				MessageLog log = new MessageLog();
 				try (LoadResults<Program> results = ProgramLoader.builder()
-						.source(patchedElf.toFile())
+						.source(namedCopy.toFile())
 						.project(plugin.getTool().getProject())
 						.projectFolderPath(PATCHED_FOLDER)
 						.name(name)

@@ -36,6 +36,14 @@
 	* tests/dwarf/run_tests.sh: Run infoeh first.
 	* configure.ac (AC_CONFIG_FILES): Add tests/dwarf/infoeh/Makefile.
 	* configure, tests/dwarf/Makefile.in: Regenerate.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaScripts.java
+	(importName): New method. Build the name of an imported patched
+	program, with path separators replaced by "_".
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java
+	(startImport): Load a copy of patched.elf named like the project
+	file, so that the imported program has that name.
+	* KatanaPlugin/src/test/java/katanaplugin/KatanaScriptsTest.java
+	(importNameIsOneFileName): New test.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

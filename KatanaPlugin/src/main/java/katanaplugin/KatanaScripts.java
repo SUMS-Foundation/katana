@@ -110,6 +110,16 @@ public final class KatanaScripts {
 		return sb.toString();
 	}
 
+	/**
+	 * Returns the name for an imported patched program: the program name,
+	 * "-katana-" and the timestamp, with path separators replaced by "_" so
+	 * that the name is a single file name.
+	 */
+	public static String importName(String programName, String timestamp) {
+		String n = programName + "-katana-" + timestamp;
+		return n.replace('/', '_').replace('\\', '_');
+	}
+
 	/** First line sent to an interactive Katana shell. */
 	public static String shellPreload(Path elf) {
 		return "$elf = load " + quote(elf) + "\n";
