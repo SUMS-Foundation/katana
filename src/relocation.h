@@ -123,6 +123,11 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);
 //"push disp(%rip)") in an x86-64 PLT entry of len bytes. Writes their
 //offsets within the entry to offsets and returns how many were found
 int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets);
+//size of the entries of a PLT section (16 if sh_entsize is not set)
+int pltEntrySize(GElf_Shdr* shdr);
+//the address that the RIP-relative disp32 at offset in a PLT entry at
+//entryAddr refers to
+addr_t pltOperandTarget(const byte* entry,int offset,addr_t entryAddr);
 
 //the GOT slot of dynamic symbol symIdx, from its JUMP_SLOT or GLOB_DAT
 //relocation. Dies if there is none

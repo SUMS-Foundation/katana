@@ -591,6 +591,9 @@ void fixupPatchRelocations(ElfInfo* patch)
   }
 }
 
+//PLT sections that calls go to in the CET (IBT) and MPX layouts
+static char* secondaryPLTs[]={".plt.sec",".plt.bnd",NULL};
+
 #if defined(KATANA_X86_64_ARCH)
 typedef struct
 {
@@ -606,7 +609,7 @@ static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
   GElf_Shdr shdr;
   getShdr(pltScn,&shdr);
   Elf_Data* pltData=elf_getdata(pltScn,NULL);
-  int entsize=shdr.sh_entsize?shdr.sh_entsize:0x10;
+  int entsize=pltEntrySize(&shdr);
   for(int entryOffset=0;entryOffset+entsize<=pltData->d_size;entryOffset+=entsize)
   {
     byte* entry=(byte*)pltData->d_buf+entryOffset;
@@ -614,9 +617,7 @@ static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
     int n=getPLTGotOperands(entry,entsize,offsets,3);
     for(int i=0;i<n;i++)
     {
-      int32_t disp;
-      memcpy(&disp,entry+offsets[i],4);
-      addr_t target=oldPLTAddress+entryOffset+offsets[i]+4+disp;
+      addr_t target=pltOperandTarget(entry,offsets[i],oldPLTAddress+entryOffset);
       addr_t newTarget=0;
       for(int g=0;g<2;g++)
       {
@@ -676,6 +677,7 @@ void katanaPLT()
   GElf_Shdr shdr;
   getShdrByERS(targetBin,ERS_GOT,&shdr);
   addr_t oldGOTAddress=shdr.sh_addr;
+  word_t oldGOTSize=shdr.sh_size;
   addr_t oldGOTPLTAddress=0;
   addr_t newGOTPLTAddress=0;
   word_t oldGOTPLTSize=0;
@@ -702,8 +704,7 @@ void katanaPLT()
   //whether this resides in .got or .got.plt
   //todo: figure out what does reside in .got if .got.plt exists
   addr_t newGOTAddress=copyInEntireSection(targetBin,".got",".got.katana");
-  getShdrByERS(targetBin,ERS_GOT,&shdr);
-  copyLiveGOT(oldGOTAddress,newGOTAddress,shdr.sh_size);
+  copyLiveGOT(oldGOTAddress,newGOTAddress,oldGOTSize);
   Elf_Scn* gotScn=getSectionByName(patchedBin,".got.katana");
   assert(gotScn);
   patchedBin->sectionIndices[ERS_GOT]=elf_ndxscn(gotScn);
@@ -774,33 +775,21 @@ void katanaPLT()
   ////////////////////////////////////////////////////
   //actually deal with the PLT
 #if defined(KATANA_X86_64_ARCH)
-  //the copied PLT sections still point at the old GOT. Rewrite every
-  //RIP-relative GOT operand to point at the same slot in the copies.
-  //This covers the classic layout and the split CET (.plt.sec) and
-  //MPX (.plt.bnd) layouts. Lazy stubs have no GOT operand and stay as
-  //they are: their relative jmp to PLT0 is unchanged in the copy
-  GotCopy gots[2]={{0,0,0},{0,0,0}};
-  getShdrByERS(targetBin,ERS_GOT,&shdr);
-  gots[0].oldAddr=oldGOTAddress;
-  gots[0].size=shdr.sh_size;
-  gots[0].newAddr=newGOTAddress;
-  if(oldGOTPLTAddress)
-  {
-    gots[1].oldAddr=oldGOTPLTAddress;
-    gots[1].size=oldGOTPLTSize;
-    gots[1].newAddr=newGOTPLTAddress;
-  }
+  //point the GOT operands of the PLT copies at the GOT copies. Lazy
+  //stubs have no GOT operand; their relative jmp to PLT0 still holds
+  GotCopy gots[2]={{oldGOTAddress,oldGOTSize,newGOTAddress},
+                   {oldGOTPLTAddress,oldGOTPLTSize,newGOTPLTAddress}};
   rewritePLTCopy(pltScn,oldPLTAddress,gots);
-  char* secondPLTs[]={".plt.sec",".plt.bnd",NULL};
-  for(int i=0;secondPLTs[i];i++)
+  for(int i=0;secondaryPLTs[i];i++)
   {
-    if(getSectionByName(targetBin,secondPLTs[i]))
+    Elf_Scn* scn=getSectionByName(targetBin,secondaryPLTs[i]);
+    if(scn)
     {
       char newName[32];
-      snprintf(newName,sizeof(newName),"%s.katana",secondPLTs[i]);
+      snprintf(newName,sizeof(newName),"%s.katana",secondaryPLTs[i]);
       GElf_Shdr oldShdr;
-      getShdr(getSectionByName(targetBin,secondPLTs[i]),&oldShdr);
-      copyInEntireSection(targetBin,secondPLTs[i],newName);
+      getShdr(scn,&oldShdr);
+      copyInEntireSection(targetBin,secondaryPLTs[i],newName);
       rewritePLTCopy(getSectionByName(patchedBin,newName),oldShdr.sh_addr,gots);
     }
   }
@@ -967,15 +956,14 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
       amount+=shdr.sh_size;
     }
   }
-  if(getSectionByName(targetBin,".plt.sec"))
+  for(int i=0;secondaryPLTs[i];i++)
   {
-    getShdr(getSectionByName(targetBin,".plt.sec"),&shdr);
-    amount+=shdr.sh_size;
-  }
-  if(getSectionByName(targetBin,".plt.bnd"))
-  {
-    getShdr(getSectionByName(targetBin,".plt.bnd"),&shdr);
-    amount+=shdr.sh_size;
+    Elf_Scn* scn=getSectionByName(targetBin,secondaryPLTs[i]);
+    if(scn)
+    {
+      getShdr(scn,&shdr);
+      amount+=shdr.sh_size;
+    }
   }
 
   #ifdef KATANA_X86_64_ARCH
@@ -991,8 +979,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   {
     //ask for the space right after the executable's own mappings:
     //the regions contiguous with the first one that belong to the
-    //same file or are anonymous (.bss). Current linkers map an
-    //executable as four or more segments, not two
+    //same file or are anonymous (.bss)
     int last=0;
     while(last+1<numRegions && regions[last+1].low==regions[last].high &&
           (!strcmp(regions[last+1].name,regions[0].name) ||

@@ -203,6 +203,18 @@ int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
   return count;
 }
 
+int pltEntrySize(GElf_Shdr* shdr)
+{
+  return shdr->sh_entsize?shdr->sh_entsize:0x10;
+}
+
+addr_t pltOperandTarget(const byte* entry,int offset,addr_t entryAddr)
+{
+  int32_t disp;
+  memcpy(&disp,entry+offset,4);
+  return entryAddr+offset+4+disp;
+}
+
 #if defined(KATANA_X86_64_ARCH)
 //the address of the GOT slot that a 16-byte PLT entry at entryAddr jumps
 //through, or 0 if the entry has no such jmp
@@ -214,9 +226,7 @@ static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
   {
     if(0x25==entry[offsets[i]-1])//jmp, not push
     {
-      int32_t disp;
-      memcpy(&disp,entry+offsets[i],4);
-      return entryAddr+offsets[i]+4+disp;
+      return pltOperandTarget(entry,offsets[i],entryAddr);
     }
   }
   return 0;
@@ -233,7 +243,7 @@ static addr_t findPLTEntryForGotSlot(ElfInfo* e,char* scnName,addr_t slot)
   GElf_Shdr shdr;
   getShdr(scn,&shdr);
   Elf_Data* data=elf_getdata(scn,NULL);
-  int entsize=shdr.sh_entsize?shdr.sh_entsize:0x10;
+  int entsize=pltEntrySize(&shdr);
   for(int off=0;data && off+entsize<=data->d_size;off+=entsize)
   {
     if(slot==getPLTEntryGotSlot((byte*)data->d_buf+off,entsize,shdr.sh_addr+off))
@@ -272,22 +282,33 @@ static addr_t findGotSlotForSym(ElfInfo* e,Elf_Scn* relocScn,int symIdx,int relo
   return 0;
 }
 
+#if defined(KATANA_X86_64_ARCH)
+#define R_JUMP_SLOT R_X86_64_JUMP_SLOT
+#define R_GLOB_DAT R_X86_64_GLOB_DAT
+#define DYN_RELOC_SCN ".rela.dyn"
+#else
+#define R_JUMP_SLOT R_386_JMP_SLOT
+#define R_GLOB_DAT R_386_GLOB_DAT
+#define DYN_RELOC_SCN ".rel.dyn"
+#endif
+
+static addr_t findJumpSlotForSym(ElfInfo* e,int symIdx)
+{
+  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
+  return findGotSlotForSym(e,pltRelScn,symIdx,R_JUMP_SLOT);
+}
+
+static addr_t findGlobDatSlotForSym(ElfInfo* e,int symIdx)
+{
+  return findGotSlotForSym(e,getSectionByName(e,DYN_RELOC_SCN),symIdx,R_GLOB_DAT);
+}
+
 addr_t getGOTSlotForSym(ElfInfo* e,int symIdx)
 {
-#if defined(KATANA_X86_64_ARCH)
-  int jumpSlotType=R_X86_64_JUMP_SLOT;
-  int globDatType=R_X86_64_GLOB_DAT;
-  char* dynRelocName=".rela.dyn";
-#else
-  int jumpSlotType=R_386_JMP_SLOT;
-  int globDatType=R_386_GLOB_DAT;
-  char* dynRelocName=".rel.dyn";
-#endif
-  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
-  addr_t slot=findGotSlotForSym(e,pltRelScn,symIdx,jumpSlotType);
+  addr_t slot=findJumpSlotForSym(e,symIdx);
   if(!slot)
   {
-    slot=findGotSlotForSym(e,getSectionByName(e,dynRelocName),symIdx,globDatType);
+    slot=findGlobDatSlotForSym(e,symIdx);
   }
   if(!slot)
   {
@@ -303,8 +324,7 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   //through it. This works for every PLT layout: classic, CET (calls go
   //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
   //binding. Katana's copies (.katana) are preferred when they exist
-  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
-  addr_t slot=findGotSlotForSym(e,pltRelScn,symIdx,R_X86_64_JUMP_SLOT);
+  addr_t slot=findJumpSlotForSym(e,symIdx);
   if(slot)
   {
     char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
@@ -320,7 +340,7 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   }
   //functions whose address is also taken get a GLOB_DAT slot and an
   //entry in .plt.got instead
-  slot=findGotSlotForSym(e,getSectionByName(e,".rela.dyn"),symIdx,R_X86_64_GLOB_DAT);
+  slot=findGlobDatSlotForSym(e,symIdx);
   if(slot)
   {
     addr_t entry=findPLTEntryForGotSlot(e,".plt.got",slot);
@@ -399,6 +419,41 @@ RelocInfo* getRelocationEntryAtOffset(ElfInfo* e,Elf_Scn* relocScn,addr_t offset
   return reloc;
 }
 
+//relocations from code built with -fno-plt, which calls through the
+//GOT slot itself. Returns false for any other relocation type
+static bool relocateThroughGOT(RelocInfo* rel,idx_t symIdxDynamic,addr_t* value,int* bytesInAddr)
+{
+#if defined(KATANA_X86_64_ARCH)
+  if(R_X86_64_GOTPCREL!=rel->relocType && R_X86_64_GOTPCRELX!=rel->relocType &&
+     R_X86_64_REX_GOTPCRELX!=rel->relocType)
+  {
+    return false;
+  }
+  //G+GOT+A-P, 4 bytes, without relaxing the instruction
+  *value=getGOTSlotForSym(rel->e,symIdxDynamic)+rel->r_addend-rel->r_offset;
+  *bytesInAddr=4;
+#else
+  if(R_386_GOT32!=rel->relocType && R_386_GOT32X!=rel->relocType)
+  {
+    return false;
+  }
+  //only the form without a base register (ModRM mod=00 rm=101) is
+  //supported: there the field holds the absolute slot address G+GOT+A
+  Elf_Scn* relScn=elf_getscn(rel->e->e,rel->scnIdx);
+  GElf_Shdr shdr;
+  getShdr(relScn,&shdr);
+  Elf_Data* scnData=elf_getdata(relScn,NULL);
+  addr_t fieldOffset=rel->r_offset-shdr.sh_addr;
+  if(fieldOffset<1 || fieldOffset+4>scnData->d_size ||
+     0x05!=(((byte*)scnData->d_buf)[fieldOffset-1]&0xC7))
+  {
+    death("R_386_GOT32/GOT32X relative to a GOT base register is not supported yet\n");
+  }
+  *value=getGOTSlotForSym(rel->e,symIdxDynamic)+rel->r_addend;
+#endif
+  return true;
+}
+
 //apply the given relocation
 void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
 {
@@ -433,53 +488,28 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
     idx_t symIdxDynamic=reindexSymbol(rel->e,rel->e,symIdx,ESFF_FUZZY_MATCHING_OK | ESFF_NEW_DYNAMIC);
 
     byte relocType=rel->relocType;
-#if defined(KATANA_X86_64_ARCH)
-    if(R_X86_64_GOTPCREL==relocType || R_X86_64_GOTPCRELX==relocType ||
-       R_X86_64_REX_GOTPCRELX==relocType)
+    if(!relocateThroughGOT(rel,symIdxDynamic,&newAddrAccessed,&bytesInAddr))
     {
-      //code built with -fno-plt calls through the GOT slot itself:
-      //G+GOT+A-P, 4 bytes, without relaxing the instruction
-      newAddrAccessed=getGOTSlotForSym(rel->e,symIdxDynamic)+rel->r_addend-rel->r_offset;
-      bytesInAddr=4;
-      goto write;
-    }
-#else
-    if(R_386_GOT32==relocType || R_386_GOT32X==relocType)
-    {
-      //code built with -fno-plt calls through the GOT slot itself.
-      //Without a base register (ModRM mod=00 rm=101) the field holds
-      //the absolute slot address G+GOT+A
-      Elf_Data* scnData=elf_getdata(relScn,NULL);
-      addr_t fieldOffset=rel->r_offset-shdr.sh_addr;
-      if(fieldOffset<1 || fieldOffset+4>scnData->d_size ||
-         0x05!=(((byte*)scnData->d_buf)[fieldOffset-1]&0xC7))
+      newAddrAccessed=getPLTEntryForSym(rel->e,symIdxDynamic);
+      logprintf(ELL_INFO_V2,ELS_RELOCATION,"Relocated address at 0x%x to 0x%x, after PLT lookup\n",(uint)addrToBeRelocated,newAddrAccessed);
+      //may have to do some additional fixups
+      //use if structure rather than switch b/c of duplicate
+      //case values
+      if(R_386_PC32==relocType || R_X86_64_PC32==relocType)
       {
-        death("R_386_GOT32/GOT32X relative to a GOT base register is not supported yet\n");
+        newAddrAccessed=newAddrAccessed-rel->r_offset-4;//4 b/c 32 bits
+        bytesInAddr=4;
       }
-      newAddrAccessed=getGOTSlotForSym(rel->e,symIdxDynamic)+rel->r_addend;
-      goto write;
-    }
-#endif
-    newAddrAccessed=getPLTEntryForSym(rel->e,symIdxDynamic);
-    logprintf(ELL_INFO_V2,ELS_RELOCATION,"Relocated address at 0x%x to 0x%x, after PLT lookup\n",(uint)addrToBeRelocated,newAddrAccessed);
-    //may have to do some additional fixups
-    //use if structure rather than switch b/c of duplicate
-    //case values
-    if(R_386_PC32==relocType || R_X86_64_PC32==relocType)
-    {
-      newAddrAccessed=newAddrAccessed-rel->r_offset-4;//4 b/c 32 bits
-      bytesInAddr=4;
-    }
-    else if(R_X86_64_PLT32==relocType)//same value as R_386_PLT32
-    {
-      //L+A-P with L the PLT entry. GCC emits PLT32 for calls since
-      //binutils 2.31, PC32 before
-      newAddrAccessed=newAddrAccessed+rel->r_addend-rel->r_offset;
-      bytesInAddr=4;
-    }
-    else if(R_X86_64_PC64==relocType)
-    {
-      newAddrAccessed=newAddrAccessed-rel->r_offset-8;
+      else if(R_X86_64_PLT32==relocType)//same value as R_386_PLT32
+      {
+        //L+A-P with L the PLT entry
+        newAddrAccessed=newAddrAccessed+rel->r_addend-rel->r_offset;
+        bytesInAddr=4;
+      }
+      else if(R_X86_64_PC64==relocType)
+      {
+        newAddrAccessed=newAddrAccessed-rel->r_offset-8;
+      }
     }
   }
   else
@@ -524,7 +554,6 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
 
   }
 
- write:
   //printf("section with name %s has flags %li\n",getScnHdrString(rel->e,shdr.sh_name),shdr.sh_flags);
   if(IN_MEM & type && shdr.sh_flags & SHF_ALLOC)
   {
