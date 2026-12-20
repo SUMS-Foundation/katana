@@ -2,22 +2,50 @@
 
 <HTML>
   <HEAD>
-    <META name="generator" content=
-    "HTML Tidy for Java (vers. 2009-12-01), see jtidy.sourceforge.net">
     <META http-equiv="Content-Language" content="en-us">
-    <META http-equiv="Content-Type" content="text/html; charset=windows-1252">
-    <META name="GENERATOR" content="Microsoft FrontPage 4.0">
-    <META name="ProgId" content="FrontPage.Editor.Document">
+    <META http-equiv="Content-Type" content="text/html; charset=utf-8">
 
-    <TITLE>Skeleton Help File for a Module</TITLE>
+    <TITLE>Katana Plugin</TITLE>
     <LINK rel="stylesheet" type="text/css" href="help/shared/DefaultStyle.css">
   </HEAD>
 
   <BODY>
-    <H1><a name="HelpAnchor"></a>Skeleton Help File for a Module</H1>
+    <H1><a name="HelpAnchor"></a>Katana Plugin</H1>
 
-    <P>This is a simple skeleton help topic. For a better description of what should and should not
-    go in here, see the "sample" Ghidra extension in the Extensions/Ghidra directory, or see your 
-    favorite help topic. In general, language modules do not have their own help topics.</P>
+    <P>The Katana Plugin runs Katana on the ELF file of the current program. It copies that
+    file to a temporary work directory first, so Katana never changes the original. Katana must
+    be installed separately.</P>
+
+    <H2>Buttons</H2>
+
+    <UL>
+      <LI><B>Emit</B> writes the program's <CODE>.eh_frame</CODE> as Dwarfscript and shows it in
+      the editor.</LI>
+
+      <LI><B>Replace</B> compiles the Dwarfscript in the editor and replaces
+      <CODE>.eh_frame</CODE>, <CODE>.eh_frame_hdr</CODE> and <CODE>.gcc_except_table</CODE> in a
+      copy of the ELF file, skipping any of the three that the file does not have.</LI>
+
+      <LI><B>Import</B> imports the patched copy into the project folder
+      <CODE>/katana-patched</CODE> and opens it.</LI>
+
+      <LI><B>Shell</B> opens a Katana shell with the ELF file loaded as <CODE>$elf</CODE>.
+      <B>Close Shell</B> ends it.</LI>
+    </UL>
+
+    <P>Emit, Replace and Import run as background tasks and can be cancelled from the task
+    monitor. Switching to another program clears the editor.</P>
+
+    <H2><a name="Options"></a>Options</H2>
+
+    <P>Edit &gt; Tool Options &gt; Katana:</P>
+
+    <UL>
+      <LI><B>Katana executable</B>: the path to <CODE>katana</CODE>. When empty, the plugin runs
+      <CODE>katana</CODE> from <CODE>PATH</CODE>.</LI>
+
+      <LI><B>Katana timeout (seconds)</B>: how long Emit and Replace wait before stopping
+      Katana. The default is 300.</LI>
+    </UL>
   </BODY>
 </HTML>

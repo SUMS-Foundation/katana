@@ -43,6 +43,10 @@
 	scripts and run them. Skip when katana, cc or c++ is missing.
 	* KatanaPlugin/build.gradle: Run the tests with JUnit 4.13.2 from
 	Maven Central.
+	* KatanaPlugin/README.md: Describe the Katana requirement, the tool
+	options and the tests.
+	* KatanaPlugin/src/main/help/help/topics/katanaplugin/help.html:
+	Describe the buttons and the tool options.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
