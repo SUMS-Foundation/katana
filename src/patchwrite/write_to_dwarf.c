@@ -67,7 +67,7 @@ void writeOldTypeToDwarf(Dwarf_P_Debug dbg,TypeInfo* type,CompilationUnit* cuToW
 
 void writeCUToDwarf(Dwarf_P_Debug dbg,CompilationUnit* cu)
 {
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   assert(!cu->die);
   cu->die=dwarf_new_die(dbg,DW_TAG_compile_unit,NULL,NULL,lastCUDie,NULL,&err);
   dwarf_add_AT_name(cu->die,cu->name,&err);
@@ -85,7 +85,7 @@ void writeFuncToDwarf(Dwarf_P_Debug dbg,char* name,uint textOffset,uint funcText
   {
     writeCUToDwarf(dbg,cu);
   }
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_P_Die parent=cu->lastDie?NULL:cu->die;
   assert(parent || cu->lastDie);
   Dwarf_P_Die die=dwarf_new_die(dbg,DW_TAG_subprogram,parent,NULL,cu->lastDie,NULL,&err);
@@ -160,7 +160,7 @@ void writeTypeToDwarf(Dwarf_P_Debug dbg,TypeInfo* type)
   }
   Dwarf_P_Die parent=type->cu->lastDie?NULL:type->cu->die;
   assert(parent || type->cu->lastDie);
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_P_Die die=dwarf_new_die(dbg,tag,parent,NULL,type->cu->lastDie,NULL,&err);
   type->cu->lastDie=die;
   type->die=die;
@@ -257,7 +257,7 @@ void writeVarToDwarf(Dwarf_P_Debug dbg,VarInfo* var,CompilationUnit* cu,bool new
   {
     writeCUToDwarf(dbg,cu);
   }
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   writeTypeToDwarf(dbg,var->type);
   Dwarf_P_Die sibling=cu->lastDie;
   Dwarf_P_Die parent=NULL;
@@ -292,7 +292,7 @@ void writeTransformationToDwarf(Dwarf_P_Debug dbg,TypeTransform* trans)
     trans->fdeIdx=transformer->fdeIdx;
     return;
   }
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_P_Fde fde=dwarf_new_fde(dbg,&err);
   assert(trans->to->die);
   trans->fdeIdx=dwarf_add_frame_fde(dbg,fde,trans->to->die,cie,0,trans->to->length,0,&err);

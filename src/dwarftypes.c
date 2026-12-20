@@ -84,13 +84,14 @@ void dwarfErrorHandler(Dwarf_Error err,Dwarf_Ptr arg)
   {
     fprintf(stderr,"%s\n",(char*)arg);
   }
-  death("Dwarf error: %s\n",dwarf_errmsg(err));
+  //err is NULL when a call returned DW_DLV_NO_ENTRY rather than an error
+  death("Dwarf error: %s\n",err?dwarf_errmsg(err):"no error details");
 }
 
 int readAttributeAsInt(Dwarf_Attribute attr)
 {
   Dwarf_Half form;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int result=0;
   Dwarf_Unsigned data;
   dwarf_whatform(attr,&form,&err);
@@ -141,7 +142,7 @@ int readAttributeAsInt(Dwarf_Attribute attr)
 addr_t readAttributeAsAddr(Dwarf_Attribute attr,Dwarf_Debug dbg,addr_t startAddress)
 {
   Dwarf_Half form;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   addr_t result=0;
   dwarf_whatform(attr,&form,&err);
   switch(form)
@@ -216,7 +217,7 @@ addr_t readAttributeAsAddr(Dwarf_Attribute attr,Dwarf_Debug dbg,addr_t startAddr
 char* readAttributeAsString(Dwarf_Attribute attr)
 {
   Dwarf_Half form;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   char* result="";
   char* data;
   dwarf_whatform(attr,&form,&err);
@@ -245,7 +246,7 @@ void setIdentifierForCU(CompilationUnit* cu,Dwarf_Die die)
   {
     //ok, we have multiple compilation units with the same name, need to use the compilation path as well
       Dwarf_Attribute attr;
-      Dwarf_Error err;
+      Dwarf_Error err=NULL;
       int res=dwarf_attr(die,DW_AT_comp_dir,&attr,&err);
       if(res==DW_DLV_OK)
       {
@@ -276,7 +277,7 @@ void setIdentifierForCU(CompilationUnit* cu,Dwarf_Die die)
 int getRangeFromDie(Dwarf_Debug dbg,Dwarf_Die die,int** lowerBound,int** upperBound)
 {
   assert(lowerBound && upperBound);
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   *lowerBound=0;
   *upperBound=0;
   int cnt=0;
@@ -330,7 +331,7 @@ char* getNameForDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
   char* name=NULL;
   char* retname=NULL;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int res=dwarf_diename(die,&name,&err);
   if(res==DW_DLV_NO_ENTRY)
   {
@@ -458,7 +459,7 @@ Dwarf_Die getDieFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
   Dwarf_Die result;
   Dwarf_Attribute attr;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int res=dwarf_attr(die,DW_AT_type,&attr,&err);
   if(res==DW_DLV_NO_ENTRY)
   {
@@ -551,7 +552,7 @@ TypeInfo* getTypeInfoFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* c
   void* data=NULL;
   if(dieOfType)
   {
-    Dwarf_Error err;
+    Dwarf_Error err=NULL;
     Dwarf_Off off;
     dwarf_dieoffset(dieOfType,&off,&err);
     data=mapGet(cu->tv->parsedDies,&off);
@@ -577,7 +578,7 @@ TypeInfo* getTypeInfoFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* c
 
 void getTypeFDE(TypeInfo* type,Dwarf_Die die)
 {
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   //check for fde info for transformation
   Dwarf_Attribute attr;
   int res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
@@ -589,7 +590,7 @@ void getTypeFDE(TypeInfo* type,Dwarf_Die die)
 
 void setParsedDie(Dwarf_Die die,void* data,CompilationUnit* cu)
 {
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_Off off;
   dwarf_dieoffset(die,&off,&err);
   size_t* key=zmalloc(sizeof(size_t));
@@ -1076,7 +1077,7 @@ void* addVarFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   VarInfo* var=zmalloc(sizeof(VarInfo));
   var->name=getNameForDie(dbg,die,cu);
   Dwarf_Attribute attr;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int res=dwarf_attr(die,DW_AT_declaration,&attr,&err);
   if(res==DW_DLV_OK)
   {
@@ -1191,7 +1192,7 @@ SubprogramInfo* addSubprogramFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUn
   prog->cu=cu;
   prog->name=getNameForDie(dbg,die,cu);
   Dwarf_Attribute attr;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int res=dwarf_attr(die,DW_AT_low_pc,&attr,&err);
   if(DW_DLV_OK==res)
   {
@@ -1210,7 +1211,7 @@ SubprogramInfo* addSubprogramFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUn
 void* addSubroutineType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
   Dwarf_Attribute attr;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   int res=dwarf_attr(die,DW_AT_prototyped,&attr,&err);
   int isPrototype=0;
   if(DW_DLV_OK==res)
@@ -1291,7 +1292,7 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
 {
   void* result=NULL;
   Dwarf_Off off,cuOff;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   dwarf_dieoffset(die,&off,&err);
   dwarf_die_CU_offset(die,&cuOff,&err);
   logprintf(ELL_INFO_V4,ELS_MISC,"processing die at offset %i (%i)\n",(int)off,(int)cuOff);
@@ -1402,7 +1403,7 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
 void endDieChildren(Dwarf_Die die,void* data)
 {
   Dwarf_Half tag = 0;
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   dwarf_tag(die,&tag,&err);
   switch(tag)
   {
@@ -1484,7 +1485,7 @@ DwarfInfo* readDWARFTypes(ElfInfo* elf,char* workingDir_)
   }
   
   di=zmalloc(sizeof(DwarfInfo));
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_Debug dbg;
   if(DW_DLV_OK!=dwarf_elf_init(elf->e,DW_DLC_READ,&dwarfErrorHandler,NULL,&dbg,&err))
   {

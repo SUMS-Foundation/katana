@@ -766,7 +766,7 @@ ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinName,ch
   }
   findELFSections(oldBinary);
   patch=startPatchElf(patchOutfile,filename);
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   //todo: always creating 32-bit Dwarf sections. DWARF standard
   //recommends never having 64-bit Dwarf as the default, even on
   //x86_64. We should have some way of recognizing when we want 64-bit

@@ -67,6 +67,12 @@ void printPatchDwarfInfo(ElfInfo* patch,Map* fdeMap)
     readDWARFTypes(patch,cwd);
   }
   DwarfInfo* di=patch->dwarfInfo;
+  if(!di)
+  {
+    //e.g. a stripped binary or one built without -g
+    printf("No DWARF type information\n");
+    return;
+  }
   printf("This patch contains changes to the following compilation units:\n");
   for(List* li=di->compilationUnits;li;li=li->next)
   {

@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	List call frame information from binaries without .debug_frame
+
 	Use raw strings in the hot-patch validators
 
 	Check for a supported libdwarf in configure

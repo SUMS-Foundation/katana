@@ -143,10 +143,22 @@ int main(int argc,char** argv)
   else if(EKM_INFO==config.mode)
   {
     ElfInfo* patch=openELFFile(config.objectName);
-    Map* fdeMap=readDebugFrame(patch,isFlag(EKCF_EH_FRAME));
+    bool ehFrame=isFlag(EKCF_EH_FRAME);
+    Map* fdeMap=readDebugFrame(patch,ehFrame);
+    if(!fdeMap && !ehFrame && !patch->isPO)
+    {
+      //compilers today emit only .eh_frame
+      printf("No .debug_frame section, listing .eh_frame instead\n");
+      fdeMap=readDebugFrame(patch,true);
+    }
     if(!fdeMap)
     {
-      death("Unable to read frame info, can't print info\n");
+      if(patch->isPO)
+      {
+        death("Unable to read frame info, can't print info\n");
+      }
+      printf("No call frame information\n");
+      fdeMap=integerMapCreate(1);
     }
     printf("*********Type and Function Info****************\n");
     printPatchDwarfInfo(patch,fdeMap);

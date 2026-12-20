@@ -526,8 +526,7 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
   Dwarf_Cie *cieData = NULL;
   Dwarf_Signed cieElementCount = 0;
   
-  Map* result=integerMapCreate(100);//todo: remove arbitrary constant 100
-  Dwarf_Error err;
+  Dwarf_Error err=NULL;
   Dwarf_Debug dbg;
   addr_t* lsdaPointers=NULL;
   int numLSDAPointers=0;
@@ -537,23 +536,39 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
   }
 
   Elf_Scn* scn=NULL;
+  int res;
   if(!ehInsteadOfDebug)
   {
-    if(DW_DLV_OK!=dwarf_get_fde_list(dbg, &cieData, &cieElementCount,
-                                     &fdeData, &fdeElementCount, &err))
-    {
-      dwarfErrorHandler(err,NULL);
-    }
+    res=dwarf_get_fde_list(dbg, &cieData, &cieElementCount,
+                           &fdeData, &fdeElementCount, &err);
+  }
+  else
+  {
+    res=dwarf_get_fde_list_eh(dbg, &cieData, &cieElementCount,
+                              &fdeData, &fdeElementCount, &err);
+  }
+  if(DW_DLV_NO_ENTRY==res)
+  {
+    //the section does not exist. Compilers today emit only .eh_frame
+    logprintf(ELL_INFO_V2,ELS_DWARF_FRAME,"%s has no %s section\n",elf->fname,
+              ehInsteadOfDebug?".eh_frame":".debug_frame");
+    elf->callFrameInfo.numCIEs=0;
+    elf->callFrameInfo.numFDEs=0;
+    dwarf_finish(dbg,&err);
+    return NULL;
+  }
+  if(DW_DLV_OK!=res)
+  {
+    dwarfErrorHandler(err,NULL);
+  }
+  Map* result=integerMapCreate(100);//todo: remove arbitrary constant 100
+  if(!ehInsteadOfDebug)
+  {
     scn=getSectionByName(elf,".debug_frame");
   }
   else
   {
     elf->callFrameInfo.isEHFrame=true;
-    if(DW_DLV_OK!=dwarf_get_fde_list_eh(dbg, &cieData, &cieElementCount,
-                                     &fdeData, &fdeElementCount, &err))
-    {
-      dwarfErrorHandler(err,NULL);
-    }
     scn=getSectionByName(elf,".eh_frame");
     Elf_Scn* hdrScn=getSectionByName(elf,".eh_frame_hdr");
     if(hdrScn)
