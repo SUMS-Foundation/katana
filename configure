@@ -5276,6 +5276,42 @@ else $as_nop
 
 fi
 
+#Katana uses the libdwarf API up to release 20210528. libdwarf 0.x
+#removed dwarf_elf_init and moved the producer API to libdwarfp
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for libdwarf with dwarf_elf_init (release 20210528 or older)" >&5
+printf %s "checking for libdwarf with dwarf_elf_init (release 20210528 or older)... " >&6; }
+SAVED_LIBS="$LIBS"
+LIBS="-ldwarf -lelf $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#ifdef LIBDWARF_HEADER_NEEDS_PREFIX
+#include <libdwarf/libdwarf.h>
+#else
+#include <libdwarf.h>
+#endif
+
+int
+main (void)
+{
+Dwarf_Debug dbg; Dwarf_Error err;
+return dwarf_elf_init(0,DW_DLC_READ,0,0,&dbg,&err);
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+   as_fn_error $? "Katana needs libdwarf release 20210528 or older (dwarf_elf_init); libdwarf 0.x is not supported yet" "$LINENO" 5
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS="$SAVED_LIBS"
 #todo: should check for libdwarf but I was having issues finding the correct symbol to do so
 #AC_CHECK_LIB(dwarf,dwarf_dealloc,[fndlibPlaceholder],[doMissingLibrary])
 #todo: should include check for libunwind-generic, but it seems to compile

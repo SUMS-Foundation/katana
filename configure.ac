@@ -53,6 +53,23 @@ AC_CHECK_LIB(elf,elf_begin,[fndlibPlaceholder],[doMissingLibrary])
 AC_CHECK_HEADER(dwarf.h, ,[doMissingHeader])
 AC_CHECK_HEADER(libdwarf/libdwarf.h, [libdwarfPrefixHeader],[libdwarfCheckHeaderNoPrefix])
 AC_CHECK_HEADER(libunwind.h, ,[doMissingHeader])
+#Katana uses the libdwarf API up to release 20210528. libdwarf 0.x
+#removed dwarf_elf_init and moved the producer API to libdwarfp
+AC_MSG_CHECKING([for libdwarf with dwarf_elf_init (release 20210528 or older)])
+SAVED_LIBS="$LIBS"
+LIBS="-ldwarf -lelf $LIBS"
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#ifdef LIBDWARF_HEADER_NEEDS_PREFIX
+#include <libdwarf/libdwarf.h>
+#else
+#include <libdwarf.h>
+#endif
+]],[[Dwarf_Debug dbg; Dwarf_Error err;
+return dwarf_elf_init(0,DW_DLC_READ,0,0,&dbg,&err);]])],
+  [AC_MSG_RESULT([yes])],
+  [AC_MSG_RESULT([no])
+   AC_MSG_ERROR([Katana needs libdwarf release 20210528 or older (dwarf_elf_init); libdwarf 0.x is not supported yet])])
+LIBS="$SAVED_LIBS"
 #todo: should check for libdwarf but I was having issues finding the correct symbol to do so
 #AC_CHECK_LIB(dwarf,dwarf_dealloc,[fndlibPlaceholder],[doMissingLibrary])
 #todo: should include check for libunwind-generic, but it seems to compile
