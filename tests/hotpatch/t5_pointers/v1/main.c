@@ -75,6 +75,9 @@ typedef struct _Foo
 
 void printThings();
 void assignValues();
+#ifdef GNUHASH_ALLOC //set by the t5_pointers_gnuhash test
+int gnuhashallocOwns(void* ptr);
+#endif
 int main(int argc,char** argv)
 {
   printf("has pid %i\n",getpid());
@@ -102,6 +105,11 @@ void printFoo(char* name,Foo* foo)
   printf("name is %s\n",name);
   fflush(stdout);
   printf("%s lives at 0x%p\n",name,foo);
+#ifdef GNUHASH_ALLOC
+  //Katana moves heap objects into memory it allocates with malloc in
+  //the target; that memory must come from the program's own malloc
+  printf("%s allocator: %s\n",name,gnuhashallocOwns(foo)?"program":"other");
+#endif
   printf("layout is {%p,%x,%p,%p,%p}\n",foo->field1,foo->field_extra,foo->field2,foo->field3,foo->other);
   fflush(stdout);
   printf("%s: %i, %i, %i\n",name,*(foo->field1),*(foo->field2),*(foo->field3));

@@ -81,6 +81,13 @@ def validate(logname):
       continue
     elif line.startswith("layout is"):
       continue
+    elif line.startswith("gamma allocator: "):
+      #gamma is on the heap, so Katana moves it into memory it allocates
+      #with malloc in the target: that must be the program's malloc
+      pattern=r"^gamma allocator: program$"
+    elif " allocator: " in line:
+      #the other objects are globals, which Katana moves elsewhere
+      continue
     elif line.startswith("name is"):
       pattern=regexName
     elif line.startswith("alpha lives"):

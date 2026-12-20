@@ -73,6 +73,9 @@ typedef struct _Foo
 
 void assignValues();
 void printThings();
+#ifdef GNUHASH_ALLOC //set by the t5_pointers_gnuhash test
+int gnuhashallocOwns(void* ptr);
+#endif
 int main(int argc,char** argv)
 {
   printf("has pid %i\n",getpid());
@@ -132,6 +135,12 @@ void assignValues()
   alpha.other=&beta;
   beta.other=NULL;
   gamma=malloc(sizeof(Foo));
+#ifdef GNUHASH_ALLOC
+  if(!gnuhashallocOwns(gamma))
+  {
+    abort();//the program must bind to the allocator in libgnuhashalloc.so
+  }
+#endif
   gamma->field1=&vals3[0];
   gamma->field2=&vals3[1];
   gamma->field3=&vals3[2];
