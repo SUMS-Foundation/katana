@@ -56,15 +56,55 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <dirent.h>
+#include <errno.h>
+#include <pwd.h>
+#include <unistd.h>
 #include "util/logging.h"
+
+//create dir (mode 0700) if needed and die unless it is a directory,
+//not a symlink, owned by us and closed to other users. The parent
+//directory /tmp is shared, so another user could create our
+//directory first
+static void makePrivateDir(const char* dir)
+{
+  if(0!=mkdir(dir,S_IRWXU) && EEXIST!=errno)
+  {
+    death("cannot create directory %s: %s\n",dir,strerror(errno));
+  }
+  struct stat s;
+  if(0!=lstat(dir,&s))
+  {
+    death("cannot stat directory %s: %s\n",dir,strerror(errno));
+  }
+  if(!S_ISDIR(s.st_mode) || s.st_uid!=getuid() || (s.st_mode & (S_IRWXG|S_IRWXO)))
+  {
+    death("%s must be a directory owned by the user running katana with no access for other users\n",dir);
+  }
+}
+
+//writes /tmp/katana-USER into buf, with USER from the password
+//database (or the numeric uid) rather than the environment
+static void getKatanaTmpDir(char* buf,size_t len)
+{
+  struct passwd* pw=getpwuid(getuid());
+  if(pw && pw->pw_name && pw->pw_name[0] && !strchr(pw->pw_name,'/'))
+  {
+    snprintf(buf,len,"/tmp/katana-%s",pw->pw_name);
+  }
+  else
+  {
+    snprintf(buf,len,"/tmp/katana-%u",(unsigned)getuid());
+  }
+}
 
 ElfInfo* getElfRepresentingProc(int pid)
 {
   ElfInfo* result=NULL;
   struct stat s;
+  char tmpDir[128];
+  getKatanaTmpDir(tmpDir,sizeof(tmpDir));
   char previousPatchesDir[256];
-  snprintf(previousPatchesDir,256,"/tmp/katana-%s/patched/%i",
-           getenv("USER"),pid);
+  snprintf(previousPatchesDir,256,"%s/patched/%i",tmpDir,pid);
   //todo: enable this when actually supporting multiple versions
   //of patches
   if(0==stat(previousPatchesDir,&s) && false)
@@ -98,18 +138,16 @@ ElfInfo* getElfRepresentingProc(int pid)
 
 char* createKatanaDirs(int pid,int version)
 {
-  //todo: error checking
   char buf1[128];
-  snprintf(buf1,128,"/tmp/katana-%s",getenv("USER"));
-  mode_t mode=S_IRWXU;
-  mkdir(buf1,mode);
+  getKatanaTmpDir(buf1,sizeof(buf1));
+  makePrivateDir(buf1);
   char buf2[256];
-  snprintf(buf2,256,"%s/patched/",buf1);
-  mkdir(buf2,mode);
+  snprintf(buf2,256,"%s/patched",buf1);
+  makePrivateDir(buf2);
   snprintf(buf2,256,"%s/patched/%i",buf1,pid);
-  mkdir(buf2,mode);
+  makePrivateDir(buf2);
   snprintf(buf2,256,"%s/patched/%i/%i",buf1,pid,version);
-  mkdir(buf2,mode);
+  makePrivateDir(buf2);
   return strdup(buf2);
 }
 

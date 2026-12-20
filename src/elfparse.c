@@ -145,7 +145,7 @@ void endELF(ElfInfo* e)
 //out to, because of the way elf_begin is set up
 ElfInfo* duplicateElf(ElfInfo* e,char* outfname,bool flushToDisk,bool keepLayout)
 {
-  int outfd = open(outfname, O_WRONLY|O_CREAT,S_IRWXU|S_IRWXG|S_IROTH|S_IXOTH);
+  int outfd = open(outfname, O_WRONLY|O_CREAT|O_TRUNC,S_IRWXU|S_IRWXG|S_IROTH|S_IXOTH);
   if (outfd < 0)
   {
     logprintf(ELL_WARN,ELS_ELFWRITE,"cannot open output file '%s' for writing\n", outfname);

@@ -95,9 +95,6 @@ void sigsegReceived(int signum)
 
 int main(int argc,char** argv)
 {
-  #ifdef DEBUG
-  system("rm -rf /tmp/katana-$USER/patched/*");
-  #endif
   loggingDefaults();
   setDefaultConfig();
 
