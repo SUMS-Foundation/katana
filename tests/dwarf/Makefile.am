@@ -1,2 +1,2 @@
-SUBDIRS=passthrough identity
+SUBDIRS=passthrough identity infoeh
 

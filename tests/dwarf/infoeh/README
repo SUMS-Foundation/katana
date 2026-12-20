@@ -1,0 +1,3 @@
+This test runs "info eh" on a C++ program and checks that Katana
+prints the exception handling information for every FDE, including
+the .plt FDE, whose CFA is given by DW_CFA_def_cfa_expression.

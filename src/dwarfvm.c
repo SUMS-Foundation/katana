@@ -112,6 +112,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     case DW_CFA_advance_loc:
     case DW_CFA_advance_loc1:
     case DW_CFA_advance_loc2:
+    case DW_CFA_advance_loc4:
       if(stopLocation >=0 && loc+inst.arg1>stopLocation)
       {
         return loc;
@@ -167,6 +168,9 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
         dictDelete(savedRules,free);
         continue;
       }
+    case DW_CFA_GNU_args_size:
+      //describes the size of the outgoing arguments, not a register rule
+      continue;
     }
 
     
@@ -175,7 +179,9 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     char* str=NULL;
     if(DW_CFA_def_cfa==inst.type ||
        DW_CFA_def_cfa_register==inst.type ||
-       DW_CFA_def_cfa_offset==inst.type)
+       DW_CFA_def_cfa_offset==inst.type ||
+       DW_CFA_def_cfa_offset_sf==inst.type ||
+       DW_CFA_def_cfa_expression==inst.type)
     {
       memset(&reg,0,sizeof(reg));
       reg.type=ERT_CFA;
@@ -194,7 +200,6 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       dictInsert(rules,str,rule);
         
     }
-    free(str);
     //printf("evaluating instruction of type 0x%x\n",(uint)inst.type);
     switch(inst.type)
     {
@@ -238,6 +243,17 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       rule->type=ERRT_CFA;
       rule->offset=inst.arg1;
       break;
+    case DW_CFA_def_cfa_offset_sf:
+      rule->type=ERRT_CFA;
+      rule->offset=inst.arg1*cie->dataAlign;
+      break;
+    case DW_CFA_def_cfa_expression:
+      //the CFA is computed by a DWARF expression, which the VM does
+      //not evaluate. Record that the CFA rule is an expression.
+      rule->type=ERRT_EXPR;
+      memset(&rule->regRH,0,sizeof(rule->regRH));
+      rule->offset=0;
+      break;
     case DW_CFA_restore:
       {
         PoRegRule* initialRule=dictGet(cie->initialRules,str);
@@ -273,6 +289,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     default:
       death("unexpected instruction 0x%x in dwarfvm evaluateInstructions",inst.type);
     }
+    free(str);
   }
   return loc;
 }
@@ -513,6 +530,10 @@ List* generatePatchesFromFDEAndState(FDE* fde,SpecialRegsState* state,ElfInfo* p
   char* str=strForReg(cfaReg,0);
   PoRegRule* cfaRule=dictGet(rulesDict,str);
   free(str);
+  if(cfaRule && ERRT_EXPR==cfaRule->type)
+  {
+    death("DW_CFA_def_cfa_expression is not supported when patching\n");
+  }
   if(cfaRule)
   {
     addr_t addr;

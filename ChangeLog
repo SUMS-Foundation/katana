@@ -21,6 +21,21 @@
 	* configure.ac (AC_INIT): Set the bug-report address to the GitHub
 	issues page.
 	* configure: Regenerate.
+	* src/dwarfvm.c (evaluateInstructionsToRules): Advance the location
+	for DW_CFA_advance_loc4. Skip DW_CFA_GNU_args_size. Apply
+	DW_CFA_def_cfa_offset_sf to the CFA rule, scaled by the data
+	alignment factor. Record DW_CFA_def_cfa_expression as an expression
+	rule for the CFA. Free the rule key after the instruction is
+	applied, so that DW_CFA_restore looks up a live key.
+	(generatePatchesFromFDEAndState): Stop with an error when the CFA is
+	given by an expression.
+	* src/register.c (printRule): Print expression rules.
+	* tests/dwarf/infoeh: New test. Run "info eh" on a C++ program and
+	check that the .plt FDE's DW_CFA_def_cfa_expression is printed.
+	* tests/dwarf/Makefile.am (SUBDIRS): Add infoeh.
+	* tests/dwarf/run_tests.sh: Run infoeh first.
+	* configure.ac (AC_CONFIG_FILES): Add tests/dwarf/infoeh/Makefile.
+	* configure, tests/dwarf/Makefile.in: Regenerate.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

@@ -18,5 +18,6 @@ doTest()
   echo "  DWARF test $1 passed"
 }
 
+doTest infoeh
 doTest passthrough
 doTest identity

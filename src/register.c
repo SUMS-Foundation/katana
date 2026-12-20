@@ -368,6 +368,10 @@ void printRule(FILE* file,PoRegRule rule,int regnum)
       fprintf(file,"cfa = %i(%s)\n",rule.offset,str);
     }
     break;
+  case ERRT_EXPR:
+    //the expression itself is not evaluated
+    fprintf(file,"%s = expression\n",ERT_CFA==rule.regLH.type?"cfa":regStr);
+    break;
   case ERRT_RECURSE_FIXUP:
     fprintf(file,"%s = recurse fixup with FDE#%lu based at %s\n",regStr,(unsigned long)rule.index,strForReg(rule.regRH,0));
     break;
