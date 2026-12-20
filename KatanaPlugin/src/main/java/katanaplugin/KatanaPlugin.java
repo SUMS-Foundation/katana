@@ -89,6 +89,7 @@ public class KatanaPlugin extends ProgramPlugin {
 	static final String PATCHED_FOLDER = "/katana-patched";
 	static final int DEFAULT_TIMEOUT = 300;
 	private static final Font MONO_FONT = new Font("Monospaced", Font.PLAIN, 12);
+	private static final String HELP_TOPIC = KatanaPlugin.class.getPackage().getName();
 
 	private KatanaProvider provider;
 
@@ -100,15 +101,14 @@ public class KatanaPlugin extends ProgramPlugin {
 	public KatanaPlugin(PluginTool tool) {
 		super(tool);
 		provider = new KatanaProvider(this, getName());
-		String topicName = this.getClass().getPackage().getName();
-		provider.setHelpLocation(new HelpLocation(topicName, "Katana_Plugin"));
+		provider.setHelpLocation(new HelpLocation(HELP_TOPIC, "Katana_Plugin"));
 	}
 
 	@Override
 	public void init() {
 		super.init();
 		ToolOptions options = tool.getOptions(OPTIONS_CATEGORY);
-		HelpLocation help = new HelpLocation(getClass().getPackage().getName(), "Options");
+		HelpLocation help = new HelpLocation(HELP_TOPIC, "Options");
 		options.registerOption(OPTION_KATANA_PATH, "", help,
 			"Path to the katana executable. Leave empty to run katana from PATH.");
 		options.registerOption(OPTION_TIMEOUT, DEFAULT_TIMEOUT, help,
@@ -258,7 +258,7 @@ public class KatanaPlugin extends ProgramPlugin {
 		private void setBusy(boolean b) {
 			Swing.runIfSwingOrRunLater(() -> {
 				busy = b;
-				setEditButtonsEnabled(!b);
+				setEditButtonsEnabled(!b && shellProc == null);
 				btnShell.setEnabled(!b);
 			});
 		}
@@ -324,7 +324,6 @@ public class KatanaPlugin extends ProgramPlugin {
 		 */
 		private void prepareSourceElf(Program p, TaskMonitor monitor) throws IOException {
 			ensureWorkDir();
-			Files.deleteIfExists(srcElf);
 			String path = p.getExecutablePath();
 			if (path != null && !path.isBlank()) {
 				Path original = Path.of(path);
@@ -585,39 +584,31 @@ public class KatanaPlugin extends ProgramPlugin {
 
 		private void openShell() {
 			Program p = program;
-			if (p == null) {
-				setStatus("No active program.");
-				return;
-			}
-			try {
+			launch("Shell", p, monitor -> {
 				Path katana = KatanaRunner.findExecutable(plugin.getKatanaPathOption());
-				prepareSourceElf(p, TaskMonitor.DUMMY);
+				prepareSourceElf(p, monitor);
 				String preload = KatanaScripts.shellPreload(srcElf);
-
 				Process proc = KatanaRunner.start(katana, workDir);
-				shellProc = proc;
-				shellStdin = new BufferedWriter(
-					new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
-				KatanaRunner.pumpLines(proc.getInputStream(), line -> appendConsole(line + "\n"),
-					() -> Swing.runLater(() -> {
-						if (shellProc == proc) {
-							status.setText("Shell exited.");
-						}
-					}), "katana-shell-output");
+				Swing.runNow(() -> {
+					shellProc = proc;
+					shellStdin = new BufferedWriter(
+						new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
+					KatanaRunner.pumpLines(proc.getInputStream(),
+						line -> appendConsole(line + "\n"), () -> Swing.runLater(() -> {
+							if (shellProc == proc) {
+								status.setText("Shell exited.");
+							}
+						}), "katana-shell-output");
 
-				showCenter(consolePanel);
-				btnShell.setText("Close Shell");
-				setEditButtonsEnabled(false);
-				status.setText("Katana shell running. $elf holds " + p.getName() + ".");
+					showCenter(consolePanel);
+					btnShell.setText("Close Shell");
+					setEditButtonsEnabled(false);
+					status.setText("Katana shell running. $elf holds " + p.getName() + ".");
 
-				writeToShell(preload);
-				appendConsole("> " + preload);
-			}
-			catch (Exception ex) {
-				status.setText("Cannot open the shell: " + ex.getMessage());
-				Msg.error(this, "Cannot open the Katana shell", ex);
-				stopShellProcess();
-			}
+					writeToShell(preload);
+					appendConsole("> " + preload);
+				});
+			});
 		}
 
 		/** Closes stdin so that Katana exits, then kills it if it is still running. */

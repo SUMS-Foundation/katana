@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Prepare the Katana shell off the Swing thread in KatanaPlugin
+
 	Find the shell history file when HOME is not set
 
 	Share the test programs between the KatanaPlugin tests
