@@ -119,6 +119,11 @@ addr_t getAddendForReloc(RelocInfo* reloc);
 //todo: does this belong in this module?
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);
 
+//find the RIP-relative GOT operands (disp32 of "jmp *disp(%rip)" or
+//"push disp(%rip)") in an x86-64 PLT entry of len bytes. Writes their
+//offsets within the entry to offsets and returns how many were found
+int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets);
+
 //get the section containing relocations for the given function
 //if want only the general relocation section, pass null for function name
 //return NULL if there is no relocation section

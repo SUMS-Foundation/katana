@@ -591,6 +591,53 @@ void fixupPatchRelocations(ElfInfo* patch)
   }
 }
 
+#if defined(KATANA_X86_64_ARCH)
+typedef struct
+{
+  addr_t oldAddr;
+  addr_t size;
+  addr_t newAddr;
+} GotCopy;
+
+//rewrite the GOT operands of the PLT copy pltScn (copied from oldPLTAddress)
+//so they reach the copies of the GOT sections in gots
+static void rewritePLTCopy(Elf_Scn* pltScn,addr_t oldPLTAddress,GotCopy* gots)
+{
+  GElf_Shdr shdr;
+  getShdr(pltScn,&shdr);
+  Elf_Data* pltData=elf_getdata(pltScn,NULL);
+  int entsize=shdr.sh_entsize?shdr.sh_entsize:0x10;
+  for(int entryOffset=0;entryOffset+entsize<=pltData->d_size;entryOffset+=entsize)
+  {
+    byte* entry=(byte*)pltData->d_buf+entryOffset;
+    int offsets[3];
+    int n=getPLTGotOperands(entry,entsize,offsets,3);
+    for(int i=0;i<n;i++)
+    {
+      int32_t disp;
+      memcpy(&disp,entry+offsets[i],4);
+      addr_t target=oldPLTAddress+entryOffset+offsets[i]+4+disp;
+      addr_t newTarget=0;
+      for(int g=0;g<2;g++)
+      {
+        if(gots[g].size && target>=gots[g].oldAddr && target<gots[g].oldAddr+gots[g].size)
+        {
+          newTarget=target-gots[g].oldAddr+gots[g].newAddr;
+        }
+      }
+      if(!newTarget)
+      {
+        logprintf(ELL_WARN,ELS_PATCHAPPLY,"PLT entry at 0x%zx refers to 0x%zx, outside the GOT\n",(size_t)(oldPLTAddress+entryOffset),(size_t)target);
+        continue;
+      }
+      int32_t newDisp=(int32_t)(newTarget-(shdr.sh_addr+entryOffset+offsets[i]+4));
+      memcpy(entry+offsets[i],&newDisp,4);
+      memcpyToTarget(shdr.sh_addr+entryOffset+offsets[i],(byte*)&newDisp,4);
+    }
+  }
+}
+#endif
+
 //copy PLT and GOT to new locations, as we may need to expand them
 ///todo: this function may not work for x86-64 Large Code Model
 void katanaPLT()
@@ -704,6 +751,38 @@ void katanaPLT()
 
   ////////////////////////////////////////////////////
   //actually deal with the PLT
+#if defined(KATANA_X86_64_ARCH)
+  //the copied PLT sections still point at the old GOT. Rewrite every
+  //RIP-relative GOT operand to point at the same slot in the copies.
+  //This covers the classic layout and the split CET (.plt.sec) and
+  //MPX (.plt.bnd) layouts. Lazy stubs have no GOT operand and stay as
+  //they are: their relative jmp to PLT0 is unchanged in the copy
+  GotCopy gots[2]={{0,0,0},{0,0,0}};
+  getShdrByERS(targetBin,ERS_GOT,&shdr);
+  gots[0].oldAddr=oldGOTAddress;
+  gots[0].size=shdr.sh_size;
+  gots[0].newAddr=newGOTAddress;
+  if(oldGOTPLTAddress)
+  {
+    gots[1].oldAddr=oldGOTPLTAddress;
+    gots[1].size=oldGOTPLTSize;
+    gots[1].newAddr=newGOTPLTAddress;
+  }
+  rewritePLTCopy(pltScn,oldPLTAddress,gots);
+  char* secondPLTs[]={".plt.sec",".plt.bnd",NULL};
+  for(int i=0;secondPLTs[i];i++)
+  {
+    if(getSectionByName(targetBin,secondPLTs[i]))
+    {
+      char newName[32];
+      snprintf(newName,sizeof(newName),"%s.katana",secondPLTs[i]);
+      GElf_Shdr oldShdr;
+      getShdr(getSectionByName(targetBin,secondPLTs[i]),&oldShdr);
+      copyInEntireSection(targetBin,secondPLTs[i],newName);
+      rewritePLTCopy(getSectionByName(patchedBin,newName),oldShdr.sh_addr,gots);
+    }
+  }
+#else
   getShdr(pltScn,&shdr);
   //it contains lots of references to the GOT, which have now changed
   Elf_Data* pltData=elf_getdata(pltScn,NULL);
@@ -728,7 +807,7 @@ void katanaPLT()
   addr+=16;
 #endif
   memcpyToTarget(shdr.sh_addr+8,(byte*)&addr,sizeof(addr));
-  memcpy(pltData->d_buf+2,&addr,sizeof(addr));
+  memcpy(pltData->d_buf+8,&addr,sizeof(addr));
   //now we've fixed up PLT0,
   //proceed to the rest
   uint pltEntsize=shdr.sh_entsize;
@@ -766,6 +845,7 @@ void katanaPLT()
     memcpy(pltData->d_buf+entryOffset+2,&newAddr,4);
   }
 
+#endif
 }
 
 void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
@@ -858,6 +938,16 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   amount+=shdr.sh_size;
   getShdrByERS(targetBin,ERS_GOTPLT,&shdr);
   amount+=shdr.sh_size;
+  if(getSectionByName(targetBin,".plt.sec"))
+  {
+    getShdr(getSectionByName(targetBin,".plt.sec"),&shdr);
+    amount+=shdr.sh_size;
+  }
+  if(getSectionByName(targetBin,".plt.bnd"))
+  {
+    getShdr(getSectionByName(targetBin,".plt.bnd"),&shdr);
+    amount+=shdr.sh_size;
+  }
 
   #ifdef KATANA_X86_64_ARCH
   addr_t desiredAddress=0;

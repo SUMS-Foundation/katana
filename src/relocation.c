@@ -97,7 +97,8 @@ void applyAllRelocations(ElfInfo* e,ElfInfo* oldElf)
   deleteList(relocsHead,free);
 }
 
-addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
+#if !defined(KATANA_X86_64_ARCH)
+static addr_t getPLTEntryForSymByPushIndex(ElfInfo* e,int symIdx)
 {
   //our procedure is as follows:
   //1. find the PLT
@@ -166,6 +167,145 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
   //false or something and applyRelocation can continue as normal
   death("could not find symbol in PLT\n");
   return 0;
+}
+
+#endif
+
+int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
+{
+  //x86-64 PLT entries reach the GOT through RIP-relative
+  //"jmp *disp32(%rip)" (ff 25) or, in PLT0, "push disp32(%rip)" (ff 35).
+  //CET (IBT) entries start with endbr64 (f3 0f 1e fa) and MPX entries
+  //put a bnd prefix (f2) before the jmp. Lazy stubs ("push $n; jmp")
+  //have no GOT reference and yield nothing
+  int count=0;
+  int pos=0;
+  while(pos<len && count<maxOffsets)
+  {
+    if(pos+4<=len && 0xf3==entry[pos] && 0x0f==entry[pos+1] &&
+       0x1e==entry[pos+2] && 0xfa==entry[pos+3])
+    {
+      pos+=4;
+      continue;
+    }
+    if(pos<len && 0xf2==entry[pos])
+    {
+      pos++;
+    }
+    if(pos+6<=len && 0xff==entry[pos] && (0x25==entry[pos+1] || 0x35==entry[pos+1]))
+    {
+      offsets[count++]=pos+2;
+      pos+=6;
+      continue;
+    }
+    break;
+  }
+  return count;
+}
+
+//the address of the GOT slot that a 16-byte PLT entry at entryAddr jumps
+//through, or 0 if the entry has no such jmp
+static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
+{
+  int offsets[2];
+  int n=getPLTGotOperands(entry,len,offsets,2);
+  for(int i=0;i<n;i++)
+  {
+    if(0x25==entry[offsets[i]-1])//jmp, not push
+    {
+      int32_t disp;
+      memcpy(&disp,entry+offsets[i],4);
+      return entryAddr+offsets[i]+4+disp;
+    }
+  }
+  return 0;
+}
+
+//find the entry of section scnName whose jmp goes through slot
+static addr_t findPLTEntryForGotSlot(ElfInfo* e,char* scnName,addr_t slot)
+{
+  Elf_Scn* scn=getSectionByName(e,scnName);
+  if(!scn)
+  {
+    return 0;
+  }
+  GElf_Shdr shdr;
+  getShdr(scn,&shdr);
+  Elf_Data* data=elf_getdata(scn,NULL);
+  int entsize=shdr.sh_entsize?shdr.sh_entsize:0x10;
+  for(int off=0;data && off+entsize<=data->d_size;off+=entsize)
+  {
+    if(slot==getPLTEntryGotSlot((byte*)data->d_buf+off,entsize,shdr.sh_addr+off))
+    {
+      return shdr.sh_addr+off;
+    }
+  }
+  return 0;
+}
+
+//the GOT slot that relocations of type relocType in relocScn give for symIdx
+static addr_t findGotSlotForSym(ElfInfo* e,Elf_Scn* relocScn,int symIdx,int relocType)
+{
+  if(!relocScn)
+  {
+    return 0;
+  }
+  GElf_Shdr shdr;
+  getShdr(relocScn,&shdr);
+  if(!shdr.sh_entsize)
+  {
+    return 0;
+  }
+  for(addr_t off=0;off+shdr.sh_entsize<=shdr.sh_size;off+=shdr.sh_entsize)
+  {
+    RelocInfo* reloc=getRelocationEntryAtOffset(e,relocScn,off);
+    addr_t slot=(reloc->symIdx==symIdx && reloc->relocType==relocType)?reloc->r_offset:0;
+    free(reloc);
+    if(slot)
+    {
+      return slot;
+    }
+  }
+  return 0;
+}
+
+addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
+{
+#if defined(KATANA_X86_64_ARCH)
+  //find the GOT slot of the symbol, then the PLT entry that jumps
+  //through it. This works for every PLT layout: classic, CET (calls go
+  //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
+  //binding. Katana's copies (.katana) are preferred when they exist
+  addr_t slot=findGotSlotForSym(e,getSectionByERS(e,ERS_RELX_PLT),symIdx,R_X86_64_JUMP_SLOT);
+  if(slot)
+  {
+    char* callable[]={".plt.sec.katana",".plt.bnd.katana",".plt.katana",
+                      ".plt.sec",".plt.bnd",".plt",NULL};
+    for(int i=0;callable[i];i++)
+    {
+      addr_t entry=findPLTEntryForGotSlot(e,callable[i],slot);
+      if(entry)
+      {
+        return entry;
+      }
+    }
+  }
+  //functions whose address is also taken get a GLOB_DAT slot and an
+  //entry in .plt.got instead
+  slot=findGotSlotForSym(e,getSectionByName(e,".rela.dyn"),symIdx,R_X86_64_GLOB_DAT);
+  if(slot)
+  {
+    addr_t entry=findPLTEntryForGotSlot(e,".plt.got",slot);
+    if(entry)
+    {
+      return entry;
+    }
+  }
+  death("could not find symbol in PLT\n");
+  return 0;
+#else
+  return getPLTEntryForSymByPushIndex(e,symIdx);
+#endif
 }
 
 //modify the relocation entry at the given offset from the start of relocScn
