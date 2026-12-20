@@ -165,15 +165,13 @@ static int checkSymbolCandidate(SymbolLookup* lookup,ElfXX_Word symIdx)
 //Hash table entries are Elf32_Word in both ELF classes
 static ElfXX_Word lookupSysvHash(SymbolLookup* lookup,addr_t hashtable,int symNameHash,bool* readable)
 {
-  uint32_t header[2];//nbucket, nchain
-  *readable=memcpyFromTargetNoDeath((byte*)header,hashtable,sizeof(header));
-  if(!*readable || 0==header[0])
+  uint32_t header[2];
+  *readable=memcpyFromTargetNoDeath((byte*)header,hashtable,sizeof(header)) && header[0];
+  if(!*readable)
   {
-    *readable=false;
     return STN_UNDEF;
   }
-  uint32_t numBuckets=header[0];
-  uint32_t numChains=header[1];
+  uint32_t numBuckets=header[0],numChains=header[1];
   logprintf(ELL_INFO_V4,ELS_LINKMAP,"there are %i hashtable buckets and %i chains\n The hashtable lives at 0x%lx\n",numBuckets,numChains,(unsigned long)hashtable);
   addr_t buckets=hashtable+2*sizeof(uint32_t);
   addr_t chains=buckets+numBuckets*sizeof(uint32_t);
@@ -207,17 +205,14 @@ static uint32_t gnuHash(const char* name)
 //low bit set. Bloom filter words are ElfW(Addr), the rest Elf32_Word
 static ElfXX_Word lookupGnuHash(SymbolLookup* lookup,addr_t hashtable,bool* readable)
 {
-  uint32_t header[4];//nbuckets, symoffset, bloom_size, bloom_shift
-  *readable=memcpyFromTargetNoDeath((byte*)header,hashtable,sizeof(header));
-  if(!*readable || 0==header[0] || 0==header[2])
+  uint32_t header[4];
+  *readable=memcpyFromTargetNoDeath((byte*)header,hashtable,sizeof(header)) &&
+    header[0] && header[2];
+  if(!*readable)
   {
-    *readable=false;
     return STN_UNDEF;
   }
-  uint32_t numBuckets=header[0];
-  uint32_t symOffset=header[1];
-  uint32_t bloomSize=header[2];
-  uint32_t bloomShift=header[3];
+  uint32_t numBuckets=header[0],symOffset=header[1],bloomSize=header[2],bloomShift=header[3];
   addr_t bloom=hashtable+sizeof(header);
   addr_t buckets=bloom+bloomSize*sizeof(addr_t);
   addr_t chains=buckets+numBuckets*sizeof(uint32_t);

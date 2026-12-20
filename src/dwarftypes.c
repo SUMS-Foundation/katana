@@ -121,6 +121,7 @@ int readAttributeAsInt(Dwarf_Attribute attr)
   case DW_FORM_data1:
   case DW_FORM_data2:
   case DW_FORM_data4:
+  case DW_FORM_udata:
     //todo: deal with sign issues
     //might be unsigned
     dwarf_formudata(attr,&data,&err);
@@ -135,10 +136,6 @@ int readAttributeAsInt(Dwarf_Attribute attr)
     break;
   case DW_FORM_flag_present:
     result = 1;
-    break;
-  case DW_FORM_udata:
-    dwarf_formudata(attr,&data,&err);
-    result=(int)data;
     break;
   case DW_FORM_sdata:
   case DW_FORM_implicit_const://DWARF 5, value stored in the abbreviation

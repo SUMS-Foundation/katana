@@ -591,10 +591,10 @@ void fixupPatchRelocations(ElfInfo* patch)
   }
 }
 
+#if defined(KATANA_X86_64_ARCH)
 //PLT sections that calls go to in the CET (IBT) and MPX layouts
 static char* secondaryPLTs[]={".plt.sec",".plt.bnd",NULL};
 
-#if defined(KATANA_X86_64_ARCH)
 typedef struct
 {
   addr_t oldAddr;
@@ -864,11 +864,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   //patch application uses the link-time addresses of the target, so
   //a position-independent executable loaded elsewhere cannot be patched
   GElf_Ehdr targetEhdr;
-  if(!gelf_getehdr(targetBin_->e,&targetEhdr))
-  {
-    death("cannot read the ELF header of the target\n");
-  }
-  if(ET_DYN==targetEhdr.e_type)
+  if(gelf_getehdr(targetBin_->e,&targetEhdr) && ET_DYN==targetEhdr.e_type)
   {
     death("the target is a position-independent executable (ET_DYN), which Katana cannot patch yet. Build it with -no-pie\n");
   }
@@ -944,21 +940,10 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   }
   //include their sizes so we can use ALTPLT/EXTPLT technique from ERESI/Elfsh
   //(programs built with -fno-plt have no .plt, katanaPLT then copies nothing)
-  if(targetBin->sectionIndices[ERS_PLT])
+  char* sectionsToCopy[]={".got",".got.plt",".plt",".plt.sec",".plt.bnd",NULL};
+  for(int i=0;targetBin->sectionIndices[ERS_PLT] && sectionsToCopy[i];i++)
   {
-    getShdrByERS(targetBin,ERS_GOT,&shdr);
-    amount+=shdr.sh_size;
-    getShdrByERS(targetBin,ERS_PLT,&shdr);
-    amount+=shdr.sh_size;
-    if(targetBin->sectionIndices[ERS_GOTPLT])
-    {
-      getShdrByERS(targetBin,ERS_GOTPLT,&shdr);
-      amount+=shdr.sh_size;
-    }
-  }
-  for(int i=0;secondaryPLTs[i];i++)
-  {
-    Elf_Scn* scn=getSectionByName(targetBin,secondaryPLTs[i]);
+    Elf_Scn* scn=getSectionByName(targetBin,sectionsToCopy[i]);
     if(scn)
     {
       getShdr(scn,&shdr);

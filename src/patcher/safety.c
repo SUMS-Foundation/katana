@@ -356,12 +356,11 @@ extern int UNW_OBJ(dwarf_search_unwind_table)(unw_addr_space_t as,unw_word_t ip,
                                               int needUnwindInfo,void* arg);
 static unw_accessors_t unwindAccessors;
 static unw_dyn_info_t vdsoUnwindInfo;
-static bool haveVdsoUnwindInfo=false;
 
 static int findProcInfoWithVdso(unw_addr_space_t as,unw_word_t ip,unw_proc_info_t* pi,
                                 int needUnwindInfo,void* arg)
 {
-  if(haveVdsoUnwindInfo && ip>=vdsoUnwindInfo.start_ip && ip<vdsoUnwindInfo.end_ip)
+  if(ip>=vdsoUnwindInfo.start_ip && ip<vdsoUnwindInfo.end_ip)
   {
     return UNW_OBJ(dwarf_search_unwind_table)(as,ip,&vdsoUnwindInfo,pi,needUnwindInfo,arg);
   }
@@ -374,7 +373,7 @@ static int findProcInfoWithVdso(unw_addr_space_t as,unw_word_t ip,unw_proc_info_
 //has no unwind information
 static void findVdsoUnwindInfo(int pid)
 {
-  haveVdsoUnwindInfo=false;
+  memset(&vdsoUnwindInfo,0,sizeof(vdsoUnwindInfo));
   //the kernel passes the vDSO's address as AT_SYSINFO_EHDR
   char auxvPath[64];
   snprintf(auxvPath,sizeof(auxvPath),"/proc/%i/auxv",pid);
@@ -440,7 +439,6 @@ static void findVdsoUnwindInfo(int pid)
   }
   uint32_t fdeCount;
   memcpy(&fdeCount,hdr+8,4);
-  memset(&vdsoUnwindInfo,0,sizeof(vdsoUnwindInfo));
   vdsoUnwindInfo.format=UNW_INFO_FORMAT_REMOTE_TABLE;
   vdsoUnwindInfo.start_ip=low;
   vdsoUnwindInfo.end_ip=high;
@@ -448,7 +446,6 @@ static void findVdsoUnwindInfo(int pid)
   vdsoUnwindInfo.u.rti.table_data=ehFrameHdr+12;
   //each table entry is two 4-byte values; table_len counts words
   vdsoUnwindInfo.u.rti.table_len=fdeCount*8/sizeof(unw_word_t);
-  haveVdsoUnwindInfo=true;
 }
 
 unw_addr_space_t unwindAddrSpace;
