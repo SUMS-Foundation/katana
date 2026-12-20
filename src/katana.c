@@ -147,7 +147,7 @@ int main(int argc,char** argv)
     Map* fdeMap=readDebugFrame(patch,ehFrame);
     if(!fdeMap && !ehFrame && !patch->isPO)
     {
-      //compilers today emit only .eh_frame
+      //most binaries have .eh_frame but no .debug_frame
       printf("No .debug_frame section, listing .eh_frame instead\n");
       fdeMap=readDebugFrame(patch,true);
     }

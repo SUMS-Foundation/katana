@@ -131,6 +131,11 @@ static void skipSpace(ConfigParser* p)
   }
 }
 
+static bool atChar(ConfigParser* p,char c)
+{
+  return p->pos<p->len && c==p->text[p->pos];
+}
+
 static bool isBareChar(char c)
 {
   return c && !strchr("{}[]:,\" \t\r\n",c);
@@ -193,7 +198,7 @@ static bool readToken(ConfigParser* p,char* buf)
 static bool expectChar(ConfigParser* p,char c)
 {
   skipSpace(p);
-  if(p->pos<p->len && c==p->text[p->pos])
+  if(atChar(p,c))
   {
     p->pos++;
     return true;
@@ -233,7 +238,7 @@ static bool parseObject(ConfigParser* p,int depth);
 static bool skipValue(ConfigParser* p,int depth)
 {
   skipSpace(p);
-  if(p->pos<p->len && '{'==p->text[p->pos])
+  if(atChar(p,'{'))
   {
     return parseObject(p,depth+1);
   }
@@ -262,7 +267,7 @@ static bool parseProperty(ConfigParser* p,int depth,const char* key)
   if(1==depth && !strcmp(key,"flags"))
   {
     skipSpace(p);
-    if(p->pos>=p->len || '{'!=p->text[p->pos])
+    if(!atChar(p,'{'))
     {
       return configError(p,"flags must be an object");
     }
@@ -302,7 +307,7 @@ static bool parseObject(ConfigParser* p,int depth)
       return false;
     }
     skipSpace(p);
-    if(p->pos<p->len && ','==p->text[p->pos])
+    if(atChar(p,','))
     {
       p->pos++;
       skipSpace(p);

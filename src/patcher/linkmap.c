@@ -74,11 +74,9 @@
 //todo: this may be more architecture-specific than I'd like
 addr_t locateLinkMap(ElfInfo* e)
 {
-  //the dynamic linker stores the address of its r_debug structure in
-  //the DT_DEBUG entry of the in-memory .dynamic, and r_debug.r_map is
-  //the head of the link map. This works with lazy binding, -z now and
-  //programs built with -fno-plt (no DT_PLTGOT). GOT[1] only holds the
-  //link map with lazy binding, so it is the fallback
+  //r_debug.r_map, found through DT_DEBUG in the in-memory .dynamic, is
+  //the head of the link map. GOT[1] holds it only with lazy binding,
+  //so it is the fallback
   Elf_Data* data=getDataByERS(e,ERS_DYNAMIC);
   GElf_Shdr dynShdr;
   getShdrByERS(e,ERS_DYNAMIC,&dynShdr);
