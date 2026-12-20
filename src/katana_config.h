@@ -108,9 +108,8 @@ void setDefaultConfig();//called on startup
 bool isFlag(E_KATANA_CONFIG_FLAGS flag);
 void setFlag(E_KATANA_CONFIG_FLAGS flag,bool state);
 //parse configuration text (relaxed JSON) and apply it to config and
-//the flags. On error, writes "fname:line: message" into err and
-//returns false
-bool parseConfiguration(const char* text,size_t len,const char* fname,char* err,size_t errLen);
+//the flags. Dies with "fname:line: message" on error
+void parseConfiguration(const char* text,size_t len,const char* fname);
 //load fname as a configuration file. Dies if it cannot be read or parsed
 void loadConfigurationFile(const char* fname);
 //load /etc/katana, $HOME/.katana, $HOME/.config/katana and ./.katana,

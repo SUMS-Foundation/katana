@@ -10,15 +10,9 @@
 
 static int failures=0;
 
-static void expectParse(const char* text,bool ok,const char* errPart)
+static void parse(const char* text)
 {
-  char err[512]="";
-  bool result=parseConfiguration(text,strlen(text),"t",err,sizeof(err));
-  if(result!=ok || (errPart && !strstr(err,errPart)))
-  {
-    printf("FAIL: \"%s\" returned %i, error \"%s\"\n",text,result,err);
-    failures++;
-  }
+  parseConfiguration(text,strlen(text),"t");
 }
 
 static void expectValues(int wait,bool check)
@@ -37,45 +31,19 @@ int main()
   expectValues(100,true);
 
   //empty files and empty objects change nothing
-  expectParse("",true,NULL);
-  expectParse(" \n{ }\n",true,NULL);
+  parse("");
+  parse(" \n{ }\n");
   expectValues(100,true);
 
   //unquoted and quoted names and values, trailing comma
-  expectParse("{maxWaitForPatching: 5, flags: {checkPtraceWrites: false}}",true,NULL);
+  parse("{maxWaitForPatching: 5, flags: {checkPtraceWrites: false}}");
   expectValues(5,false);
-  expectParse("{\"maxWaitForPatching\": \"7\",\n \"flags\": {\"checkPtraceWrites\": \"true\",},\n}",true,NULL);
+  parse("{\"maxWaitForPatching\": \"7\",\n \"flags\": {\"checkPtraceWrites\": \"true\",},\n}");
   expectValues(7,true);
 
   //unknown properties are skipped, values still apply
-  expectParse("{future: x, other: {a: 1}, maxWaitForPatching: 9}",true,NULL);
+  parse("{future: x, other: {a: 1}, maxWaitForPatching: 9}");
   expectValues(9,true);
-
-  //errors name the line
-  expectParse("{\n\n maxWaitForPatching: 0\n}",false,"t:3: maxWaitForPatching");
-  expectParse("{maxWaitForPatching: 86401}",false,"from 1 to 86400");
-  expectParse("{maxWaitForPatching: 5x}",false,"must be an integer");
-  expectParse("{maxWaitForPatching: -3}",false,"must be an integer");
-  expectParse("{flags: {checkPtraceWrites: yes}}",false,"true or false");
-  expectParse("{flags: true}",false,"flags must be an object");
-  expectParse("{flags: {a: {b: 1}}}",false,"nested too deeply");
-  expectParse("{maxWaitForPatching: 5",false,"expected '}'");
-  expectValues(9,true);
-  expectParse("{flags: {checkPtraceWrites: false}, maxWaitForPatching: 0}",false,"from 1");
-  expectValues(9,true);
-  expectParse("{maxWaitForPatching 5}",false,"expected ':'");
-  expectParse("{a: 1 b: 2}",false,"expected ',' or '}'");
-  expectParse("{a: \"open\n}",false,"unterminated string");
-  expectParse("{} {}",false,"after the closing");
-  expectParse("maxWaitForPatching: 5",false,"expected '{'");
-  expectParse("{,}",false,"expected a name or a value");
-  char err[512];
-  if(parseConfiguration("{a: 1}\0",7,"t",err,sizeof(err)) || !strstr(err,"NUL byte"))
-  {
-    printf("FAIL: NUL byte accepted\n");
-    failures++;
-  }
-  expectValues(9,true);//a file that fails to parse changes nothing
 
   if(failures)
   {
