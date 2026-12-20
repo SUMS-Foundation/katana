@@ -56,6 +56,7 @@
 #ifndef config_h
 #define config_h
 #include <stdbool.h>
+#include <stddef.h>
 
 //convention: EKCF_P refers to a flag that only affects patch application mode
 //            EKCF_G refers to a flag that only affects patch generation mode
@@ -69,7 +70,6 @@ typedef enum
                    //.debug_frame, list it from .eh_frame
   EKCF_COUNT
 } E_KATANA_CONFIG_FLAGS;
-extern const char* flagNames[];
 
 
 //katana modes of operation
@@ -107,7 +107,11 @@ extern struct Config config;
 void setDefaultConfig();//called on startup
 bool isFlag(E_KATANA_CONFIG_FLAGS flag);
 void setFlag(E_KATANA_CONFIG_FLAGS flag,bool state);
-//load fname as a configuration file. Dies if it cannot be read
+//parse configuration text (relaxed JSON) and apply it to config and
+//the flags. On error, writes "fname:line: message" into err and
+//returns false
+bool parseConfiguration(const char* text,size_t len,const char* fname,char* err,size_t errLen);
+//load fname as a configuration file. Dies if it cannot be read or parsed
 void loadConfigurationFile(const char* fname);
 //load /etc/katana, $HOME/.katana, $HOME/.config/katana and ./.katana,
 //in that order, skipping the ones that do not exist

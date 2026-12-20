@@ -67,7 +67,6 @@
 #include "katana_config.h"
 
 bool flags[EKCF_COUNT];
-const char* flagNames[]={"checkPtraceWrites","invalid"};
 struct Config config;
 
 void setDefaultConfig()
@@ -88,15 +87,292 @@ void setFlag(E_KATANA_CONFIG_FLAGS flag,bool state)
   flags[flag]=state;
 }
 
+//parser state for the relaxed JSON configuration format
+typedef struct
+{
+  const char* text;
+  size_t len;
+  size_t pos;
+  int line;
+  const char* fname;
+  char* err;
+  size_t errLen;
+  bool failed;
+} ConfigParser;
+
+#define CONFIG_MAX_FILE_SIZE (64*1024)
+#define CONFIG_MAX_TOKEN 256
+#define CONFIG_MAX_WAIT_SECONDS 86400
+
+static bool configError(ConfigParser* p,const char* msg)
+{
+  if(!p->failed)
+  {
+    snprintf(p->err,p->errLen,"%s:%i: %s",p->fname,p->line,msg);
+    p->failed=true;
+  }
+  return false;
+}
+
+static void skipSpace(ConfigParser* p)
+{
+  while(p->pos<p->len)
+  {
+    char c=p->text[p->pos];
+    if('\n'==c)
+    {
+      p->line++;
+    }
+    else if(!(' '==c || '\t'==c || '\r'==c))
+    {
+      return;
+    }
+    p->pos++;
+  }
+}
+
+static bool isBareChar(char c)
+{
+  return c && !strchr("{}[]:,\" \t\r\n",c);
+}
+
+//reads a quoted or unquoted string into buf
+static bool readToken(ConfigParser* p,char* buf)
+{
+  size_t n=0;
+  skipSpace(p);
+  if(p->pos>=p->len)
+  {
+    return configError(p,"unexpected end of file");
+  }
+  if('"'==p->text[p->pos])
+  {
+    p->pos++;
+    while(p->pos<p->len && '"'!=p->text[p->pos])
+    {
+      char c=p->text[p->pos++];
+      if('\n'==c)
+      {
+        return configError(p,"unterminated string");
+      }
+      if('\\'==c && p->pos<p->len)
+      {
+        c=p->text[p->pos++];
+      }
+      if(n+1>=CONFIG_MAX_TOKEN)
+      {
+        return configError(p,"string too long");
+      }
+      buf[n++]=c;
+    }
+    if(p->pos>=p->len)
+    {
+      return configError(p,"unterminated string");
+    }
+    p->pos++;
+  }
+  else
+  {
+    while(p->pos<p->len && isBareChar(p->text[p->pos]))
+    {
+      if(n+1>=CONFIG_MAX_TOKEN)
+      {
+        return configError(p,"value too long");
+      }
+      buf[n++]=p->text[p->pos++];
+    }
+    if(0==n)
+    {
+      return configError(p,"expected a name or a value");
+    }
+  }
+  buf[n]='\0';
+  return true;
+}
+
+static bool expectChar(ConfigParser* p,char c)
+{
+  skipSpace(p);
+  if(p->pos<p->len && c==p->text[p->pos])
+  {
+    p->pos++;
+    return true;
+  }
+  char msg[32];
+  snprintf(msg,sizeof(msg),"expected '%c'",c);
+  return configError(p,msg);
+}
+
+static bool parseBool(ConfigParser* p,const char* key,bool* out)
+{
+  char buf[CONFIG_MAX_TOKEN];
+  if(!readToken(p,buf))
+  {
+    return false;
+  }
+  if(!strcmp(buf,"true"))
+  {
+    *out=true;
+  }
+  else if(!strcmp(buf,"false"))
+  {
+    *out=false;
+  }
+  else
+  {
+    char msg[CONFIG_MAX_TOKEN+64];
+    snprintf(msg,sizeof(msg),"%s must be true or false",key);
+    return configError(p,msg);
+  }
+  return true;
+}
+
+static bool parseObject(ConfigParser* p,int depth);
+
+//skips the value of a property this version does not know
+static bool skipValue(ConfigParser* p,int depth)
+{
+  skipSpace(p);
+  if(p->pos<p->len && '{'==p->text[p->pos])
+  {
+    return parseObject(p,depth+1);
+  }
+  char buf[CONFIG_MAX_TOKEN];
+  return readToken(p,buf);
+}
+
+static bool parseProperty(ConfigParser* p,int depth,const char* key)
+{
+  if(1==depth && !strcmp(key,"maxWaitForPatching"))
+  {
+    char buf[CONFIG_MAX_TOKEN];
+    if(!readToken(p,buf))
+    {
+      return false;
+    }
+    char* end;
+    long val=strtol(buf,&end,10);
+    if(!buf[0] || *end || val<1 || val>CONFIG_MAX_WAIT_SECONDS)
+    {
+      return configError(p,"maxWaitForPatching must be an integer from 1 to 86400");
+    }
+    config.maxWaitForPatching=(int)val;
+    return true;
+  }
+  if(1==depth && !strcmp(key,"flags"))
+  {
+    skipSpace(p);
+    if(p->pos>=p->len || '{'!=p->text[p->pos])
+    {
+      return configError(p,"flags must be an object");
+    }
+    return parseObject(p,depth+1);
+  }
+  if(2==depth && !strcmp(key,"checkPtraceWrites"))
+  {
+    bool val;
+    if(!parseBool(p,key,&val))
+    {
+      return false;
+    }
+    setFlag(EKCF_CHECK_PTRACE_WRITES,val);
+    return true;
+  }
+  logprintf(ELL_WARN,ELS_CONFIG,"%s:%i: unknown configuration property %s ignored\n",p->fname,p->line,key);
+  return skipValue(p,depth);
+}
+
+//depth 1 is the top-level object, depth 2 an object inside it
+static bool parseObject(ConfigParser* p,int depth)
+{
+  if(depth>2)
+  {
+    return configError(p,"objects nested too deeply");
+  }
+  if(!expectChar(p,'{'))
+  {
+    return false;
+  }
+  skipSpace(p);
+  while(p->pos<p->len && '}'!=p->text[p->pos])
+  {
+    char key[CONFIG_MAX_TOKEN];
+    if(!readToken(p,key) || !expectChar(p,':') || !parseProperty(p,depth,key))
+    {
+      return false;
+    }
+    skipSpace(p);
+    if(p->pos<p->len && ','==p->text[p->pos])
+    {
+      p->pos++;
+      skipSpace(p);
+    }
+    else if(p->pos<p->len && '}'!=p->text[p->pos])
+    {
+      return configError(p,"expected ',' or '}'");
+    }
+  }
+  return expectChar(p,'}');
+}
+
+bool parseConfiguration(const char* text,size_t len,const char* fname,char* err,size_t errLen)
+{
+  ConfigParser p={text,len,0,1,fname,err,errLen,false};
+  //a file that fails to parse changes nothing
+  int oldWait=config.maxWaitForPatching;
+  bool oldFlags[EKCF_COUNT];
+  memcpy(oldFlags,flags,sizeof(flags));
+  if(memchr(text,'\0',len))
+  {
+    configError(&p,"file contains a NUL byte");
+  }
+  else
+  {
+    skipSpace(&p);
+    if(p.pos<p.len && parseObject(&p,1))
+    {
+      skipSpace(&p);
+      if(p.pos<p.len)
+      {
+        configError(&p,"unexpected text after the closing '}'");
+      }
+    }
+  }
+  if(p.failed)
+  {
+    config.maxWaitForPatching=oldWait;
+    memcpy(flags,oldFlags,sizeof(flags));
+    return false;
+  }
+  return true;
+}
+
 void loadConfigurationFile(const char* fname)
 {
-  FILE* f = fopen(fname,"r");
+  FILE* f=fopen(fname,"r");
   if(!f)
   {
     death("Unable to load configuration file %s\n",fname);
   }
+  char* text=zmalloc(CONFIG_MAX_FILE_SIZE+1);
+  size_t len=fread(text,1,CONFIG_MAX_FILE_SIZE+1,f);
+  bool readError=ferror(f);
   fclose(f);
-  logprintf(ELL_WARN,ELS_CONFIG,"Configuration file %s ignored: reading configuration files is not implemented yet\n",fname);
+  if(readError)
+  {
+    death("Unable to read configuration file %s\n",fname);
+  }
+  if(len>CONFIG_MAX_FILE_SIZE)
+  {
+    death("Configuration file %s is larger than %i bytes\n",fname,CONFIG_MAX_FILE_SIZE);
+  }
+  char err[CONFIG_MAX_TOKEN+128];
+  if(!parseConfiguration(text,len,fname,err,sizeof(err)))
+  {
+    death("%s\n",err);
+  }
+  free(text);
+  logprintf(ELL_INFO_V2,ELS_CONFIG,"Loaded configuration file %s\n",fname);
 }
 
 //the home directory of the user running katana. Uses $HOME unless

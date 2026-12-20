@@ -89,7 +89,7 @@ POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
 target_triplet = @target@
-bin_PROGRAMS = listsort$(EXEEXT) lebtest$(EXEEXT)
+bin_PROGRAMS = listsort$(EXEEXT) lebtest$(EXEEXT) configtest$(EXEEXT)
 subdir = tests/code
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/configure.ac
@@ -103,6 +103,14 @@ CONFIG_CLEAN_VPATH_FILES =
 am__installdirs = "$(DESTDIR)$(bindir)"
 PROGRAMS = $(bin_PROGRAMS)
 am__dirstamp = $(am__leading_dot)dirstamp
+am_configtest_OBJECTS = configtest-configtest.$(OBJEXT) \
+	../../src/configtest-katana_config.$(OBJEXT) \
+	../../src/util/configtest-util.$(OBJEXT) \
+	../../src/util/configtest-logging.$(OBJEXT)
+configtest_OBJECTS = $(am_configtest_OBJECTS)
+configtest_LDADD = $(LDADD)
+configtest_LINK = $(CCLD) $(configtest_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) \
+	$(LDFLAGS) -o $@
 am_lebtest_OBJECTS = lebtest-lebtest.$(OBJEXT) \
 	../../src/lebtest-leb.$(OBJEXT) \
 	../../src/util/lebtest-util.$(OBJEXT)
@@ -131,9 +139,13 @@ am__v_at_1 =
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
-am__depfiles_remade = ../../src/$(DEPDIR)/lebtest-leb.Po \
+am__depfiles_remade = ../../src/$(DEPDIR)/configtest-katana_config.Po \
+	../../src/$(DEPDIR)/lebtest-leb.Po \
+	../../src/util/$(DEPDIR)/configtest-logging.Po \
+	../../src/util/$(DEPDIR)/configtest-util.Po \
 	../../src/util/$(DEPDIR)/lebtest-util.Po \
 	../../src/util/$(DEPDIR)/listsort-list.Po \
+	./$(DEPDIR)/configtest-configtest.Po \
 	./$(DEPDIR)/lebtest-lebtest.Po \
 	./$(DEPDIR)/listsort-listsort.Po
 am__mv = mv -f
@@ -153,8 +165,9 @@ AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
-SOURCES = $(lebtest_SOURCES) $(listsort_SOURCES)
-DIST_SOURCES = $(lebtest_SOURCES) $(listsort_SOURCES)
+SOURCES = $(configtest_SOURCES) $(lebtest_SOURCES) $(listsort_SOURCES)
+DIST_SOURCES = $(configtest_SOURCES) $(lebtest_SOURCES) \
+	$(listsort_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -291,9 +304,11 @@ AUTOMAKE_OPTIONS = subdir-objects
 COMMON_CFLAGS = -Wall -g -std=c99 -D_POSIX_SOURCE -D_BSD_SOURCE -D_XOPEN_SOURCE -D_GNU_SOURCE -D_DEFAULT_SOURCE -I $(abs_top_srcdir)/src/
 listsort_CFLAGS = $(COMMON_CFLAGS)
 lebtest_CFLAGS = $(COMMON_CFLAGS)
+configtest_CFLAGS = $(COMMON_CFLAGS) -I $(top_builddir)
 listsort_SOURCES = listsort.c ../../src/util/list.c
 lebtest_SOURCES = lebtest.c ../../src/leb.c ../../src/util/util.c
 lebtest_LDADD = -lm
+configtest_SOURCES = configtest.c ../../src/katana_config.c ../../src/util/util.c ../../src/util/logging.c
 all: all-am
 
 .SUFFIXES:
@@ -375,14 +390,26 @@ clean-binPROGRAMS:
 ../../src/$(DEPDIR)/$(am__dirstamp):
 	@$(MKDIR_P) ../../src/$(DEPDIR)
 	@: > ../../src/$(DEPDIR)/$(am__dirstamp)
-../../src/lebtest-leb.$(OBJEXT): ../../src/$(am__dirstamp) \
-	../../src/$(DEPDIR)/$(am__dirstamp)
+../../src/configtest-katana_config.$(OBJEXT):  \
+	../../src/$(am__dirstamp) ../../src/$(DEPDIR)/$(am__dirstamp)
 ../../src/util/$(am__dirstamp):
 	@$(MKDIR_P) ../../src/util
 	@: > ../../src/util/$(am__dirstamp)
 ../../src/util/$(DEPDIR)/$(am__dirstamp):
 	@$(MKDIR_P) ../../src/util/$(DEPDIR)
 	@: > ../../src/util/$(DEPDIR)/$(am__dirstamp)
+../../src/util/configtest-util.$(OBJEXT):  \
+	../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+../../src/util/configtest-logging.$(OBJEXT):  \
+	../../src/util/$(am__dirstamp) \
+	../../src/util/$(DEPDIR)/$(am__dirstamp)
+
+configtest$(EXEEXT): $(configtest_OBJECTS) $(configtest_DEPENDENCIES) $(EXTRA_configtest_DEPENDENCIES) 
+	@rm -f configtest$(EXEEXT)
+	$(AM_V_CCLD)$(configtest_LINK) $(configtest_OBJECTS) $(configtest_LDADD) $(LIBS)
+../../src/lebtest-leb.$(OBJEXT): ../../src/$(am__dirstamp) \
+	../../src/$(DEPDIR)/$(am__dirstamp)
 ../../src/util/lebtest-util.$(OBJEXT): ../../src/util/$(am__dirstamp) \
 	../../src/util/$(DEPDIR)/$(am__dirstamp)
 
@@ -405,9 +432,13 @@ mostlyclean-compile:
 distclean-compile:
 	-rm -f *.tab.c
 
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/$(DEPDIR)/configtest-katana_config.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/$(DEPDIR)/lebtest-leb.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/configtest-logging.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/configtest-util.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/lebtest-util.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@../../src/util/$(DEPDIR)/listsort-list.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/configtest-configtest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/lebtest-lebtest.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/listsort-listsort.Po@am__quote@ # am--include-marker
 
@@ -432,6 +463,62 @@ am--depfiles: $(am__depfiles_remade)
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='$<' object='$@' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(COMPILE) -c -o $@ `$(CYGPATH_W) '$<'`
+
+configtest-configtest.o: configtest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT configtest-configtest.o -MD -MP -MF $(DEPDIR)/configtest-configtest.Tpo -c -o configtest-configtest.o `test -f 'configtest.c' || echo '$(srcdir)/'`configtest.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/configtest-configtest.Tpo $(DEPDIR)/configtest-configtest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='configtest.c' object='configtest-configtest.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o configtest-configtest.o `test -f 'configtest.c' || echo '$(srcdir)/'`configtest.c
+
+configtest-configtest.obj: configtest.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT configtest-configtest.obj -MD -MP -MF $(DEPDIR)/configtest-configtest.Tpo -c -o configtest-configtest.obj `if test -f 'configtest.c'; then $(CYGPATH_W) 'configtest.c'; else $(CYGPATH_W) '$(srcdir)/configtest.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/configtest-configtest.Tpo $(DEPDIR)/configtest-configtest.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='configtest.c' object='configtest-configtest.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o configtest-configtest.obj `if test -f 'configtest.c'; then $(CYGPATH_W) 'configtest.c'; else $(CYGPATH_W) '$(srcdir)/configtest.c'; fi`
+
+../../src/configtest-katana_config.o: ../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/configtest-katana_config.o -MD -MP -MF ../../src/$(DEPDIR)/configtest-katana_config.Tpo -c -o ../../src/configtest-katana_config.o `test -f '../../src/katana_config.c' || echo '$(srcdir)/'`../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/$(DEPDIR)/configtest-katana_config.Tpo ../../src/$(DEPDIR)/configtest-katana_config.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/katana_config.c' object='../../src/configtest-katana_config.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/configtest-katana_config.o `test -f '../../src/katana_config.c' || echo '$(srcdir)/'`../../src/katana_config.c
+
+../../src/configtest-katana_config.obj: ../../src/katana_config.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/configtest-katana_config.obj -MD -MP -MF ../../src/$(DEPDIR)/configtest-katana_config.Tpo -c -o ../../src/configtest-katana_config.obj `if test -f '../../src/katana_config.c'; then $(CYGPATH_W) '../../src/katana_config.c'; else $(CYGPATH_W) '$(srcdir)/../../src/katana_config.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/$(DEPDIR)/configtest-katana_config.Tpo ../../src/$(DEPDIR)/configtest-katana_config.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/katana_config.c' object='../../src/configtest-katana_config.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/configtest-katana_config.obj `if test -f '../../src/katana_config.c'; then $(CYGPATH_W) '../../src/katana_config.c'; else $(CYGPATH_W) '$(srcdir)/../../src/katana_config.c'; fi`
+
+../../src/util/configtest-util.o: ../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/util/configtest-util.o -MD -MP -MF ../../src/util/$(DEPDIR)/configtest-util.Tpo -c -o ../../src/util/configtest-util.o `test -f '../../src/util/util.c' || echo '$(srcdir)/'`../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/configtest-util.Tpo ../../src/util/$(DEPDIR)/configtest-util.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/util.c' object='../../src/util/configtest-util.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/util/configtest-util.o `test -f '../../src/util/util.c' || echo '$(srcdir)/'`../../src/util/util.c
+
+../../src/util/configtest-util.obj: ../../src/util/util.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/util/configtest-util.obj -MD -MP -MF ../../src/util/$(DEPDIR)/configtest-util.Tpo -c -o ../../src/util/configtest-util.obj `if test -f '../../src/util/util.c'; then $(CYGPATH_W) '../../src/util/util.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/util.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/configtest-util.Tpo ../../src/util/$(DEPDIR)/configtest-util.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/util.c' object='../../src/util/configtest-util.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/util/configtest-util.obj `if test -f '../../src/util/util.c'; then $(CYGPATH_W) '../../src/util/util.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/util.c'; fi`
+
+../../src/util/configtest-logging.o: ../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/util/configtest-logging.o -MD -MP -MF ../../src/util/$(DEPDIR)/configtest-logging.Tpo -c -o ../../src/util/configtest-logging.o `test -f '../../src/util/logging.c' || echo '$(srcdir)/'`../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/configtest-logging.Tpo ../../src/util/$(DEPDIR)/configtest-logging.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/logging.c' object='../../src/util/configtest-logging.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/util/configtest-logging.o `test -f '../../src/util/logging.c' || echo '$(srcdir)/'`../../src/util/logging.c
+
+../../src/util/configtest-logging.obj: ../../src/util/logging.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -MT ../../src/util/configtest-logging.obj -MD -MP -MF ../../src/util/$(DEPDIR)/configtest-logging.Tpo -c -o ../../src/util/configtest-logging.obj `if test -f '../../src/util/logging.c'; then $(CYGPATH_W) '../../src/util/logging.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/logging.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) ../../src/util/$(DEPDIR)/configtest-logging.Tpo ../../src/util/$(DEPDIR)/configtest-logging.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='../../src/util/logging.c' object='../../src/util/configtest-logging.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(configtest_CFLAGS) $(CFLAGS) -c -o ../../src/util/configtest-logging.obj `if test -f '../../src/util/logging.c'; then $(CYGPATH_W) '../../src/util/logging.c'; else $(CYGPATH_W) '$(srcdir)/../../src/util/logging.c'; fi`
 
 lebtest-lebtest.o: lebtest.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(lebtest_CFLAGS) $(CFLAGS) -MT lebtest-lebtest.o -MD -MP -MF $(DEPDIR)/lebtest-lebtest.Tpo -c -o lebtest-lebtest.o `test -f 'lebtest.c' || echo '$(srcdir)/'`lebtest.c
@@ -633,9 +720,13 @@ clean: clean-am
 clean-am: clean-binPROGRAMS clean-generic mostlyclean-am
 
 distclean: distclean-am
-		-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+		-rm -f ../../src/$(DEPDIR)/configtest-katana_config.Po
+	-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+	-rm -f ../../src/util/$(DEPDIR)/configtest-logging.Po
+	-rm -f ../../src/util/$(DEPDIR)/configtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/lebtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/listsort-list.Po
+	-rm -f ./$(DEPDIR)/configtest-configtest.Po
 	-rm -f ./$(DEPDIR)/lebtest-lebtest.Po
 	-rm -f ./$(DEPDIR)/listsort-listsort.Po
 	-rm -f Makefile
@@ -683,9 +774,13 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-am
-		-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+		-rm -f ../../src/$(DEPDIR)/configtest-katana_config.Po
+	-rm -f ../../src/$(DEPDIR)/lebtest-leb.Po
+	-rm -f ../../src/util/$(DEPDIR)/configtest-logging.Po
+	-rm -f ../../src/util/$(DEPDIR)/configtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/lebtest-util.Po
 	-rm -f ../../src/util/$(DEPDIR)/listsort-list.Po
+	-rm -f ./$(DEPDIR)/configtest-configtest.Po
 	-rm -f ./$(DEPDIR)/lebtest-lebtest.Po
 	-rm -f ./$(DEPDIR)/listsort-listsort.Po
 	-rm -f Makefile

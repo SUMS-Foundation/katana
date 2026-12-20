@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Parse configuration files, and add configuration tests
+
 	Load configuration files from the default paths and from -c
 
 	Fix the lebtest link and the passthrough test program
