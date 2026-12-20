@@ -15,20 +15,12 @@
  */
 package katanaplugin;
 
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Builds the Katana shell scripts that the plugin runs, and reads the section
- * names of an ELF file. This class has no Ghidra dependencies so that it can be
+ * Builds the Katana shell scripts that the plugin runs. This class has no Ghidra dependencies so that it can be
  * tested on its own.
  */
 public final class KatanaScripts {
@@ -130,104 +122,5 @@ public final class KatanaScripts {
 	 */
 	public static List<String> failureLines(String log) {
 		return log.lines().filter(l -> FAILURE_MARKERS.stream().anyMatch(l::contains)).toList();
-	}
-
-	/**
-	 * Reads the section names of an ELF file (32 or 64 bit, either byte order).
-	 *
-	 * @param elf the file
-	 * @return the section names in file order
-	 * @throws IOException if the file cannot be read or is not a well-formed ELF file
-	 */
-	public static Set<String> readSectionNames(Path elf) throws IOException {
-		try (FileChannel ch = FileChannel.open(elf, StandardOpenOption.READ)) {
-			long fileSize = ch.size();
-			ByteBuffer ident = read(ch, 0, 16, fileSize, ByteOrder.LITTLE_ENDIAN);
-			if (ident.getInt(0) != 0x464c457f) { // "\x7fELF" read little-endian
-				throw new IOException("Not an ELF file: " + elf);
-			}
-			boolean is64 = switch (ident.get(4)) {
-				case 1 -> false;
-				case 2 -> true;
-				default -> throw new IOException("Unknown ELF class in " + elf);
-			};
-			ByteOrder order = switch (ident.get(5)) {
-				case 1 -> ByteOrder.LITTLE_ENDIAN;
-				case 2 -> ByteOrder.BIG_ENDIAN;
-				default -> throw new IOException("Unknown ELF byte order in " + elf);
-			};
-
-			ByteBuffer eh = read(ch, 0, is64 ? 64 : 52, fileSize, order);
-			long shoff = is64 ? eh.getLong(0x28) : Integer.toUnsignedLong(eh.getInt(0x20));
-			int shentsize = Short.toUnsignedInt(eh.getShort(is64 ? 0x3a : 0x2e));
-			long shnum = Short.toUnsignedInt(eh.getShort(is64 ? 0x3c : 0x30));
-			long shstrndx = Short.toUnsignedInt(eh.getShort(is64 ? 0x3e : 0x32));
-			Set<String> names = new LinkedHashSet<>();
-			if (shoff == 0) {
-				return names; // no section header table
-			}
-			int minEntSize = is64 ? 64 : 40;
-			if (shentsize < minEntSize) {
-				throw new IOException("Bad section header size in " + elf);
-			}
-			if (shnum == 0 || shstrndx == 0xffff) {
-				// Extended numbering: the real values are in section header 0.
-				ByteBuffer sh0 = read(ch, shoff, minEntSize, fileSize, order);
-				if (shnum == 0) {
-					shnum = is64 ? sh0.getLong(0x20) : Integer.toUnsignedLong(sh0.getInt(0x14));
-				}
-				if (shstrndx == 0xffff) {
-					shstrndx = Integer.toUnsignedLong(sh0.getInt(is64 ? 0x28 : 0x18));
-				}
-			}
-			if (shnum > 65536 * 16L || shstrndx >= shnum) {
-				throw new IOException("Bad section count or string table index in " + elf);
-			}
-
-			long[] nameOff = new long[(int) shnum];
-			long strOff = 0;
-			long strSize = 0;
-			for (int i = 0; i < shnum; i++) {
-				ByteBuffer sh = read(ch, shoff + (long) i * shentsize, minEntSize, fileSize, order);
-				nameOff[i] = Integer.toUnsignedLong(sh.getInt(0));
-				if (i == shstrndx) {
-					strOff = is64 ? sh.getLong(0x18) : Integer.toUnsignedLong(sh.getInt(0x10));
-					strSize = is64 ? sh.getLong(0x20) : Integer.toUnsignedLong(sh.getInt(0x14));
-				}
-			}
-			if (strSize <= 0 || strSize > Integer.MAX_VALUE) {
-				throw new IOException("Bad section name table in " + elf);
-			}
-			byte[] strtab = new byte[(int) strSize];
-			read(ch, strOff, (int) strSize, fileSize, order).get(0, strtab);
-			for (long off : nameOff) {
-				if (off >= strSize) {
-					continue;
-				}
-				int end = (int) off;
-				while (end < strtab.length && strtab[end] != 0) {
-					end++;
-				}
-				if (end > off) {
-					names.add(new String(strtab, (int) off, end - (int) off,
-						StandardCharsets.ISO_8859_1));
-				}
-			}
-			return names;
-		}
-	}
-
-	private static ByteBuffer read(FileChannel ch, long offset, int length, long fileSize,
-			ByteOrder order) throws IOException {
-		if (offset < 0 || length < 0 || offset > fileSize || fileSize - offset < length) {
-			throw new IOException("ELF structure lies outside the file");
-		}
-		ByteBuffer buf = ByteBuffer.allocate(length).order(order);
-		while (buf.hasRemaining()) {
-			if (ch.read(buf, offset + buf.position()) < 0) {
-				throw new IOException("Unexpected end of file");
-			}
-		}
-		return buf;
 	}
 }

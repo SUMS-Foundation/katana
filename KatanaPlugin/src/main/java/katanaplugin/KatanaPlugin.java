@@ -33,6 +33,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.swing.*;
@@ -52,6 +53,7 @@ import ghidra.framework.plugintool.*;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.program.database.mem.FileBytes;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.mem.MemoryBlock;
 import ghidra.util.HelpLocation;
 import ghidra.util.Msg;
 import ghidra.util.Swing;
@@ -372,17 +374,13 @@ public class KatanaPlugin extends ProgramPlugin {
 			return true;
 		}
 
-		private Path katanaExecutable() throws IOException {
-			return KatanaRunner.findExecutable(plugin.getKatanaPathOption());
-		}
-
 		/**
 		 * Runs a script and returns its log. Throws if Katana fails, is cancelled,
 		 * times out, or prints a failure line.
 		 */
 		private String runScript(String script, String tag, TaskMonitor monitor)
 				throws IOException, InterruptedException {
-			Path katana = katanaExecutable();
+			Path katana = KatanaRunner.findExecutable(plugin.getKatanaPathOption());
 			Path scriptPath = workDir.resolve(tag + "_input.ds");
 			Files.writeString(scriptPath, script, StandardCharsets.UTF_8);
 			KatanaRunner.Result r = KatanaRunner.run(katana, workDir, scriptPath,
@@ -475,7 +473,10 @@ public class KatanaPlugin extends ProgramPlugin {
 				Files.writeString(dsEdit, text, StandardCharsets.UTF_8);
 				Files.deleteIfExists(patchedElf);
 				Swing.runNow(() -> patchedProgram = null);
-				Set<String> sections = KatanaScripts.readSectionNames(srcElf);
+				// Ghidra names the memory blocks of an ELF program after its sections.
+				Set<String> sections = Stream.of(p.getMemory().getBlocks())
+						.map(MemoryBlock::getName)
+						.collect(Collectors.toSet());
 				runScript(KatanaScripts.replaceScript(srcElf, dsEdit, sections, patchedElf),
 					"replace", monitor);
 				if (!Files.isRegularFile(patchedElf)) {
@@ -575,7 +576,7 @@ public class KatanaPlugin extends ProgramPlugin {
 				return;
 			}
 			try {
-				Path katana = katanaExecutable();
+				Path katana = KatanaRunner.findExecutable(plugin.getKatanaPathOption());
 				prepareSourceElf(p, TaskMonitor.DUMMY);
 				String preload = KatanaScripts.shellPreload(srcElf);
 

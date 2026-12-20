@@ -44,16 +44,17 @@ public class KatanaRoundTripTest {
 
 	@Test
 	public void cProgramWithoutExceptionTable() throws Exception {
-		roundTrip("cc", "test.c", C_SOURCE, "hi\n");
+		roundTrip("cc", "test.c", C_SOURCE, Set.of(".eh_frame", ".eh_frame_hdr"), "hi\n");
 	}
 
 	@Test
 	public void cxxProgramWithExceptionTable() throws Exception {
-		roundTrip("c++", "test.cpp", CXX_SOURCE, "e\nok\n");
+		roundTrip("c++", "test.cpp", CXX_SOURCE, Set.copyOf(KatanaScripts.COMPILED_SECTIONS),
+			"e\nok\n");
 	}
 
 	private static void roundTrip(String compiler, String srcName, String source,
-			String expectedOutput) throws Exception {
+			Set<String> sections, String expectedOutput) throws Exception {
 		Path katana = katana();
 		Path wd = Files.createTempDirectory("katana-roundtrip");
 		Path src = wd.resolve(srcName);
@@ -65,7 +66,6 @@ public class KatanaRoundTripTest {
 		Path ds = wd.resolve("eh_frame.ds");
 		runScript(katana, wd, "emit.ds", KatanaScripts.emitScript(elf, ds), ds);
 
-		Set<String> sections = KatanaScripts.readSectionNames(elf);
 		Path patched = wd.resolve("patched.elf");
 		runScript(katana, wd, "replace.ds",
 			KatanaScripts.replaceScript(elf, ds, sections, patched), patched);
