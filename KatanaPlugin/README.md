@@ -20,4 +20,4 @@ gradle -PGHIDRA_INSTALL_DIR=<absolute path to Ghidra> test
 
 `KatanaRoundTripTest` patches a C and a C++ program with Katana and runs them. It needs `katana` on `PATH` (or its path in the `KATANA` environment variable), `cc` and `c++`, and is skipped without them.
 
-KatanaPlugin is licensed under the Apache License 2.0 (see `LICENSE`). Katana itself is under the GPL with Dartmouth College's terms (see `../COPYING`).
+KatanaPlugin is licensed under the Apache License 2.0 (see `LICENSE`). Katana itself is under the GNU GPL version 2 or later, with Dartmouth College's terms (see `../COPYING`).

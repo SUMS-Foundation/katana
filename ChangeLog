@@ -4,6 +4,15 @@
 	License, version 2 or (at your option) any later version, with the
 	Dartmouth College terms. Ship the GPLv2 text.
 	* README.md: State the license accordingly.
+	* KatanaPlugin/src/main/help/help/TOC_Source.xml: List the Katana
+	Plugin help page under Ghidra Functionality in the help contents.
+	* KatanaPlugin/src/main/java/katanaplugin/KatanaPlugin.java
+	(KatanaPlugin): Use the help anchor Katana_Plugin. Describe the
+	plugin as editing .eh_frame as Dwarfscript and patching ELF files.
+	* KatanaPlugin/src/main/help/help/topics/katanaplugin/help.html: Name
+	the top anchor Katana_Plugin.
+	* KatanaPlugin/README.md: State Katana's license as GPL version 2 or
+	later.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

@@ -70,7 +70,7 @@ import ghidra.util.task.TaskMonitor;
 	status = PluginStatus.STABLE,
 	packageName = MiscellaneousPluginPackage.NAME,
 	category = PluginCategoryNames.ANALYSIS,
-	shortDescription = "Katana Plugin.",
+	shortDescription = "Edit .eh_frame as Dwarfscript and patch ELF files with Katana.",
 	description = "Katana Plugin: emit, edit and replace .eh_frame as Dwarfscript, and open a Katana shell."
 )
 //@formatter:on
@@ -92,7 +92,7 @@ public class KatanaPlugin extends ProgramPlugin {
 		super(tool);
 		provider = new KatanaProvider(this, getName());
 		String topicName = this.getClass().getPackage().getName();
-		provider.setHelpLocation(new HelpLocation(topicName, "HelpAnchor"));
+		provider.setHelpLocation(new HelpLocation(topicName, "Katana_Plugin"));
 	}
 
 	@Override

@@ -65,6 +65,3 @@ dependencies {
 test {
 	useJUnit()
 }
-
-// Exclude additional files from the built extension
-// Ex: buildExtension.exclude '.idea/**'
