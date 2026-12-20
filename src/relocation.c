@@ -275,6 +275,13 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
       newAddrAccessed=newAddrAccessed-rel->r_offset-4;//4 b/c 32 bits
       bytesInAddr=4;
     }
+    else if(R_X86_64_PLT32==relocType)//same value as R_386_PLT32
+    {
+      //L+A-P with L the PLT entry. GCC emits PLT32 for calls since
+      //binutils 2.31, PC32 before
+      newAddrAccessed=newAddrAccessed+rel->r_addend-rel->r_offset;
+      bytesInAddr=4;
+    }
     else if(R_X86_64_PC64==relocType)
     {
       newAddrAccessed=newAddrAccessed-rel->r_offset-8;
@@ -297,8 +304,11 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
       }
 #endif
     }
-    else if(R_386_PC32==rel->relocType || R_X86_64_PC32==rel->relocType)
+    else if(R_386_PC32==rel->relocType || R_X86_64_PC32==rel->relocType ||
+            R_X86_64_PLT32==rel->relocType)
     {
+      //a PLT32 call to a function defined in the program itself is
+      //resolved like PC32
       logprintf(ELL_INFO_V3,ELS_RELOCATION,"\tRELA relocation at 0x%zx is PC32\n",addrToBeRelocated);
 #ifdef KATANA_X86_64_ARCH
       bytesInAddr=4;//not using all 8 bytes the architecture might suggest

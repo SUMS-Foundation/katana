@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Apply R_X86_64_PLT32 relocations
+
 	List C++ programs and DWARF 5 type information
 
 	List call frame information from binaries without .debug_frame

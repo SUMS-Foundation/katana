@@ -567,7 +567,7 @@ void fixupPatchRelocations(ElfInfo* patch)
     //hopefully most of them will be properly fixed up by PLT or GOT
     //todo: even allow this at all? Issue warning later
     //if some not taken care of?
-    if(type==R_386_PC32 || type==R_X86_64_PC32)
+    if(type==R_386_PC32 || type==R_X86_64_PC32 || type==R_X86_64_PLT32)
     {
       assert(rela->r_offset+sizeof(uint32) <= textData->d_size);
       addr_t addrAccessed=(addr_t)*((uint32*)(textData->d_buf+rela->r_offset));
