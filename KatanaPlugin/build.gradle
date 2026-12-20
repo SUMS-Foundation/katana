@@ -51,15 +51,19 @@ task distributeExtension {
 //----------------------END "DO NOT MODIFY" SECTION-------------------------------
 
 repositories {
-	// Declare dependency repositories here.  This is not needed if dependencies are manually 
-	// dropped into the lib/ directory.
-	// See https://docs.gradle.org/current/userguide/declaring_repositories.html for more info.
-	// Ex: mavenCentral()
+	// JUnit for the tests. Runtime dependencies would be copied to lib/; test
+	// dependencies are not.
+	mavenCentral()
 }
 
 dependencies {
-	// Any external dependencies added here will automatically be copied to the lib/ directory when
-	// this extension is built.	
+	testImplementation 'junit:junit:4.13.2'
+}
+
+// KatanaRoundTripTest runs katana from PATH, or from the KATANA environment
+// variable, and is skipped when it is missing.
+test {
+	useJUnit()
 }
 
 // Exclude additional files from the built extension

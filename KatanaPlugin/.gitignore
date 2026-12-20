@@ -7,3 +7,6 @@ bin/
 build/
 dist/
 .gradle/
+# The top-level .gitignore ignores every path named "test" (Katana test
+# binaries). Keep the Java tests.
+!/src/test/

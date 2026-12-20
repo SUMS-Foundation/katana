@@ -35,6 +35,14 @@
 	program. Close the shell by closing its input, then kill it after
 	two seconds. Close the shell and delete the work directory when the
 	plugin is removed.
+	* KatanaPlugin/src/test/java/katanaplugin/KatanaScriptsTest.java:
+	New file. Test script text, path rejection, section selection and
+	ELF section-name reading.
+	* KatanaPlugin/src/test/java/katanaplugin/KatanaRoundTripTest.java:
+	New file. Patch a C and a C++ program with the Emit and Replace
+	scripts and run them. Skip when katana, cc or c++ is missing.
+	* KatanaPlugin/build.gradle: Run the tests with JUnit 4.13.2 from
+	Maven Central.
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
