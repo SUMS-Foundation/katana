@@ -1,5 +1,7 @@
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Print the failing address correctly in memcpyFromTargetNoDeath
+
 	Restore registers the CIE has no rule for
 
 	Handle R_386_GOT32 and R_386_GOT32X

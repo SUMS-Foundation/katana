@@ -252,7 +252,7 @@ bool memcpyFromTargetNoDeath(byte* data,long addr,int numBytes)
     if(errno)
     {
       //Do not log as error because this function is NoDeath
-      logprintf(ELL_INFO_V1, ELS_HOTPATCH, "Failed to peek data at 0x%llx. Errno %d\n", (word_t)(addr  + i), errno);
+      logprintf(ELL_INFO_V1, ELS_HOTPATCH, "Failed to peek data at 0x%lx. Errno %d\n", (unsigned long)(addr + i), errno);
       return false;
     }
     if(i+PTRACE_WORD_SIZE<=numBytes)
