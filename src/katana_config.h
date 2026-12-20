@@ -107,6 +107,10 @@ extern struct Config config;
 void setDefaultConfig();//called on startup
 bool isFlag(E_KATANA_CONFIG_FLAGS flag);
 void setFlag(E_KATANA_CONFIG_FLAGS flag,bool state);
-void loadConfigurationFile(char* fname);
+//load fname as a configuration file. Dies if it cannot be read
+void loadConfigurationFile(const char* fname);
+//load /etc/katana, $HOME/.katana, $HOME/.config/katana and ./.katana,
+//in that order, skipping the ones that do not exist
+void loadDefaultConfigurationFiles(void);
 
 #endif

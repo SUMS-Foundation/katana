@@ -54,9 +54,14 @@
 */
 #include "config.h"
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <pwd.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 #include "util/logging.h"
 #include "util/util.h"
 #include "katana_config.h"
@@ -83,13 +88,54 @@ void setFlag(E_KATANA_CONFIG_FLAGS flag,bool state)
   flags[flag]=state;
 }
 
-void loadConfigurationFile(char* fname)
+void loadConfigurationFile(const char* fname)
 {
   FILE* f = fopen(fname,"r");
   if(!f)
   {
     death("Unable to load configuration file %s\n",fname);
   }
-  death("loadConfigurationFile not yet implemented\n");
+  fclose(f);
+  logprintf(ELL_WARN,ELS_CONFIG,"Configuration file %s ignored: reading configuration files is not implemented yet\n",fname);
+}
+
+//the home directory of the user running katana. Uses $HOME unless
+//katana runs in secure-execution mode (e.g. with file capabilities
+//from setcap_katana.sh), then the password database
+static char* homeDirectory(void)
+{
+  const char* home=secure_getenv("HOME");
+  if(!home || !home[0])
+  {
+    struct passwd* pw=getpwuid(getuid());
+    home=pw?pw->pw_dir:NULL;
+  }
+  return (home && home[0])?strdup(home):NULL;
+}
+
+static void loadIfPresent(const char* fname)
+{
+  struct stat s;
+  if(0==stat(fname,&s) && S_ISREG(s.st_mode))
+  {
+    loadConfigurationFile(fname);
+  }
+}
+
+void loadDefaultConfigurationFiles(void)
+{
+  loadIfPresent("/etc/katana");
+  char* home=homeDirectory();
+  if(home)
+  {
+    char* path=zmalloc(strlen(home)+strlen("/.config/katana")+1);
+    sprintf(path,"%s/.katana",home);
+    loadIfPresent(path);
+    sprintf(path,"%s/.config/katana",home);
+    loadIfPresent(path);
+    free(path);
+    free(home);
+  }
+  loadIfPresent(".katana");
 }
 

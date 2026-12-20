@@ -101,23 +101,7 @@ int main(int argc,char** argv)
   loggingDefaults();
   setDefaultConfig();
 
-  struct stat s;
-  if(0==stat("/etc/katana",&s))
-  {
-    loadConfigurationFile("~/.katana");
-  }
-  if(0==stat("~/.katana",&s))
-  {
-    loadConfigurationFile("~/.katana");
-  }
-  if(0==stat("~/.config/katana",&s))
-  {
-    loadConfigurationFile("~/.config/katana");
-  }
-  if(0==stat(".katana",&s))
-  {
-    loadConfigurationFile(".katana");
-  }
+  loadDefaultConfigurationFiles();
   
   struct sigaction act;
   memset(&act,0,sizeof(struct sigaction));

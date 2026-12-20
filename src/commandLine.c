@@ -80,7 +80,8 @@ static void printUsage(void)
 void configureFromCommandLine(int argc,char** argv)
 {
   int opt;
-  while((opt=getopt(argc,argv,"hcslrHgpo:V"))>0)
+  char* configFile=NULL;
+  while((opt=getopt(argc,argv,"hc:slrHgpo:V"))>0)
   {
     switch(opt)
     {
@@ -123,7 +124,7 @@ void configureFromCommandLine(int argc,char** argv)
       }
       break;
     case 'c':
-      loadConfigurationFile(optarg);
+      configFile=optarg;
       break;
     case 'H':
       setFlag(EKCF_EH_FRAME,true);
@@ -144,6 +145,12 @@ void configureFromCommandLine(int argc,char** argv)
       fprintf(stdout,"%s\n",PACKAGE_STRING);
       exit(0);
     }
+  }
+
+  //the file given with -c loads last, after the default files
+  if(configFile)
+  {
+    loadConfigurationFile(configFile);
   }
 
   if(EKM_NONE==config.mode)
