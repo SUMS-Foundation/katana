@@ -79,11 +79,15 @@ List* getRelocationItemsFor(ElfInfo* e,int symIdx);
 //list value type is RelocInfo
 List* getRelocationItemsInRange(ElfInfo* e,Elf_Scn* relocScn,addr_t lowAddr,addr_t highAddr);
 
-//get the relocation entry at the given offset from the start of relocScn
-RelocInfo* getRelocationEntryAtOffset(ElfInfo* e,Elf_Scn* relocScn,addr_t offset);
-//modify the relocation entry at the given offset from the start of relocScn
-void setRelocationEntryAtOffset(RelocInfo* reloc,Elf_Scn* relocScn,addr_t offset);
+//how many entries relocScn has, 0 if it is NULL
+int countRelocations(Elf_Scn* relocScn);
 
+//Entry idx of relocScn. The addend of an entry in a REL section is
+//left at 0; the two functions above do compute it
+RelocInfo getRelocation(ElfInfo* e,Elf_Scn* relocScn,int idx);
+
+//change where entry idx of relocScn applies
+void setRelocationOffset(Elf_Scn* relocScn,int idx,addr_t offset);
 
 //apply the given relocation
 //type determines whether the relocation is being applied
@@ -93,10 +97,6 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type);
 //apply a list of relocations (list value type is GElf_Reloc)
 void applyRelocations(List* relocs,ELF_STORAGE_TYPE type);
 
-
-//compute an addend for when we have REL instead of RELA
-//scnIdx is section relocation is relative to
-addr_t computeAddend(ElfInfo* e,byte type,idx_t symIdx,addr_t r_offset,idx_t scnIdx);
 
 //todo: does this belong in this module?
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);
@@ -131,7 +131,6 @@ void setPLTOperandTarget(byte* entry,int offset,addr_t entryAddr,addr_t target);
 addr_t getGOTSlotForSym(ElfInfo* e,int symIdx);
 
 //get the section containing relocations for the given function
-//if want only the general relocation section, pass null for function name
 //return NULL if there is no relocation section
 Elf_Scn* getRelocationSection(ElfInfo* e,char* fnname);
 

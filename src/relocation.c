@@ -61,84 +61,84 @@
 #include "util/logging.h"
 #include "elfutil.h"
 
-#if !defined(KATANA_X86_64_ARCH)
-static addr_t getPLTEntryForSymByPushIndex(ElfInfo* e,int symIdx)
+int countRelocations(Elf_Scn* relocScn)
 {
-  //our procedure is as follows:
-  //1. find the PLT
-  //2. traverse the PLT, looking at each entry
-  //   a. look up the .rel.plt entry corresponding to the reloc_offset pushed
-  //   b. look up the symbol for that .rel.plt entry
-  //   c. if that symbol corresponds to the symbol we're looking for, return the entry address
-  //3. if we didn't find the symbol, die
+  if(!relocScn)
+  {
+    return 0;
+  }
   GElf_Shdr shdr;
-  getShdrByERS(e,ERS_PLT,&shdr);
-  addr_t pltStart=shdr.sh_addr;
-
-  Elf_Scn* pltRelScn=getSectionByERS(e,ERS_RELX_PLT);
-  if(!pltRelScn)
-  {
-    //todo: maybe don't die here, just return 0
-    death("Executable has neither rel.plt nor rela.plt\n");
-  }
-
-#if defined(KATANA_X86_64_ARCH)
-  //we'll need it later
-  GElf_Shdr pltRelShdr;
-  getShdr(pltRelScn,&pltRelShdr);
-#endif
-  
-  //plt entries are aligned on 16-byte boundaries
-  //we start with plt1, since plt0 has special function
-  //todo: support x86_64 large code PLT model (which is much more
-  //complicated and things are not separated nicely by 16 bytes)
-  int i=0x10;
-  for(;i<shdr.sh_size;i+=0x10)
-  {
-    word_t relocOffset=0;
-    addr_t startWithOffset;
-    //the first jmp instruction takes 6 bytes, then the
-    //opcode of the push instruction takes 1 byte, so the reloc_offset
-    //is after 7 bytes
-    startWithOffset=pltStart+7;
-    int offsetLen=4;
-    #if defined(KATANA_X86_64_ARCH)
-    //todo: support large-mode plt
-    //in which  offsetLen will be 8
-    //not supported yet because I'm not sure how to detect it best
-    #endif
-    
-    //todo: does this need to be aligned, because it isn't
-    memcpyFromTarget((byte*)&relocOffset,startWithOffset+i,offsetLen);
-    logprintf(ELL_INFO_V4,ELS_RELOCATION,"relocOffset is %i\n",relocOffset);
-    //now look up the appropriate relocation entry
-#if defined(KATANA_X86_64_ARCH)
-    //relocationOffset is actually an index, not an offset. We have to make it into
-    //an offset therefore
-    relocOffset*=pltRelShdr.sh_entsize;
-#endif
-
-    RelocInfo* reloc=getRelocationEntryAtOffset(e,pltRelScn,relocOffset);
-    if(reloc->symIdx==symIdx)
-    {
-      free(reloc);
-      //hooray!, we've found it
-      return pltStart+i;
-    }
-    free(reloc);
-  }
-  //todo: maybe don't die here, just return
-  //false or something and applyRelocation can continue as normal
-  death("could not find symbol in PLT\n");
-  return 0;
+  getShdr(relocScn,&shdr);
+  assert(SHT_REL==shdr.sh_type || SHT_RELA==shdr.sh_type);
+  return shdr.sh_entsize?elf_getdata(relocScn,NULL)->d_size/shdr.sh_entsize:0;
 }
 
-#endif
+RelocInfo getRelocation(ElfInfo* e,Elf_Scn* relocScn,int idx)
+{
+  GElf_Shdr shdr;
+  getShdr(relocScn,&shdr);
+  Elf_Data* data=elf_getdata(relocScn,NULL);
+  GElf_Rela rela;
+  bool ok;
+  if(SHT_RELA==shdr.sh_type)
+  {
+    ok=gelf_getrela(data,idx,&rela);
+  }
+  else
+  {
+    GElf_Rel rel;
+    ok=gelf_getrel(data,idx,&rel);
+    rela.r_offset=rel.r_offset;
+    rela.r_info=rel.r_info;
+    rela.r_addend=0;
+  }
+  if(!ok)
+  {
+    death("Could not read relocation %i in %s: %s\n",idx,e->fname,elf_errmsg(-1));
+  }
+  RelocInfo reloc;
+  reloc.e=e;
+  reloc.scnIdx=shdr.sh_info;
+  reloc.r_offset=rela.r_offset;
+  reloc.r_addend=rela.r_addend;
+  //ELF64 because it is GElf
+  reloc.relocType=ELF64_R_TYPE(rela.r_info);
+  reloc.symIdx=ELF64_R_SYM(rela.r_info);
+  return reloc;
+}
+
+void setRelocationOffset(Elf_Scn* relocScn,int idx,addr_t offset)
+{
+  Elf_Data* data=elf_getdata(relocScn,NULL);
+  GElf_Rela rela;
+  GElf_Rel rel;
+  bool ok;
+  if(ELF_T_RELA==data->d_type)
+  {
+    ok=gelf_getrela(data,idx,&rela);
+    rela.r_offset=offset;
+    ok=ok && gelf_update_rela(data,idx,&rela);
+  }
+  else
+  {
+    ok=gelf_getrel(data,idx,&rel);
+    rel.r_offset=offset;
+    ok=ok && gelf_update_rel(data,idx,&rel);
+  }
+  if(!ok)
+  {
+    death("Could not change relocation %i: %s\n",idx,elf_errmsg(-1));
+  }
+}
 
 char* const secondaryPLTSections[]={".plt.sec",".plt.bnd",NULL};
 
 //x86 encodings in PLT entries
-static const byte endbr64[]={0xf3,0x0f,0x1e,0xfa};//CET (IBT) entries
+#if defined(KATANA_X86_64_ARCH)
+static const byte endbr[]={0xf3,0x0f,0x1e,0xfa};//endbr64, in CET (IBT) entries
+#else
+static const byte endbr[]={0xf3,0x0f,0x1e,0xfb};//endbr32
+#endif
 #define X86_BND_PREFIX 0xf2 //MPX entries
 #define X86_OPCODE_FF 0xff //opcode of jmp and push with a ModRM operand
 
@@ -146,16 +146,16 @@ int getPLTGotOperands(const byte* entry,int len,int* offsets,int maxOffsets)
 {
   //PLT entries reach the GOT through "jmp *disp32" or, in PLT0,
   //"push disp32" (RIP-relative on x86-64, absolute in i386 non-PIC
-  //code). x86-64 CET entries start with endbr64 and MPX entries put a
+  //code). CET entries start with endbr and MPX entries put a
   //bnd prefix before the jmp. Lazy stubs ("push $n; jmp") have no GOT
   //reference and yield nothing
   int count=0;
   int pos=0;
   while(pos<len && count<maxOffsets)
   {
-    if(pos+sizeof(endbr64)<=len && !memcmp(entry+pos,endbr64,sizeof(endbr64)))
+    if(pos+sizeof(endbr)<=len && !memcmp(entry+pos,endbr,sizeof(endbr)))
     {
-      pos+=sizeof(endbr64);
+      pos+=sizeof(endbr);
       continue;
     }
     if(X86_BND_PREFIX==entry[pos])
@@ -202,7 +202,6 @@ void setPLTOperandTarget(byte* entry,int offset,addr_t entryAddr,addr_t target)
   memcpy(entry+offset,&disp,4);
 }
 
-#if defined(KATANA_X86_64_ARCH)
 //the address of the GOT slot that the PLT entry at entryAddr jumps
 //through, or 0 if the entry has no such jmp
 static addr_t getPLTEntryGotSlot(const byte* entry,int len,addr_t entryAddr)
@@ -261,29 +260,16 @@ static addr_t findCallablePLTEntryForGotSlot(ElfInfo* e,const char* suffix,addr_
   return entry;
 }
 
-#endif
-
 //the GOT slot that relocations of type relocType in relocScn give for symIdx
 static addr_t findGotSlotForSym(ElfInfo* e,Elf_Scn* relocScn,int symIdx,int relocType)
 {
-  if(!relocScn)
+  int numRelocs=countRelocations(relocScn);
+  for(int i=0;i<numRelocs;i++)
   {
-    return 0;
-  }
-  GElf_Shdr shdr;
-  getShdr(relocScn,&shdr);
-  if(!shdr.sh_entsize)
-  {
-    return 0;
-  }
-  for(addr_t off=0;off+shdr.sh_entsize<=shdr.sh_size;off+=shdr.sh_entsize)
-  {
-    RelocInfo* reloc=getRelocationEntryAtOffset(e,relocScn,off);
-    addr_t slot=(reloc->symIdx==symIdx && reloc->relocType==relocType)?reloc->r_offset:0;
-    free(reloc);
-    if(slot)
+    RelocInfo reloc=getRelocation(e,relocScn,i);
+    if(reloc.symIdx==symIdx && reloc.relocType==relocType)
     {
-      return slot;
+      return reloc.r_offset;
     }
   }
   return 0;
@@ -301,7 +287,7 @@ static addr_t findGotSlotForSym(ElfInfo* e,Elf_Scn* relocScn,int symIdx,int relo
 
 static addr_t findJumpSlotForSym(ElfInfo* e,int symIdx)
 {
-  Elf_Scn* pltRelScn=e->sectionIndices[ERS_RELX_PLT]?getSectionByERS(e,ERS_RELX_PLT):NULL;
+  Elf_Scn* pltRelScn=hasERS(e,ERS_RELX_PLT)?getSectionByERS(e,ERS_RELX_PLT):NULL;
   return findGotSlotForSym(e,pltRelScn,symIdx,R_JUMP_SLOT);
 }
 
@@ -326,7 +312,6 @@ addr_t getGOTSlotForSym(ElfInfo* e,int symIdx)
 
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
 {
-#if defined(KATANA_X86_64_ARCH)
   //find the GOT slot of the symbol, then the PLT entry that jumps
   //through it. This works for every PLT layout: classic, CET (calls go
   //to .plt.sec), MPX (.plt.bnd) and .plt.got, with or without lazy
@@ -348,72 +333,6 @@ addr_t getPLTEntryForSym(ElfInfo* e,int symIdx)
     death("could not find symbol in PLT\n");
   }
   return entry;
-#else
-  return getPLTEntryForSymByPushIndex(e,symIdx);
-#endif
-}
-
-//modify the relocation entry at the given offset from the start of relocScn
-void setRelocationEntryAtOffset(RelocInfo* reloc,Elf_Scn* relocScn,addr_t offset)
-{
-  GElf_Shdr shdr;
-  if(!gelf_getshdr(relocScn,&shdr))
-  {
-    death("in getRelocationItemsInRange, could not get shdr for reloc section\n");
-  }
-  assert(SHT_REL==shdr.sh_type || SHT_RELA==shdr.sh_type);
-  Elf_Data* data=elf_getdata(relocScn,NULL);
-  assert(shdr.sh_size>offset);
-  ElfXX_Rel rel;
-  ElfXX_Rela rela;
-  if(SHT_REL==shdr.sh_type)
-  {
-    rel.r_offset=reloc->r_offset;
-    rel.r_info=ELFXX_R_INFO(reloc->symIdx,reloc->relocType);
-    memcpy(data->d_buf+offset,&rel,sizeof(rel));
-  }
-  else //RELA
-  {
-    rela.r_offset=reloc->r_offset;
-    rela.r_info=ELFXX_R_INFO(reloc->symIdx,reloc->relocType);
-    rela.r_addend=reloc->r_addend;
-    memcpy(data->d_buf+offset,&rela,sizeof(rela));
-  }
-}
-
-RelocInfo* getRelocationEntryAtOffset(ElfInfo* e,Elf_Scn* relocScn,addr_t offset)
-{
-  GElf_Shdr shdr;
-  if(!gelf_getshdr(relocScn,&shdr))
-  {
-    death("in getRelocationItemsInRange, could not get shdr for reloc section\n");
-  }
-  assert(SHT_REL==shdr.sh_type || SHT_RELA==shdr.sh_type);
-  Elf_Data* data=elf_getdata(relocScn,NULL);
-  assert(shdr.sh_size>offset);
-  int scnIdx=shdr.sh_info;//section relocation applies to
-  ElfXX_Rel rel;
-  ElfXX_Rela rela;
-  RelocInfo* reloc=zmalloc(sizeof(RelocInfo));
-  reloc->e=e;
-  reloc->scnIdx=scnIdx;
-  if(SHT_REL==shdr.sh_type)
-  {
-    memcpy(&rel,data->d_buf+offset,sizeof(rel));
-    reloc->r_offset=rel.r_offset;
-    reloc->relocType=ELFXX_R_TYPE(rel.r_info);
-    reloc->symIdx=ELFXX_R_SYM(rel.r_info);
-    reloc->r_addend=computeAddend(e,reloc->relocType,reloc->symIdx,reloc->r_offset,reloc->scnIdx);
-  }
-  else //RELA
-  {
-    memcpy(&rela,data->d_buf+offset,sizeof(rela));
-    reloc->r_offset=rela.r_offset;
-    reloc->r_addend=rela.r_addend;
-    reloc->relocType=ELFXX_R_TYPE(rela.r_info);
-    reloc->symIdx=ELFXX_R_SYM(rela.r_info);
-  }
-  return reloc;
 }
 
 //relocations from code built with -fno-plt, which calls through the
@@ -566,240 +485,112 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
 //apply a list of relocations (list value type is GElf_Reloc)
 void applyRelocations(List* relocs,ELF_STORAGE_TYPE type)
 {
-  List* li=relocs;
-  for(;li;li=li->next)
+  for(List* li=relocs;li;li=li->next)
   {
-    RelocInfo* reloc=(RelocInfo*)li->value;
-    applyRelocation(reloc,type);
+    applyRelocation(li->value,type);
   }
 }
 
 
-//get relocation items that live in the given relocScn
-//that are for  in-memory addresses between lowAddr and highAddr inclusive
-//list value type is RelocInfo
+//The addend of a relocation from a REL section, which the relocated
+//field itself holds
+static addr_t computeAddend(RelocInfo* reloc)
+{
+  switch(reloc->relocType)
+  {
+  case R_386_COPY:
+  case R_386_GLOB_DAT:
+  case R_386_JMP_SLOT:
+    //these have no addend, and r_offset may not even be in the section
+    return 0;
+  }
+
+  GElf_Sym sym;
+  getSymbol(reloc->e,reloc->symIdx,&sym);
+  //st_value of a common symbol is an alignment, not an address
+  addr_t symVal=SHN_COMMON==sym.st_shndx?0:sym.st_value;
+  Elf_Scn* scn=elf_getscn(reloc->e->e,reloc->scnIdx);
+  word_t field=getWordAtAbs(scn,reloc->r_offset,IN_MEM);
+  switch(reloc->relocType)
+  {
+  case R_386_32:
+    return field-symVal;
+  case R_386_GOT32:
+  case R_386_GOT32X:
+    //nothing relocates the field before the patch is applied
+    return field;
+  case R_386_PC32:
+    {
+      //the CPU adds the field to the address of the next instruction
+      addr_t addend=field-symVal+reloc->r_offset+sizeof(addr_t);
+      if(0==symVal && addend==reloc->r_offset)
+      {
+        //the linker has not resolved the field, so it still holds the
+        //addend that makes it relative to the next instruction
+        return -sizeof(addr_t);
+      }
+      return addend;
+    }
+  default:
+    death("Relocation type %i is not supported in REL sections\n",reloc->relocType);
+  }
+  return 0;
+}
+
+static void appendRelocation(List** head,List** tail,RelocInfo reloc,Elf_Scn* relocScn)
+{
+  GElf_Shdr shdr;
+  getShdr(relocScn,&shdr);
+  RelocInfo* copy=zmalloc(sizeof(RelocInfo));
+  *copy=reloc;
+  if(SHT_REL==shdr.sh_type)
+  {
+    copy->r_addend=computeAddend(copy);
+  }
+  List* li=zmalloc(sizeof(List));
+  li->value=copy;
+  listAppend(head,tail,li);
+}
+
 List* getRelocationItemsInRange(ElfInfo* e,Elf_Scn* relocScn,addr_t lowAddr,addr_t highAddr)
 {
-  assert(e);
-  if(!relocScn)
+  List* head=NULL;
+  List* tail=NULL;
+  int numRelocs=countRelocations(relocScn);
+  for(int i=0;i<numRelocs;i++)
   {
-    return NULL;
+    RelocInfo reloc=getRelocation(e,relocScn,i);
+    if(reloc.r_offset>=lowAddr && reloc.r_offset<=highAddr)
+    {
+      appendRelocation(&head,&tail,reloc,relocScn);
+    }
   }
-
-  RelocInfo* reloc=NULL;
-  List* relocsHead=NULL;
-  List* relocsTail=NULL;
-  GElf_Shdr shdr;
-  if(!gelf_getshdr(relocScn,&shdr))
-  {
-    death("in getRelocationItemsInRange, could not get shdr for reloc section\n");
-  }
-  assert(SHT_REL==shdr.sh_type || SHT_RELA==shdr.sh_type);
-  Elf_Data* data=elf_getdata(relocScn,NULL);
-  int scnIdx=shdr.sh_info;//section relocation applies to
-  GElf_Rel rel;
-  GElf_Rela rela;
-  for(int i=0;i<data->d_size/shdr.sh_entsize;i++)
-  {
-    if(!reloc)
-    {
-      reloc=zmalloc(sizeof(RelocInfo));
-      reloc->e=e;
-      reloc->scnIdx=scnIdx;
-    }
-    if(SHT_REL==shdr.sh_type)
-    {
-      gelf_getrel(data,i,&rel);
-      if(rel.r_offset < lowAddr || rel.r_offset > highAddr)
-      {
-        continue;
-      }
-      reloc->r_offset=rel.r_offset;
-      reloc->relocType=ELF64_R_TYPE(rel.r_info);//elf64 because it's GElf
-      reloc->symIdx=ELF64_R_SYM(rel.r_info);//elf64 because it's GElf
-      reloc->r_addend=computeAddend(e,reloc->relocType,reloc->symIdx,reloc->r_offset,reloc->scnIdx);
-
-    }
-    else //RELA
-    {
-      gelf_getrela(data,i,&rela);
-      if(rela.r_offset < lowAddr || rela.r_offset > highAddr)
-      {
-        continue;
-      }
-      reloc->r_offset=rela.r_offset;
-      reloc->r_addend=rela.r_addend;
-      reloc->relocType=ELF64_R_TYPE(rela.r_info);//elf64 because it's GElf
-      reloc->symIdx=ELF64_R_SYM(rela.r_info);//elf64 because it's GElf
-    }
-    List* li=zmalloc(sizeof(List));
-    li->value=reloc;
-    reloc=NULL;
-    if(relocsHead)
-    {
-      relocsTail->next=li;
-    }
-    else
-    {
-      relocsHead=li;
-    }
-    relocsTail=li;
-  }
-  if(reloc)
-  {
-    free(reloc);//had an extra one allocated
-  }
-  return relocsHead;
+  return head;
 }
 
 List* getRelocationItemsFor(ElfInfo* e,int symIdx)
 {
-  GElf_Sym sym;
-  getSymbol(e,symIdx,&sym);
-  logprintf(ELL_INFO_V2,ELS_RELOCATION,"getting relocation items for symbol %s\n",getString(e,sym.st_name));
-  RelocInfo* reloc=NULL;
-  List* relocsHead=NULL;
-  List* relocsTail=NULL;
-  for(Elf_Scn* scn=elf_nextscn (e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
+  List* head=NULL;
+  List* tail=NULL;
+  for(Elf_Scn* scn=elf_nextscn(e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
   {
     GElf_Shdr shdr;
-    if(!gelf_getshdr(scn,&shdr))
-    {death("gelf_getshdr failed in getRelocationItemsFor\n");}
-    int scnIdx=shdr.sh_info;
-    if(SHT_REL==shdr.sh_type || SHT_RELA==shdr.sh_type)
+    getShdr(scn,&shdr);
+    if(SHT_REL!=shdr.sh_type && SHT_RELA!=shdr.sh_type)
     {
-      //this is a relocations section
-      Elf_Data* data=elf_getdata(scn,NULL);
-      for(int j=0;j<data->d_size/shdr.sh_entsize;j++)
+      continue;
+    }
+    int numRelocs=countRelocations(scn);
+    for(int i=0;i<numRelocs;i++)
+    {
+      RelocInfo reloc=getRelocation(e,scn,i);
+      if(reloc.symIdx==symIdx)
       {
-        if(!reloc)
-        {
-          reloc=zmalloc(sizeof(RelocInfo));
-          reloc->e=e;
-        }
-        reloc->scnIdx=scnIdx;
-        if(SHT_REL==shdr.sh_type)
-        {
-          GElf_Rel rel;
-          gelf_getrel(data,j,&rel);
-          if(ELF64_R_SYM(rel.r_info)!=symIdx)
-          {
-            continue;
-          }
-          reloc->r_offset=rel.r_offset;
-          reloc->relocType=ELF64_R_TYPE(rel.r_info);//elf64 because it's GElf
-          reloc->symIdx=ELF64_R_SYM(rel.r_info);//elf64 because it's GElf
-	  reloc->r_addend=computeAddend(e,reloc->relocType,reloc->symIdx,reloc->r_offset,reloc->scnIdx);
-        }
-        else //SHT_RELA
-        {
-          GElf_Rela rela;
-          gelf_getrela(data,j,&rela);
-          if(ELF64_R_SYM(rela.r_info)!=symIdx)
-          {
-            continue;
-          }
-          reloc->r_offset=rela.r_offset;
-          reloc->relocType=ELF64_R_TYPE(rela.r_info);//elf64 because it's GElf
-          reloc->symIdx=ELF64_R_SYM(rela.r_info);//elf64 because it's GElf
-          reloc->r_addend=rela.r_addend;
-        }
-        List* li=zmalloc(sizeof(List));
-        li->value=reloc;
-        reloc=NULL;
-        if(relocsHead)
-        {
-          relocsTail->next=li;
-        }
-        else
-        {
-          relocsHead=li;
-        }
-        relocsTail=li;
+        appendRelocation(&head,&tail,reloc,scn);
       }
     }
   }
-  if(reloc)
-  {
-    free(reloc);//had an extra one allocated
-  }
-  return relocsHead;
-}
-
-
-//compute an addend for when we have REL instead of RELA
-//type is relocation type
-//scnIdx is section the relocation refers to
-addr_t computeAddend(ElfInfo* e,byte type,idx_t symIdx,addr_t r_offset,idx_t scnIdx)
-{
-
-  if(R_386_COPY==type || R_386_GLOB_DAT==type || R_386_JMP_SLOT==type)
-  {
-    //addend doesn't matter for any of these, and for some off them
-    //(like JMP_SLOT) r_offset may not actually be where the
-    //relocation is applied, which means computation of addrAccessed
-    //later could segfault, so we just return 0
-    return 0;
-  }
-  
-  GElf_Sym sym;
-  getSymbol(e,symIdx,&sym);
-  addr_t symVal=sym.st_value;
-  if(SHN_COMMON==sym.st_shndx)
-  {
-    //if no space has been allocated, st_value is invalid as an address
-    //and actually holds alignment constraints
-    //(see http://www.sco.com/developers/gabi/latest/ch4.symtab.html#stt_common)
-    //relocatable code will use 0 as the address for common symbols, so
-    //we do too.
-    symVal=0;
-  }
-  assert(sizeof(addr_t)==sizeof(word_t));
-  word_t addrAccessed=getWordAtAbs(elf_getscn(e->e,scnIdx),r_offset,IN_MEM);
-  switch(type)
-  {
-  case R_386_32: //holds for X86_X64 as well, has same numerical value
-    return addrAccessed-symVal;
-    break;
-  case R_386_GOT32:
-  case R_386_GOT32X:
-    //the field holds the addend itself; nothing relocates it before the
-    //patch is applied
-    return addrAccessed;
-    break;
-  case R_386_PC32: //holds for X86_X64 as well, has same numerical value
-    {
-      addr_t computation=addrAccessed-symVal+r_offset+sizeof(addr_t);
-      //+sizeof(addr_t) because it's pc at next instruction
-      if(0==symVal && computation==r_offset)
-      {
-        //todo: is this right? Empircally it seems to be right,
-        //because setting a relative address to itself seems to be
-        //GNU binutils convention for accessing something that hasn't
-        //been set up yet, as the 0 for symVal also indicates,
-        //and we certainly have no reason to think that any addend is called for
-        //(addends are never really used with functions, except perhaps
-        //with goto-style programming, need to check that out)
-	
-	//the above paragraph describes the rational for returning zero.
-	//that didn't seem to actually be working out so well, so now we
-	//return an addend which makes us address properly based on
-	//the end of the instruction rather than the beginning of the relocation
-	//(I think). I'm still not 100% positive this is correct,
-	//but it seems similar to what gcc does with x86_64 compilation
-
-        return -sizeof(addr_t);//necessary because address is relative to the
-	//end of the instruction. This is what gcc for x86_64 does for PC32
-	//relocations
-      }
-      return computation;
-    }
-    break;
-  default:
-    death("unhandled relocation type in computeAddend\n");
-    break;
-  }
-  return 0;
+  return head;
 }
 
 //get the section containing relocations for the given function
@@ -807,29 +598,22 @@ addr_t computeAddend(ElfInfo* e,byte type,idx_t symIdx,addr_t r_offset,idx_t scn
 //return NULL if there is no relocation section
 Elf_Scn* getRelocationSection(ElfInfo* e,char* fnname)
 {
- //also include any relocations which exist for anything inside this function
-  //if -ffunction-sections is specified,
-  //each function will have its own relocation section,
-  //check this out first
+  //with -ffunction-sections every function has its own relocation section
+  static const char* const prefixes[]={".rel.text",".rela.text"};
   char buf[1024];
-  snprintf(buf,1024,".rel.text.%s",fnname);
-  Elf_Scn* relocScn=getSectionByName(e,buf);
-  if(!relocScn)
+  Elf_Scn* relocScn=NULL;
+  for(int i=0;!relocScn && i<2;i++)
   {
-    snprintf(buf,1024,".rela.text.%s",fnname);
+    snprintf(buf,sizeof(buf),"%s.%s",prefixes[i],fnname);
     relocScn=getSectionByName(e,buf);
   }
-  if(!relocScn)
+  for(int i=0;!relocScn && i<2;i++)
   {
-    relocScn=getSectionByName(e,".rel.text");
+    relocScn=getSectionByName(e,prefixes[i]);
   }
   if(!relocScn)
   {
-    relocScn=getSectionByName(e,".rela.text");
-  }
-  if(!relocScn)
-  {
-    logprintf(ELL_INFO_V1,ELS_RELOCATION,"function %s in %s does not have any sort of relocation function for it\n",fnname,e->fname);
+    logprintf(ELL_INFO_V1,ELS_RELOCATION,"function %s in %s has no relocation section\n",fnname,e->fname);
   }
   return relocScn;
 }

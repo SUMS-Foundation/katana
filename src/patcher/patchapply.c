@@ -66,6 +66,7 @@
 #include "versioning.h"
 #include <assert.h>
 #include "symbol.h"
+#include "elfwriter.h"
 #include "util/logging.h"
 #include "linkmap.h"
 #include "safety.h"
@@ -79,15 +80,10 @@
 
 ElfInfo* patchedBin=NULL;
 ElfInfo* targetBin=NULL;
-addr_t patchTextAddr=0;
-addr_t patchRodataAddr=0;
-addr_t patchRelTextAddr=0;
-addr_t patchDataAddr=0;
+static addr_t patchTextAddr=0;
+static addr_t patchDataAddr=0;
 
-int addStrtabEntryToExisting(ElfInfo* e,char* str,bool header);
-int addSymtabEntryToExisting(ElfInfo* e,ElfXX_Sym* sym);
-
-void transformVarData(VarInfo* var,Map* fdeMap,ElfInfo* patch)
+static void transformVarData(VarInfo* var,Map* fdeMap,ElfInfo* patch)
 {
   logprintf(ELL_INFO_V2,ELS_PATCHAPPLY,"transforming var %s\n",var->name);
   FDE* transformerFDE=mapGet(fdeMap,&var->type->fde);
@@ -99,21 +95,39 @@ void transformVarData(VarInfo* var,Map* fdeMap,ElfInfo* patch)
   patchDataWithFDE(var,transformerFDE,targetBin,patch,patchedBin);
 }
 
-void relocateVar(VarInfo* var,ElfInfo* targetBin)
+//makes the symbol at symIdx, the same in targetBin and patchedBin, refer
+//to a new address in patchedBin
+static void moveSymbolInPatchedBin(int symIdx,addr_t newAddr)
 {
-  int symIdx=getSymtabIdx(targetBin,var->name,0);
+  GElf_Sym sym;
+  getSymbol(targetBin,symIdx,&sym);
+  sym.st_value=newAddr;
+  gelf_update_sym(getDataByERS(patchedBin,ERS_SYMTAB),symIdx,&sym);
+}
+
+//adds a symbol for a function or variable that the target did not have
+static void addSymbolToPatchedBin(char* name,int type,char* scnName,addr_t addr)
+{
+  ElfXX_Sym sym;
+  memset(&sym,0,sizeof(ElfXX_Sym));
+  //todo: might not always be the case that it's global
+  sym.st_info=ELFXX_ST_INFO(STB_GLOBAL,type);
+  sym.st_name=addStrtabEntry(patchedBin,name);
+  sym.st_shndx=elf_ndxscn(getSectionByName(patchedBin,scnName));
+  sym.st_value=addr;
+  addSymtabEntry(patchedBin,&sym);
+}
+
+static void relocateVar(VarInfo* var,ElfInfo* targetBin)
+{
+  int symIdx=getSymtabIdx(targetBin,var->name);
 
   //do this first so that addend computation will be done
   //before we change the symtab entry
   List* relocItems=getRelocationItemsFor(patchedBin,symIdx);
 
   //record in the patched binary that we're putting the variable here
-  GElf_Sym sym;
-  getSymbol(targetBin,symIdx,&sym);
-  sym.st_value=var->newLocation;
-  //now we write the symbol to the new binary
-  Elf_Data* symTabData=getDataByERS(patchedBin,ERS_SYMTAB);
-  gelf_update_sym(symTabData,symIdx,&sym);
+  moveSymbolInPatchedBin(symIdx,var->newLocation);
 
   logprintf(ELL_INFO_V4,ELS_PATCHAPPLY,"var new location is 0x%x\n",var->newLocation);
 
@@ -129,7 +143,7 @@ void relocateVar(VarInfo* var,ElfInfo* targetBin)
 //before changing anything if it would run into whatever comes next
 static void checkRoomForTrampoline(SubprogramInfo* func)
 {
-  int idx=getSymtabIdx(targetBin,func->name,0);
+  int idx=getSymtabIdx(targetBin,func->name);
   if(STN_UNDEF==idx)
   {
     return;//a new function, nothing jumps to it from an old one
@@ -149,10 +163,9 @@ static void checkRoomForTrampoline(SubprogramInfo* func)
   }
 }
 
-void insertTrampolineJump(addr_t insertAt,addr_t jumpTo)
+static void insertTrampolineJump(addr_t insertAt,addr_t jumpTo)
 {
-  printf("inserting at 0x%zx, address to jump to is 0x%zx\n",insertAt,jumpTo);
-  
+  logprintf(ELL_INFO_V2,ELS_PATCHAPPLY,"inserting a jump at 0x%zx to 0x%zx\n",insertAt,jumpTo);
   int len=TRAMPOLINE_LEN;
   byte code[TRAMPOLINE_LEN]={0xFF,0x25};//jmp through a memory location
 #ifdef KATANA_X86_ARCH
@@ -177,10 +190,10 @@ void insertTrampolineJump(addr_t insertAt,addr_t jumpTo)
   free(verify);
 }
 
-void applyVariablePatch(VarInfo* var,Map* fdeMap,ElfInfo* patch)
+static void applyVariablePatch(VarInfo* var,Map* fdeMap,ElfInfo* patch)
 {
-  int idx=getSymtabIdx(targetBin,var->name,0);
-  int symIdxInPatch=getSymtabIdx(patch,var->name,0);
+  int idx=getSymtabIdx(targetBin,var->name);
+  int symIdxInPatch=getSymtabIdx(patch,var->name);
   GElf_Sym symInPatch;
   if(STN_UNDEF!=symIdxInPatch)
   {
@@ -218,102 +231,29 @@ void applyVariablePatch(VarInfo* var,Map* fdeMap,ElfInfo* patch)
     {
       death("patch symbol table didn't have symbol for new variable %s\n",var->name);
     }
-    //create a symbol for our variable
-    //todo: really should abstract this out
-    ElfXX_Sym sym;
-    memset(&sym,0,sizeof(ElfXX_Sym));
-    //todo: might not always be the case that it's global
-    sym.st_info=ELFXX_ST_INFO(STB_GLOBAL,STT_OBJECT);
-    sym.st_name=addStrtabEntryToExisting(patchedBin,var->name,false);
-    sym.st_shndx=elf_ndxscn(getSectionByName(patchedBin,".data.new"));
-    sym.st_value=var->newLocation;
-    addSymtabEntryToExisting(patchedBin,&sym);
+    addSymbolToPatchedBin(var->name,STT_OBJECT,".data.new",var->newLocation);
   }
 }
 
-void applyFunctionPatch(SubprogramInfo* func,int pid,ElfInfo* targetBin,ElfInfo* patch)
+static void applyFunctionPatch(SubprogramInfo* func)
 {
   logprintf(ELL_INFO_V2,ELS_PATCHAPPLY,"patching function %s\n",func->name);
   //the whole text of the patch is already mapped in at patchTextAddr
   addr_t addr=patchTextAddr+func->lowpc;
-  printf("patch text address is 0x%x\n",(uint)patchTextAddr);
-
-  //now look up the symbol in the old binary to discover where to insert
-  //the trampoline jump
-  int idx=getSymtabIdx(targetBin,func->name,0);
-  if(idx!=STN_UNDEF)
+  int idx=getSymtabIdx(targetBin,func->name);
+  if(STN_UNDEF==idx)
   {
-    addr_t oldAddr=getSymAddress(targetBin,idx);
-    GElf_Sym sym;
-    getSymbol(targetBin,idx,&sym);
-    sym.st_value=addr;
-    //now we write the symbol to the new binary to keep
-    //track of where it is for future patches
-    Elf_Data* symTabData=getDataByERS(patchedBin,ERS_SYMTAB);
-    gelf_update_sym(symTabData,idx,&sym);
-    insertTrampolineJump(oldAddr,addr);
-
+    addSymbolToPatchedBin(func->name,STT_FUNC,".text.new",addr);
+    return;
   }
-  else
-  {
-    //the function did not exist previously!
-    //we create a new symbol for it
-    //todo: really should abstract this out
-    ElfXX_Sym sym;
-    memset(&sym,0,sizeof(ElfXX_Sym));
-    //todo: might not always be the case that it's global
-    sym.st_info=ELFXX_ST_INFO(STB_GLOBAL,STT_FUNC);
-    sym.st_name=addStrtabEntryToExisting(patchedBin,func->name,false);
-    sym.st_shndx=elf_ndxscn(getSectionByName(patchedBin,".text.new"));
-    sym.st_value=addr;
-    addSymtabEntryToExisting(patchedBin,&sym);
-  }
+  //keep track of where the function is for future patches
+  moveSymbolInPatchedBin(idx,addr);
+  insertTrampolineJump(getSymAddress(targetBin,idx),addr);
 }
-
-
-int addStrtabEntryToExisting(ElfInfo* e,char* str,bool header)
-{
-  
-  Elf_Scn* scn;
-  if(header)
-  {
-    scn=elf_getscn(e->e,e->sectionHdrStrTblIdx);
-  }
-  else
-  {
-    scn=elf_getscn(e->e,e->strTblIdx);
-  }
-  Elf_Data* data=elf_getdata(scn,NULL);
-  int newSize=data->d_size+strlen(str)+1;
-  data->d_buf=realloc(data->d_buf,newSize);
-  memcpy((char*)data->d_buf+data->d_size,str,strlen(str)+1);
-  int retval=data->d_size;
-  data->d_size=newSize;
-  elf_flagdata(data,ELF_C_SET,ELF_F_DIRTY);
-  GElf_Shdr shdr;
-  gelf_getshdr(scn,&shdr);
-  shdr.sh_size=data->d_size;
-  gelf_update_shdr(scn,&shdr);
-  return retval;
-}
-
-int addSymtabEntryToExisting(ElfInfo* e,ElfXX_Sym* sym)
-{
-  Elf_Data* data=getDataByERS(e,ERS_SYMTAB);
-  int len=sizeof(ElfXX_Sym);
-  int newSize=data->d_size+len;
-  data->d_buf=realloc(data->d_buf,newSize);
-  memcpy((char*)data->d_buf+data->d_size,sym,len);
-  data->d_size=newSize;
-  e->symTabCount=newSize/len;
-  elf_flagdata(data,ELF_C_SET,ELF_F_DIRTY);
-  return e->symTabCount-1;
-}
-
 
 //copies the section with name from patch into patchedBin with name newName
 //if newName is NULL, it will be taken to be the same as name
-addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
+static addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
 {
   //todo: make sure copy in section word-aligned. Maybe even page
   //aligned? I don't think the latter is required though
@@ -345,19 +285,14 @@ addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
 
   //and create a section for it
   Elf_Scn* newscn = elf_newscn (patchedBin->e);
-  GElf_Shdr shdr,shdrNew;
-  gelf_getshdr(scn,&shdr);
-  gelf_getshdr(scn,&shdrNew);
-  shdrNew.sh_addr=addr;
-  shdrNew.sh_name=addStrtabEntryToExisting(patchedBin,newName,true);
-  shdrNew.sh_type=shdr.sh_type;
-  shdrNew.sh_flags=shdr.sh_flags | SHF_ALLOC;
-  shdrNew.sh_size=shdr.sh_size;
-  shdrNew.sh_link=0;//todo: should this be set?
-  shdrNew.sh_info=0;//todo: should this be set?
-  shdrNew.sh_addralign=shdr.sh_addralign;
-  shdrNew.sh_entsize=shdr.sh_entsize;
-  gelf_update_shdr(newscn,&shdrNew);
+  GElf_Shdr shdr;
+  getShdr(scn,&shdr);
+  shdr.sh_addr=addr;
+  shdr.sh_name=addShdrStrtabEntry(patchedBin,newName);
+  shdr.sh_flags|=SHF_ALLOC;
+  shdr.sh_link=0;//todo: should this be set?
+  shdr.sh_info=0;//todo: should this be set?
+  gelf_update_shdr(newscn,&shdr);
   Elf_Data* newdata=elf_newdata(newscn);
   *newdata=*data;
   newdata->d_buf=zmalloc(newdata->d_size);
@@ -371,7 +306,7 @@ addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
   //keeping this consistency helps in reindexing symbols
   sym.st_shndx=elf_ndxscn(newscn);
   sym.st_value=addr;
-  addSymtabEntryToExisting(patchedBin,&sym);
+  addSymtabEntry(patchedBin,&sym);
   return addr;
 }
 
@@ -379,46 +314,37 @@ addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
 //write out an ELF file representing the patched process, to find the
 //new symbols and addresses in. It keeps the program headers of the
 //target although sections have moved, so it cannot be run
-void writeOutPatchedBin(bool flushToDisk)
+static void writeOutPatchedBin(bool flushToDisk)
 {
   //just mark everything as dirty, easier than keeping track on low level
   //todo: as optimization could keep track at low level
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_DIRTY);
 
   elf_flagelf(patchedBin->e,ELF_C_CLR,ELF_F_LAYOUT);
-  if(elf_update(patchedBin->e, ELF_C_NULL) <0)
+  if(elf_update(patchedBin->e,ELF_C_NULL)<0)
   {
-    fprintf(stderr,"Failed to write out patched elf file representing mem: %s\n",elf_errmsg (-1));
-    death(NULL);
+    death("Failed to lay out the patched ELF file: %s\n",elf_errmsg(-1));
   }
   GElf_Ehdr ehdr;
   if(!gelf_getehdr(patchedBin->e,&ehdr))
   {
-    fprintf(stdout,"Failed to get ehdr from elf file we're duplicating: %s\n",elf_errmsg (-1));
-    death(NULL);
+    death("Failed to get the ELF header of the patched ELF file: %s\n",elf_errmsg(-1));
   }
-  if(ehdr.e_phnum > 0)
+  for(int i=0;i<ehdr.e_phnum;i++)
   {
-    int cnt;
-    for(cnt = 0;cnt < ehdr.e_phnum;++cnt)
+    GElf_Phdr phdr;
+    if(!gelf_getphdr(targetBin->e,i,&phdr))
     {
-      GElf_Phdr phdr_mem;
-      if(!gelf_getphdr(targetBin->e,cnt,&phdr_mem))
-      {
-        fprintf(stdout,"Failed to get phdr from elf file we're duplicating: %s\n",elf_errmsg (-1));
-        death(NULL);
-      }
-      gelf_update_phdr(patchedBin->e,cnt,&phdr_mem);
+      death("Failed to get program header %i of the target: %s\n",i,elf_errmsg(-1));
     }
+    gelf_update_phdr(patchedBin->e,i,&phdr);
   }
 
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_DIRTY);
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_LAYOUT);
-  //now write out our patched binary
-  if(elf_update(patchedBin->e, flushToDisk?ELF_C_WRITE:ELF_C_NULL) <0)
+  if(elf_update(patchedBin->e,flushToDisk?ELF_C_WRITE:ELF_C_NULL)<0)
   {
-    fprintf(stderr,"Failed to write out patched elf file representing mem: %s\n",elf_errmsg (-1));
-    death(NULL);
+    death("Failed to write out the patched ELF file: %s\n",elf_errmsg(-1));
   }
 }
 
@@ -426,25 +352,18 @@ void writeOutPatchedBin(bool flushToDisk)
 //called once the sections have been mapped from the patch into
 //the binary so that relocations are correct: refer to the correct
 //symbol indices and PC relative relocations are ok
-void fixupPatchRelocations(ElfInfo* patch)
+static void fixupPatchRelocations(ElfInfo* patch)
 {
   Elf_Scn* relTextScn=getSectionByName(patch,".rela.text.new");
   //go through and reindex all of the symbols
   Elf_Data* data=elf_getdata(relTextScn,NULL);
   int numRelocs=data->d_size/sizeof(ElfXX_Rela);
-  Elf_Scn* patchTextNew=getSectionByName(patch,".text.new");
-  GElf_Shdr shdr;
-  if(!gelf_getshdr(patchTextNew,&shdr))
-  {
-    death("failed to get shdr\n");
-  }
-  
-  addr_t oldTextNewStart=shdr.sh_addr;
-  printf("old start is 0x%x\n",(uint)oldTextNewStart);
-
   Elf_Scn* textScn=getSectionByName(patch,".text.new");
   Elf_Data* textData=elf_getdata(textScn,NULL);
- 
+  GElf_Shdr shdr;
+  getShdr(textScn,&shdr);
+  addr_t oldTextNewStart=shdr.sh_addr;
+
   for(int i=0;i<numRelocs;i++)
   {
     ElfXX_Rela* rela=((ElfXX_Rela*)data->d_buf)+i;
@@ -474,7 +393,8 @@ void fixupPatchRelocations(ElfInfo* patch)
     if(type==R_386_PC32 || type==R_X86_64_PC32 || type==R_X86_64_PLT32)
     {
       assert(rela->r_offset+sizeof(uint32) <= textData->d_size);
-      addr_t addrAccessed=(addr_t)*((uint32*)(textData->d_buf+rela->r_offset));
+      uint32 addrAccessed;
+      memcpy(&addrAccessed,textData->d_buf+rela->r_offset,sizeof(addrAccessed));
       //if we were using a PC-relative relocation and the PC wasn't in the patch text,
       //have to update it for this relocation
       //todo: don't do this if the relocation was actually
@@ -559,7 +479,7 @@ static void copyLiveGOT(addr_t oldAddr,addr_t newAddr,word_t size)
 
 //copy PLT and GOT to new locations, as we may need to expand them
 ///todo: this function may not work for x86-64 Large Code Model
-void katanaPLT()
+static void katanaPLT(void)
 {
   //todo: need to handle this differently if patching
   //something that's already been patched
@@ -633,7 +553,6 @@ void katanaPLT()
     pltRelScnName=".rel.plt";
     pltRelScn=getSectionByName(targetBin,pltRelScnName);
   }
-  Elf_Scn* originalPltRelScn=pltRelScn;
   if(pltRelScn)
   {
     char buffer[128];
@@ -646,7 +565,6 @@ void katanaPLT()
     getShdr(pltRelScn,&shdr);
     shdr.sh_link=patchedBin->sectionIndices[ERS_SYMTAB];
     shdr.sh_info=elf_ndxscn(pltScn);
-    int numRelocations=shdr.sh_size/shdr.sh_entsize;
     gelf_update_shdr(pltRelScn,&shdr);
     //.rela.plt does not actually exist to relocate addresses in the PLT
     //It provides relocation entries which describe how to get to GOT entries.
@@ -663,14 +581,11 @@ void katanaPLT()
       oldAddress=oldGOTAddress;
       newAddress=newGOTAddress;
     }
-    int scnIdx=elf_ndxscn(originalPltRelScn);
-    for(int i=0;i<numRelocations;i++)
+    for(int i=0;i<countRelocations(pltRelScn);i++)
     {
-      RelocInfo* reloc=getRelocationEntryAtOffset(patchedBin,originalPltRelScn,i*shdr.sh_entsize);
-      //todo: should we check the type are are we just assuming it's always JUMP_SLOT
-      reloc->r_offset=reloc->r_offset-oldAddress+newAddress;
-      reloc->scnIdx=scnIdx;
-      setRelocationEntryAtOffset(reloc,pltRelScn,i*shdr.sh_entsize);
+      //todo: should we check the type or are we just assuming it's always JUMP_SLOT
+      addr_t slot=getRelocation(patchedBin,pltRelScn,i).r_offset;
+      setRelocationOffset(pltRelScn,i,slot-oldAddress+newAddress);
     }
   }
   //todo: what do we need to do with .rela.rela.plt? What is it for?
@@ -708,6 +623,59 @@ static word_t sectionSizeOrZero(ElfInfo* e,char* name)
   GElf_Shdr shdr;
   getShdr(scn,&shdr);
   return shdr.sh_size;
+}
+
+//how much memory the sections of the patch and the copies of the PLT and
+//GOT need in the target
+static word_t memoryNeeded(ElfInfo* patch)
+{
+  word_t amount=0;
+  char* sectionsToMapIn[]={".text.new",".rodata.new",".data.new",".rela.text.new",NULL};
+  for(int i=0;sectionsToMapIn[i];i++)
+  {
+    amount+=sectionSizeOrZero(patch,sectionsToMapIn[i]);
+  }
+  //include their sizes so we can use ALTPLT/EXTPLT technique from ERESI/Elfsh
+  //(programs built with -fno-plt have no .plt, katanaPLT then copies nothing)
+  if(hasERS(targetBin,ERS_PLT))
+  {
+    char* tables[]={".got",".got.plt",".plt",NULL};
+    for(int i=0;tables[i];i++)
+    {
+      amount+=sectionSizeOrZero(targetBin,tables[i]);
+    }
+    for(int i=0;secondaryPLTSections[i];i++)
+    {
+      amount+=sectionSizeOrZero(targetBin,secondaryPLTSections[i]);
+    }
+  }
+  return amount;
+}
+
+//The address right after the executable's own mappings: the regions
+//contiguous with the first one that belong to the same file or are
+//anonymous (.bss). The small code model needs the patch near the
+//beginning of the binary
+//TODO: make sure this is scalable, that I've taken
+//all possibilities into account
+static addr_t findEndOfExecutable(int pid)
+{
+  MappedRegion* regions=NULL;
+  int numRegions=getMemoryMap(pid,&regions);
+  if(numRegions<1)
+  {
+    return 0;
+  }
+  int last=0;
+  while(last+1<numRegions && regions[last+1].low==regions[last].high &&
+        (!strcmp(regions[last+1].name,regions[0].name) ||
+         !strcmp(regions[last+1].name,PMAP_ANONYMOUS_NAME)))
+  {
+    last++;
+  }
+  addr_t end=regions[last].high;
+  free(regions);
+  return end;
 }
 
 void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
@@ -775,7 +743,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   {
     death("Cannot find malloc in the target program\n");
   }
-  setTargetTextStart(targetBin->textStart[IN_MEM]);
+  setTargetTextStart(targetBin->textStart);
 
   
   for(List* cuLi=diPatch->compilationUnits;cuLi;cuLi=cuLi->next)
@@ -792,69 +760,18 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   bringTargetToSafeState(targetBin,patch,pid);
 
   //reserve memory in a big block so that we'll have as much as we need
-  uint amount=0;
-  GElf_Shdr shdr;
-  char* sectionsToMapIn[]={".text.new",".rodata.new",".data.new",".rela.text.new",NULL};
-  for(int i=0;sectionsToMapIn[i];i++)
-  {
-    getShdr(getSectionByName(patch,sectionsToMapIn[i]),&shdr);
-    amount+=shdr.sh_size;
-  }
-  //include their sizes so we can use ALTPLT/EXTPLT technique from ERESI/Elfsh
-  //(programs built with -fno-plt have no .plt, katanaPLT then copies nothing)
-  if(targetBin->sectionIndices[ERS_PLT])
-  {
-    char* tables[]={".got",".got.plt",".plt"};
-    for(int i=0;i<sizeof(tables)/sizeof(tables[0]);i++)
-    {
-      amount+=sectionSizeOrZero(targetBin,tables[i]);
-    }
-    for(int i=0;secondaryPLTSections[i];i++)
-    {
-      amount+=sectionSizeOrZero(targetBin,secondaryPLTSections[i]);
-    }
-  }
-
-  #ifdef KATANA_X86_64_ARCH
-  addr_t desiredAddress=0;
-
-  //we need to request a memory address near the beginning
-  //of the binary to accomodate small code model
-  //TODO: make sure this is scalable, that I've taken
-  //all possibilities into account
-  MappedRegion* regions=0;
-  int numRegions=getMemoryMap(pid,&regions);
-  if(numRegions>=1)
-  {
-    //ask for the space right after the executable's own mappings:
-    //the regions contiguous with the first one that belong to the
-    //same file or are anonymous (.bss)
-    int last=0;
-    while(last+1<numRegions && regions[last+1].low==regions[last].high &&
-          (!strcmp(regions[last+1].name,regions[0].name) ||
-           !strcmp(regions[last+1].name,PMAP_ANONYMOUS_NAME)))
-    {
-      last++;
-    }
-    desiredAddress=regions[last].high;
-  }
-  #endif
-
-  #ifdef KATANA_X86_64_ARCH
-  addr_t receivedAddres=reserveFreeSpaceInTarget(amount,desiredAddress);
-  if(receivedAddres > 0xFFFFFFFF && patchedBin->textUsesSmallCodeModel)
+  addr_t reserved=reserveFreeSpaceInTarget(memoryNeeded(patch),findEndOfExecutable(pid));
+  if(reserved > 0xFFFFFFFF && patchedBin->textUsesSmallCodeModel)
   {
     //todo: if at first we don't succeed, try again
-    death("Needed to put new memory pages in the lower 32 bits of the address space and was unable to accomplish this");
+    death("Needed to put new memory pages in the lower 32 bits of the address space and was unable to accomplish this\n");
   }
-  #endif
-    
 
   //map in the entirety of .text.new
   patchTextAddr=copyInEntireSection(patch,".text.new",NULL);
 
   //map in entirety of .rodata.new
-  patchRodataAddr=copyInEntireSection(patch,".rodata.new",NULL);
+  copyInEntireSection(patch,".rodata.new",NULL);
 
   patchDataAddr=copyInEntireSection(patch,".data.new",NULL);
 
@@ -868,8 +785,8 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   for(List* cuLi=diPatch->compilationUnits;cuLi;cuLi=cuLi->next)
   {
     CompilationUnit* cu=cuLi->value;
-    printf("reading patch compilation unit %s\n",cu->name);
-        
+    logprintf(ELL_INFO_V1,ELS_PATCHAPPLY,"reading patch compilation unit %s\n",cu->name);
+
     //first patch variables
     VarInfo** vars=(VarInfo**) dictValues(cu->tv->globalVars);
     for(int i=0;vars[i];i++)
@@ -882,7 +799,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
     SubprogramInfo** subprograms=(SubprogramInfo**)dictValues(cu->subprograms);
     for(int i=0;subprograms[i];i++)
     {
-      applyFunctionPatch(subprograms[i],pid,targetBin,patch);
+      applyFunctionPatch(subprograms[i]);
     }
     free(subprograms);
   }
@@ -892,7 +809,7 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   logprintf(ELL_INFO_V1,ELS_PATCHAPPLY,"======Fixup Patch Relocations=======\n");
   fixupPatchRelocations(patch);
   logprintf(ELL_INFO_V1,ELS_PATCHAPPLY,"====================================\n");
-  patchRelTextAddr=copyInEntireSection(patch,".rela.text.new",NULL);
+  copyInEntireSection(patch,".rela.text.new",NULL);
 
   writeOutPatchedBin(false);
 
@@ -901,24 +818,11 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   //now perform relocations to our functions to give them a chance
   //of working
   Elf_Scn* relTextScn=getSectionByName(patchedBin,".rela.text.new");
-  Elf_Data* data=elf_getdata(relTextScn,NULL);
-  
-  RelocInfo reloc;
-  memset(&reloc,0,sizeof(reloc));
-  reloc.e=patchedBin;
-  reloc.scnIdx=elf_ndxscn(getSectionByName(patchedBin,".text.new"));
-  GElf_Rela rela;
-  int numRelocs=data->d_size/sizeof(ElfXX_Rela);
-  for(int i=0;i<numRelocs;i++)
+  int textScnIdx=elf_ndxscn(getSectionByName(patchedBin,".text.new"));
+  for(int i=0;i<countRelocations(relTextScn);i++)
   {
-    if(!gelf_getrela(data,i,&rela))
-    {
-      death("Failed to get relocation\n");
-    }
-    reloc.r_offset=rela.r_offset;
-    reloc.r_addend=rela.r_addend;
-    reloc.relocType=ELF64_R_TYPE(rela.r_info);//elf64 because it's GElf
-    reloc.symIdx=ELF64_R_SYM(rela.r_info);//elf64 because it's GElf
+    RelocInfo reloc=getRelocation(patchedBin,relTextScn,i);
+    reloc.scnIdx=textScnIdx;
     applyRelocation(&reloc,IN_MEM);//todo: on disk as well
   }
 
@@ -927,5 +831,5 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   endELF(patchedBin);
   cleanupDwarfVM();
   endPtrace(isFlag(EKCF_P_STOP_TARGET));
-  printf("hooray! completed application of patch successfully\n");
+  printf("Patch applied successfully\n");
 }

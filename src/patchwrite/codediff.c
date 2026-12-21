@@ -122,25 +122,9 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
   //sort both lists
   oldRelocations=sortList(oldRelocations,&cmpRelocs);
   newRelocations=sortList(newRelocations,&cmpRelocs);
-  //if -ffunction-sections is used, the function might have its own text section
-  Elf_Scn* textScn=NULL;
-  char buf[1024];
-  snprintf(buf,1024,".text.%s",patcheeFunc->name);
-  textScn=getSectionByName(oldBinary,buf);
-  if(!textScn)
-  {
-    textScn=getSectionByERS(oldBinary,ERS_TEXT);
-  }
-  assert(textScn);
+  Elf_Scn* textScn=getTextSectionForFunction(oldBinary,patcheeFunc->name);
   byte* textOld=getDataAtAbs(textScn,patcheeFunc->lowpc,IN_MEM);
-  //if -ffunction-sections is used, the function might have its own text section
-  snprintf(buf,1024,".text.%s",patcheeFunc->name);
-  textScn=getSectionByName(newBinary,buf);
-  if(!textScn)
-  {
-    textScn=getSectionByERS(newBinary,ERS_TEXT);
-  }
-  assert(textScn);
+  textScn=getTextSectionForFunction(newBinary,patchedFunc->name);
   byte* textNew=getDataAtAbs(textScn,patchedFunc->lowpc,IN_MEM);
   List* oldLi=oldRelocations;
   List* newLi=newRelocations;
@@ -201,22 +185,8 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
          symNew.st_shndx!=SHN_COMMON && symNew.st_shndx!=SHN_ABS)
       {
         //check sections for the symbols
-        Elf_Scn* scnOld=elf_getscn(oldBinary->e,symOld.st_shndx);
-        assert(scnOld);
-        Elf_Scn* scnNew=elf_getscn(newBinary->e,symNew.st_shndx);
-        assert(scnNew);
-        GElf_Shdr shdrOld;
-        GElf_Shdr shdrNew;
-        if(!gelf_getshdr(scnOld,&shdrOld))
-        {
-          death("gelf_getshdr failed\n");
-        }
-        if(!gelf_getshdr(scnNew,&shdrNew))
-        {
-          death("gelf_getshdr failed\n");
-        }
-        char* scnNameOld=getScnHdrString(oldBinary,shdrOld.sh_name);
-        scnNameNew=getScnHdrString(newBinary,shdrNew.sh_name);
+        char* scnNameOld=getSectionNameFromIdx(oldBinary,symOld.st_shndx);
+        scnNameNew=getSectionNameFromIdx(newBinary,symNew.st_shndx);
         if(strcmp(scnNameOld,scnNameNew))
         {
           retval=false;

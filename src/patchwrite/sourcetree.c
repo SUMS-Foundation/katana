@@ -61,17 +61,24 @@
 #include "util/path.h"
 #include "elfcmp.h"
 
+static ElfInfo* openObjectFile(char* path)
+{
+  ElfInfo* e=openELFFile(path);
+  if(!e)
+  {
+    death("Cannot open object file %s\n",path);
+  }
+  return e;
+}
+
 ElfInfo* getOriginalObject(ObjFileInfo* obj)
 {
-  ElfInfo* result=openELFFile(obj->pathToOriginal);
-  findELFSections(result);
-  return result;
+  return openObjectFile(obj->pathToOriginal);
 }
+
 ElfInfo* getModifiedObject(ObjFileInfo* obj)
 {
-  ElfInfo* result=openELFFile(obj->pathToModified);
-  findELFSections(result);
-  return result;
+  return openObjectFile(obj->pathToModified);
 }
 
 //returns non-zero for files ending in .o

@@ -85,7 +85,7 @@ int addStrtabEntry(ElfInfo* e, const char* str);
 int addShdrStrtabEntry(ElfInfo* e,char* str);
 
 //return index of entry in symbol table
-int addSymtabEntry(ElfInfo* e,Elf_Data* data,ElfXX_Sym* sym);
+int addSymtabEntry(ElfInfo* e,ElfXX_Sym* sym);
 
 int reindexSectionForPatch(ElfInfo* e,int scnIdx,ElfInfo* patch);
 

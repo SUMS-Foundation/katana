@@ -119,11 +119,9 @@ ElfInfo* getElfRepresentingProc(int pid)
   {
     logprintf(ELL_ERR,ELS_VERSION,"%s does not exist or permission is denied. Is this a GNU/Linux system or other unix system with a Plan-9 style /proc filesystem? If it is, then the process may have exited",execPath);
   }
-  ElfInfo* result=openELFFile(execPath);
   //todo: handle the case where the written elf file
   //is corrupted. Try to detect that
-  findELFSections(result);
-  return result;
+  return openELFFile(execPath);
 }
 
 char* createKatanaDirs(int pid,int version)

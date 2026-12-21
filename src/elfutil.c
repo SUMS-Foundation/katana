@@ -64,10 +64,7 @@ void* getDataAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
 {
   assert(scn);
   GElf_Shdr shdr;
-  if(!gelf_getshdr(scn,&shdr))
-  {
-    death("cannot get shdr for scn\n");
-  }
+  getShdr(scn,&shdr);
   uint offset=addr-(IN_MEM==type?shdr.sh_addr:shdr.sh_offset);
   Elf_Data* data=elf_getdata(scn,NULL);
   assert(data->d_size >= offset);
@@ -79,10 +76,7 @@ word_t getWordAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
   assert(scn);
   Elf_Data* data=elf_getdata(scn,NULL);
   GElf_Shdr shdr;
-  if(!gelf_getshdr(scn,&shdr))
-  {
-    death("cannot get shdr for scn\n");
-  }
+  getShdr(scn,&shdr);
   uint offset=addr-(IN_MEM==type?shdr.sh_addr:shdr.sh_offset);
   assert(data->d_size >= offset);//todo: shouldn't it actually be offset plus size of word?
                                  //doing that was causing oddness though
@@ -91,10 +85,7 @@ word_t getWordAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
 
 Elf_Data* getDataByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers)
 {
-  assert(e->sectionIndices[ers]);
-  Elf_Scn* scn=elf_getscn(e->e,e->sectionIndices[ers]);
-  assert(scn);
-  return elf_getdata(scn,NULL);
+  return elf_getdata(getSectionByERS(e,ers),NULL);
 }
 
 Elf_Scn* getSectionByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers)
@@ -107,27 +98,15 @@ Elf_Scn* getSectionByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers)
 
 void getShdrByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers,GElf_Shdr* shdr)
 {
-  assert(e->sectionIndices[ers]);
-  Elf_Scn* scn=elf_getscn(e->e,e->sectionIndices[ers]);
-  assert(scn);
-  if(!gelf_getshdr(scn,shdr))
-  {
-    death("Could not get shdr for section in getShdrByERS\n");
-  }
+  getShdr(getSectionByERS(e,ers),shdr);
 }
 
-Elf_Scn* getSectionByName(ElfInfo* e,char* name)
+Elf_Scn* getSectionByName(ElfInfo* e,const char* name)
 {
   assert(e->sectionHdrStrTblIdx);
   for(Elf_Scn* scn=elf_nextscn (e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
   {
-    GElf_Shdr shdr;
-    if(!gelf_getshdr(scn,&shdr))
-    {
-      death("cannot get shdr\n");
-    }
-    char* scnName=getScnHdrString(e,shdr.sh_name);
-    if(!strcmp(name,scnName))
+    if(!strcmp(name,getSectionName(e,scn)))
     {
       return scn;
     }
@@ -135,18 +114,26 @@ Elf_Scn* getSectionByName(ElfInfo* e,char* name)
   return NULL;
 }
 
-char* getSectionNameFromIdx(ElfInfo* e,int idx)
+Elf_Scn* getTextSectionForFunction(ElfInfo* e,const char* fnname)
 {
-  Elf_Scn* scn=elf_getscn(e->e,idx);
-  if(!scn)
-  {
-    return NULL;
-  }
+  char* name=formatString(".text.%s",fnname);
+  Elf_Scn* scn=getSectionByName(e,name);
+  free(name);
+  return scn?scn:getSectionByERS(e,ERS_TEXT);
+}
+
+char* getSectionName(ElfInfo* e,Elf_Scn* scn)
+{
   GElf_Shdr shdr;
-  gelf_getshdr(scn,&shdr);
+  getShdr(scn,&shdr);
   return getScnHdrString(e,shdr.sh_name);
 }
 
+char* getSectionNameFromIdx(ElfInfo* e,int idx)
+{
+  Elf_Scn* scn=elf_getscn(e->e,idx);
+  return scn?getSectionName(e,scn):NULL;
+}
 
 char* getString(ElfInfo* e,int idx)
 {
@@ -157,9 +144,7 @@ char* getString(ElfInfo* e,int idx)
 
 char* getDynString(ElfInfo* e,int idx)
 {
-  Elf_Scn* scn=getSectionByERS(e,ERS_DYNSTR);
-  Elf_Data* data=elf_getdata(scn,NULL);
-  return (char*)data->d_buf+idx;
+  return (char*)getDataByERS(e,ERS_DYNSTR)->d_buf+idx;
 }
 
 //idx should be the index in the section header string table, not the
@@ -180,7 +165,7 @@ void getShdr(Elf_Scn* scn,GElf_Shdr* shdr)
 {
   if(!gelf_getshdr(scn,shdr))
   {
-    death("gelf_getshdr failed\n");
+    death("Could not read a section header: %s\n",elf_errmsg(-1));
   }
 }
 

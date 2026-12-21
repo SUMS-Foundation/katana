@@ -70,23 +70,18 @@ typedef struct ElfInfo
   Elf* e;
   size_t sectionHdrStrTblIdx;
   size_t strTblIdx;
-  Elf_Data* textRelocData;
-  int textRelocCount;
   int sectionIndices[ERS_CNT];
-  int dataStart[ON_DISK+1];//indexed by ELF_STORAGE_TYPE
-  int textStart[ON_DISK+1];//indexed by ELF_STORAGE_TYPE
+  addr_t textStart;//address of .text in memory
   int fd;//file descriptor for elf file
   char* fname;//file name associated with descriptor. Not always set
   DwarfInfo* dwarfInfo;
   CallFrameInfo callFrameInfo;
   bool dataAllocatedByKatana;//used for memory management
   bool isPO;//is this elf object a patch object?
-  #ifdef KATANA_X86_64_ARCH
   //set true if text sections use a small code
   //model, requiring any relocations of text, data, rodata, etc
   //to be in the lower 32-bit address space of the program
   bool textUsesSmallCodeModel;
-  #endif
 } ElfInfo;
 
 
@@ -107,7 +102,6 @@ ElfInfo* duplicateElf(ElfInfo* e,char* outfname,bool flushToDisk,bool keepLayout
 //allowed a free reign. I don't quite understand why.
 //return true on success
 bool writeOutElf(ElfInfo* e,char* outfname,bool keepLayout);
-void findELFSections(ElfInfo* e);
 
 
 #endif

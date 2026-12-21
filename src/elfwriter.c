@@ -66,19 +66,6 @@
 //generating two patch objects
 static ElfInfo* patch=NULL;
 
-typedef struct
-{
-  Elf_Scn* scn;
-  Elf_Data* data;
-  //size_t allocatedSize;//bytes allocated for data->d_buf
-} ScnInProgress;
-
-//todo: what is this actually used for?
-static ScnInProgress scnInfo[ERS_CNT];
-
-
-
-
 //returns the offset into the section that the data was added at
 addr_t addDataToScn(Elf_Data* dataDest, const void* data,int size)
 {
@@ -124,10 +111,7 @@ void modifyScnData(Elf_Data* dataDest,word_t offset,void* data,int size)
 int addStrtabEntry(ElfInfo* e, const char* str)
 {
   Elf_Data* strtab_data=getDataByERS(e,ERS_STRTAB);
-  int len=strlen(str)+1;
-  addDataToScn(strtab_data,str,len);
-  elf_flagdata(strtab_data,ELF_C_SET,ELF_F_DIRTY);
-  return strtab_data->d_size-len;
+  return addDataToScn(strtab_data,str,strlen(str)+1);
 }
 
 //adds an entry to the section header string table, return its offset
@@ -135,201 +119,95 @@ int addShdrStrtabEntry(ElfInfo* e,char* str)
 {
   Elf_Scn* scn=elf_getscn(e->e,e->sectionHdrStrTblIdx);
   assert(scn);
-  Elf_Data* data=elf_getdata(scn,NULL);
-  int len=strlen(str)+1;
-  addDataToScn(data,str,len);
-  elf_flagdata(data,ELF_C_SET,ELF_F_DIRTY);
-  return data->d_size-len;
+  return addDataToScn(elf_getdata(scn,NULL),str,strlen(str)+1);
 }
 
 //return index of entry in symbol table
-int addSymtabEntry(ElfInfo* e,Elf_Data* data,ElfXX_Sym* sym)
+int addSymtabEntry(ElfInfo* e,ElfXX_Sym* sym)
 {
-  Elf_Data* symtab_data=getDataByERS(e,ERS_SYMTAB);
-  int len=sizeof(ElfXX_Sym);
-  addDataToScn(data,sym,len);
-  if(data==symtab_data)
-  {
-    e->symTabCount=data->d_size/len;
-  }
-  return (data->d_size-len)/len;
+  addr_t offset=addDataToScn(getDataByERS(e,ERS_SYMTAB),sym,sizeof(ElfXX_Sym));
+  int idx=offset/sizeof(ElfXX_Sym);
+  e->symTabCount=idx+1;
+  return idx;
 }
 
-void createSections(ElfInfo* e)
+//adds a symbol for the given section, returns its index
+static int addSectionSymbol(ElfInfo* e,Elf_Scn* scn)
 {
-  Elf* outelf=e->e;
-  e->dataAllocatedByKatana=true;
-  //first create the string table
-  Elf_Scn* strtab_scn=elf_newscn(outelf);
-  Elf_Data* strtab_data=elf_newdata(strtab_scn);
-  strtab_data->d_align=1;
-  strtab_data->d_buf=NULL;
-  strtab_data->d_off=0;
-  strtab_data->d_size=0;
-  strtab_data->d_version=EV_CURRENT;
-  scnInfo[ERS_STRTAB].scn=strtab_scn;
-  scnInfo[ERS_STRTAB].data=strtab_data;
-  e->sectionIndices[ERS_STRTAB]=elf_ndxscn(strtab_scn);
-  
-  ElfXX_Shdr* shdr;
-  shdr=elfxx_getshdr(strtab_scn);
-  shdr->sh_type=SHT_STRTAB;
-  shdr->sh_link=SHN_UNDEF;
-  shdr->sh_info=SHN_UNDEF;
-  shdr->sh_addralign=1;
-  shdr->sh_name=1;//first real entry in the string table
-
-  
-  
-  addStrtabEntry(e,"");//first entry in stringtab null so can have normal unnamed null section
-                     //todo: what is the purpose of this?
-  addStrtabEntry(e,".strtab");
-
-  //create the data section
-  //we use this for holding initializers for new variables or for new fields
-  //for existing variables. At present, for simplicity's sake, we have a full
-  //entry in here for data objects we are going to transform although in the future
-  //it might possible make sense to have a bss section for them so they don't take
-  //up too much space in the patch
-  Elf_Scn* scn=scnInfo[ERS_DATA].scn=elf_newscn(outelf);
-
-  Elf_Data* data=scnInfo[ERS_DATA].data=elf_newdata(scn);
-  data->d_align=1;
-  data->d_version=EV_CURRENT;
-  shdr=elfxx_getshdr(scn);
-  shdr->sh_type=SHT_PROGBITS;
-  shdr->sh_link=SHN_UNDEF;
-  shdr->sh_info=SHN_UNDEF;
-  shdr->sh_addralign=1;  //todo: should this be word-aligned? It seems
-                         //that it is in the ELF files I've examined,
-                         //but does it have to be?
-  shdr->sh_flags=SHF_WRITE;
-  shdr->sh_name=addStrtabEntry(e,".data.new");
-
-
-  //ordinary symtab
-  Elf_Scn* symtab_scn=elf_newscn(outelf);
-  Elf_Data* symtab_data=elf_newdata(symtab_scn);
-  symtab_data->d_align=1;
-  symtab_data->d_type=ELF_T_SYM;
-  symtab_data->d_buf=NULL;
-  symtab_data->d_off=0;
-  symtab_data->d_size=0;
-  symtab_data->d_version=EV_CURRENT;
-  scnInfo[ERS_SYMTAB].scn=symtab_scn;
-  scnInfo[ERS_SYMTAB].data=symtab_data;
-  e->sectionIndices[ERS_SYMTAB]=elf_ndxscn(symtab_scn);
-  
-  shdr=elfxx_getshdr(symtab_scn);
-  shdr->sh_type=SHT_SYMTAB;
-  shdr->sh_link=1;//index of string table
-  shdr->sh_info=0;//todo: p.1-13 of ELF format describes this,
-                          //but I don't quite understand it
-  shdr->sh_addralign=__WORDSIZE;
-  shdr->sh_entsize=sizeof(ElfXX_Sym);
-  shdr->sh_name=addStrtabEntry(e,".symtab");
-
-  //first symbol in symtab should be all zeros
   ElfXX_Sym sym;
   memset(&sym,0,sizeof(ElfXX_Sym));
-  addSymtabEntry(e,symtab_data,&sym);
-
-   //create the section for holding indices to symbols of unsafe
-  //functions that can't have activation frames during patching
-  scn=scnInfo[ERS_UNSAFE_FUNCTIONS].scn=elf_newscn(outelf);
-
-  data=scnInfo[ERS_UNSAFE_FUNCTIONS].data=elf_newdata(scn);
-  data->d_align=sizeof(idx_t);
-  data->d_version=EV_CURRENT;
-  shdr=elfxx_getshdr(scn);
-  shdr->sh_type=SHT_KATANA_UNSAFE_FUNCTIONS;
-  shdr->sh_link=elf_ndxscn(symtab_scn);
-  shdr->sh_info=SHN_UNDEF;
-  shdr->sh_addralign=1;  //todo: should this be word-aligned? It seems
-                         //that it is in the ELF files I've examined,
-                         //but does it have to be?
-  shdr->sh_name=addStrtabEntry(e,".unsafe_functions");
-
-  //text section for new functions
-  Elf_Scn* text_scn=elf_newscn(outelf);
-  Elf_Data* text_data=elf_newdata(text_scn);
-  text_data->d_align=1;
-  text_data->d_buf=NULL;
-                                       //will be allocced as needed
-  text_data->d_off=0;
-  text_data->d_size=0;
-  text_data->d_version=EV_CURRENT;
-  
-  shdr=elfxx_getshdr(text_scn);
-  shdr->sh_type=SHT_PROGBITS;
-  shdr->sh_link=0;
-  shdr->sh_info=0;
-  shdr->sh_addralign=1;//normally text is aligned, but we never actually execute from this section
-  shdr->sh_name=addStrtabEntry(e,".text.new");
-  shdr->sh_addr=0;//going to have to relocate anyway so no point in trying to keep the same address
-  shdr->sh_flags=SHF_EXECINSTR;
-  scnInfo[ERS_TEXT].scn=text_scn;
-  scnInfo[ERS_TEXT].data=text_data;
-
-  //rodata section for new strings, constants, etc
-  //(note that in many cases these may not actually be "new" ones,
-  //but unfortunately because .rodata is so unstructured, it can
-  //be difficult to determine what is needed and what is not
-  Elf_Scn* rodata_scn=elf_newscn(outelf);
-  Elf_Data* rodata_data=elf_newdata(rodata_scn);
-  rodata_data->d_align=1;
-  rodata_data->d_buf=NULL;
-  rodata_data->d_off=0;
-  rodata_data->d_size=0;
-  rodata_data->d_version=EV_CURRENT;
-  scnInfo[ERS_RODATA].scn=rodata_scn;
-  scnInfo[ERS_RODATA].data=rodata_data;
-  
-  shdr=elfxx_getshdr(rodata_scn);
-  shdr->sh_type=SHT_PROGBITS;
-  shdr->sh_link=0;
-  shdr->sh_info=0;
-  shdr->sh_addralign=1;//normally text is aligned, but we never actually execute from this section
-  shdr->sh_flags=0;
-  shdr->sh_name=addStrtabEntry(e,".rodata.new");
-
-  //rela.text.new
-  Elf_Scn* rela_text_scn=elf_newscn(outelf);
-  Elf_Data* rela_text_data=elf_newdata(rela_text_scn);
-  rela_text_data->d_align=1;
-  rela_text_data->d_buf=NULL;
-  rela_text_data->d_off=0;
-  rela_text_data->d_size=0;
-  rela_text_data->d_version=EV_CURRENT;
-  rela_text_data->d_type=ELF_T_RELA;
-  scnInfo[ERS_RELA_TEXT].scn=rela_text_scn;
-  scnInfo[ERS_RELA_TEXT].data=rela_text_data;
-  shdr=elfxx_getshdr(rela_text_scn);
-  shdr->sh_type=SHT_RELA;
-  shdr->sh_link=elf_ndxscn(symtab_scn);
-  shdr->sh_info=elf_ndxscn(text_scn);
-  shdr->sh_addralign=__WORDSIZE;
-  shdr->sh_name=addStrtabEntry(e,".rela.text.new");
-
-  //write symbols for sections
+  sym.st_name=elfxx_getshdr(scn)->sh_name;
   sym.st_info=ELFXX_ST_INFO(STB_LOCAL,STT_SECTION);
-  for(int i=0;i<ERS_CNT;i++)
+  sym.st_shndx=elf_ndxscn(scn);
+  return addSymtabEntry(e,&sym);
+}
+
+//The sections every patch object starts with, in file order. The string
+//table comes first because adding any section needs it
+static const struct
+{
+  E_RECOGNIZED_SECTION ers;
+  char* name;
+  word_t type;
+  word_t flags;
+  word_t align;
+  word_t entsize;
+  Elf_Type dataType;
+} patchSections[]=
+{
+  {ERS_STRTAB,".strtab",SHT_STRTAB,0,1,0,ELF_T_BYTE},
+  //initializers for new variables and new fields, and full entries for
+  //the variables to transform
+  {ERS_DATA,".data.new",SHT_PROGBITS,SHF_WRITE,1,0,ELF_T_BYTE},
+  {ERS_SYMTAB,".symtab",SHT_SYMTAB,0,sizeof(word_t),sizeof(ElfXX_Sym),ELF_T_SYM},
+  //symbol indices of the functions that must not have activation frames
+  //during patching
+  {ERS_UNSAFE_FUNCTIONS,".unsafe_functions",SHT_KATANA_UNSAFE_FUNCTIONS,0,sizeof(idx_t),0,ELF_T_BYTE},
+  //never executed from here, so it needs no alignment
+  {ERS_TEXT,".text.new",SHT_PROGBITS,SHF_EXECINSTR,1,0,ELF_T_BYTE},
+  //strings and constants. Many of them may not be new, .rodata has too
+  //little structure to tell
+  {ERS_RODATA,".rodata.new",SHT_PROGBITS,0,1,0,ELF_T_BYTE},
+  {ERS_RELA_TEXT,".rela.text.new",SHT_RELA,0,sizeof(word_t),sizeof(ElfXX_Rela),ELF_T_RELA},
+};
+#define NUM_PATCH_SECTIONS (sizeof(patchSections)/sizeof(patchSections[0]))
+
+static void createSections(ElfInfo* e)
+{
+  e->dataAllocatedByKatana=true;
+  for(int i=0;i<NUM_PATCH_SECTIONS;i++)
   {
-    if(scnInfo[i].scn)
+    Elf_Scn* scn=elf_newscn(e->e);
+    Elf_Data* data=elf_newdata(scn);
+    data->d_align=patchSections[i].align;
+    data->d_type=patchSections[i].dataType;
+    data->d_version=EV_CURRENT;
+    e->sectionIndices[patchSections[i].ers]=elf_ndxscn(scn);
+    if(ERS_STRTAB==patchSections[i].ers)
     {
-      sym.st_name=elfxx_getshdr(scnInfo[i].scn)->sh_name;
-      sym.st_shndx=elf_ndxscn(scnInfo[i].scn);
-      addSymtabEntry(e,symtab_data,&sym);
+      addStrtabEntry(e,"");//offset 0 means no name
     }
+    ElfXX_Shdr* shdr=elfxx_getshdr(scn);
+    shdr->sh_name=addStrtabEntry(e,patchSections[i].name);
+    shdr->sh_type=patchSections[i].type;
+    shdr->sh_flags=patchSections[i].flags;
+    shdr->sh_addralign=patchSections[i].align;
+    shdr->sh_entsize=patchSections[i].entsize;
   }
+  int symtabIdx=e->sectionIndices[ERS_SYMTAB];
+  elfxx_getshdr(getSectionByERS(e,ERS_SYMTAB))->sh_link=e->sectionIndices[ERS_STRTAB];
+  elfxx_getshdr(getSectionByERS(e,ERS_UNSAFE_FUNCTIONS))->sh_link=symtabIdx;
+  ElfXX_Shdr* relaShdr=elfxx_getshdr(getSectionByERS(e,ERS_RELA_TEXT));
+  relaShdr->sh_link=symtabIdx;
+  relaShdr->sh_info=e->sectionIndices[ERS_TEXT];
 
-
-  //fill in some info about the sections we added
-  e->sectionIndices[ERS_TEXT]=elf_ndxscn(text_scn);
-  e->sectionIndices[ERS_RODATA]=elf_ndxscn(rodata_scn);
-  e->sectionIndices[ERS_RELA_TEXT]=elf_ndxscn(rela_text_scn);
-  e->sectionIndices[ERS_DATA]=elf_ndxscn(scnInfo[ERS_DATA].scn);
-  e->sectionIndices[ERS_UNSAFE_FUNCTIONS]=elf_ndxscn(scnInfo[ERS_UNSAFE_FUNCTIONS].scn);
+  ElfXX_Sym undefinedSym;//the first symbol is all zeros
+  memset(&undefinedSym,0,sizeof(ElfXX_Sym));
+  addSymtabEntry(e,&undefinedSym);
+  for(int i=0;i<NUM_PATCH_SECTIONS;i++)
+  {
+    addSectionSymbol(e,getSectionByERS(e,patchSections[i].ers));
+  }
 }
 
 //Must be called before any other routines for each patch object to
@@ -376,7 +254,7 @@ ElfInfo* startPatchElf(FILE* file,char* filename)
   ehdr->e_version=EV_CURRENT;
 
   createSections(patch);
-  ehdr->e_shstrndx=elf_ndxscn(getSectionByERS(patch,ERS_STRTAB));//set strtab in elf header
+  ehdr->e_shstrndx=patch->sectionIndices[ERS_STRTAB];
   //todo: perhaps the two string tables should be separate. ELF
   //normally does this, but using only the one has worked ok for me so
   //far. I should look into it.
@@ -384,7 +262,7 @@ ElfInfo* startPatchElf(FILE* file,char* filename)
   return patch;
 }
 
-void finalizeDataSize(ElfInfo* e,Elf_Scn* scn,Elf_Data* data)
+static void finalizeDataSize(ElfInfo* e,Elf_Scn* scn,Elf_Data* data)
 {
   ElfXX_Shdr* shdr=elfxx_getshdr(scn);
   shdr->sh_size=data->d_size;
@@ -395,8 +273,6 @@ void finalizeDataSize(ElfInfo* e,Elf_Scn* scn,Elf_Data* data)
   }
   logprintf(ELL_INFO_V3,ELS_ELFWRITE,"finalizing data size to 0x%x for section with name %s(%i)\n",shdr->sh_size,getScnHdrString(e,shdr->sh_name),shdr->sh_name);
 }
-
-
 
 static void dieFromOverlap(ElfInfo* e,char* where,ElfXX_Shdr* first,ElfXX_Shdr* second)
 {
@@ -441,65 +317,58 @@ static void checkForOverlaps(ElfInfo* e)
   }
 }
 
-void finalizeDataSizes(ElfInfo* e)
+//prepare a modified elf object for writing
+void finalizeModifiedElf(ElfInfo* e)
 {
-
   for(Elf_Scn* scn=elf_nextscn(e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
   {
-    Elf_Data* data=elf_getdata(scn,NULL);
-    finalizeDataSize(e,scn,data);
+    finalizeDataSize(e,scn,elf_getdata(scn,NULL));
   }
   //todo: do a second pass and make all the layouts come out right.
   checkForOverlaps(e);
 }
-
-//prepare a modified elf object for writing
-void finalizeModifiedElf(ElfInfo* e)
-{
-  finalizeDataSizes(e);
-}
-
-
 
 int reindexSectionForPatch(ElfInfo* e,int scnIdx,ElfInfo* patch)
 {
   char* scnName=getSectionNameFromIdx(e,scnIdx);
   if(!strcmp(".rodata",scnName))
   {
-    return elf_ndxscn(getSectionByERS(patch,ERS_RODATA));
+    return patch->sectionIndices[ERS_RODATA];
   }
-  else
+  Elf_Scn* patchScn=getSectionByName(patch,scnName);
+  if(!patchScn)
   {
-    //perhaps we have a section with that name
-    Elf_Scn* patchScn=getSectionByName(patch,scnName);
-    if(!patchScn)
-    {
-      //ok, we have to create a section with that name
-      //just so we can refer to it with a symbol
-      //so that it can get reindexed to the appropriate section
-      //in the original binary when we apply the patch
-      Elf_Scn* scn=elf_getscn(e->e,scnIdx);
-      GElf_Shdr shdr;
-      getShdr(scn,&shdr);
-      patchScn=elf_newscn(patch->e);
-      elf_newdata(patchScn);//libelf seems to get pissy if a section doesn't have any data, I'm not quite sure why
-      ElfXX_Shdr* patchShdr=elfxx_getshdr(patchScn);
-      patchShdr->sh_type=shdr.sh_type;
-      patchShdr->sh_link=shdr.sh_link;
-      patchShdr->sh_info=shdr.sh_info;
-      patchShdr->sh_addralign=shdr.sh_addralign;
-      patchShdr->sh_name=addStrtabEntry(patch,scnName);
-      //need to add a symbol for this section
-      ElfXX_Sym sym;
-      memset(&sym,0,sizeof(ElfXX_Sym));
-      sym.st_info=ELFXX_ST_INFO(STB_LOCAL,STT_SECTION);
-      sym.st_name=patchShdr->sh_name;
-      sym.st_shndx=elf_ndxscn(patchScn);
-      addSymtabEntry(patch,getDataByERS(patch,ERS_SYMTAB),&sym);
-      
-    }
-    return elf_ndxscn(patchScn);
+    //create an empty section with that name, only so that a symbol can
+    //refer to it and get reindexed to the section in the original
+    //binary when the patch is applied
+    GElf_Shdr shdr;
+    getShdr(elf_getscn(e->e,scnIdx),&shdr);
+    patchScn=elf_newscn(patch->e);
+    elf_newdata(patchScn);//libelf cannot write a section without data
+    ElfXX_Shdr* patchShdr=elfxx_getshdr(patchScn);
+    patchShdr->sh_type=shdr.sh_type;
+    patchShdr->sh_link=shdr.sh_link;
+    patchShdr->sh_info=shdr.sh_info;
+    patchShdr->sh_addralign=shdr.sh_addralign;
+    patchShdr->sh_name=addStrtabEntry(patch,scnName);
+    addSectionSymbol(patch,patchScn);
   }
+  return elf_ndxscn(patchScn);
+}
+
+//returns the index of the symbol for the given section
+static int findSectionSymbol(ElfInfo* e,Elf_Scn* scn)
+{
+  ElfXX_Sym* syms=getDataByERS(e,ERS_SYMTAB)->d_buf;
+  int scnIdx=elf_ndxscn(scn);
+  for(int i=0;i<e->symTabCount;i++)
+  {
+    if(STT_SECTION==ELFXX_ST_TYPE(syms[i].st_info) && scnIdx==syms[i].st_shndx)
+    {
+      return i;
+    }
+  }
+  death("Section %i of the patch has no symbol\n",scnIdx);
   return STN_UNDEF;
 }
 
@@ -508,64 +377,30 @@ int dwarfWriteSectionCallback(const char* name,int size,Dwarf_Unsigned type,
                               Dwarf_Unsigned info,Dwarf_Unsigned* sectNameIdx,
                               void* user_data, int* error)
 {
-  ElfInfo* e=patch;
-  //look through all the sections for one which matches to
-  //see if we've already created this section
-  Elf_Scn* scn=elf_nextscn(e->e,NULL);
-  int nameLen=strlen(name);
-  Elf_Data* symtab_data=getDataByERS(e,ERS_SYMTAB);
-  Elf_Data* strtab_data=getDataByERS(e,ERS_STRTAB);
-  for(;scn;scn=elf_nextscn(e->e,scn))
+  *error=0;
+  //libdwarf asks for the same section more than once
+  Elf_Scn* scn=getSectionByName(patch,name);
+  if(scn)
   {
-    ElfXX_Shdr* shdr=elfxx_getshdr(scn);
-    if(!strncmp(strtab_data->d_buf+shdr->sh_name,name,nameLen))
-    {
-      //ok, we found the section we want, now have to find its symbol
-      int symtabSize=symtab_data->d_size;
-      for(int i=0;i<symtabSize/sizeof(ElfXX_Sym);i++)
-      {
-        ElfXX_Sym* sym=(ElfXX_Sym*)(symtab_data->d_buf+i*sizeof(ElfXX_Sym));
-        int idx=elf_ndxscn(scn);
-        if(STT_SECTION==ELFXX_ST_TYPE(sym->st_info) && idx==sym->st_shndx)
-        {
-          *sectNameIdx=i;
-          return idx;
-        }
-      }
-      fprintf(stderr,"finding existing section for %s\n",name);
-      death("found section already existing but had no symbol, this should be impossible\n");
-    }
+    *sectNameIdx=findSectionSymbol(patch,scn);
+    return elf_ndxscn(scn);
   }
 
-  //section doesn't already exist, create it
- 
-  //todo: write this section
-  scn=elf_newscn(e->e);
+  scn=elf_newscn(patch->e);
   ElfXX_Shdr* shdr=elfxx_getshdr(scn);
-  shdr->sh_name=addStrtabEntry(e,name);
+  shdr->sh_name=addStrtabEntry(patch,name);
   shdr->sh_type=type;
   shdr->sh_flags=flags;
   shdr->sh_size=size;
   shdr->sh_entsize=1; //todo: find some way to actually set this intelligently
-  shdr->sh_link=link;
-  if(0==link && SHT_REL==type)
-  {
-    //make symtab the link
-    shdr->sh_link=elf_ndxscn(getSectionByERS(e,ERS_SYMTAB));
-  }
+  shdr->sh_link=(0==link && SHT_REL==type)?patch->sectionIndices[ERS_SYMTAB]:link;
   shdr->sh_info=info;
-  ElfXX_Sym sym;
-  sym.st_name=shdr->sh_name;
-  sym.st_value=0;//don't yet know where this symbol will end up. todo: fix this, so relocations can theoretically be done
-  sym.st_size=0;
-  sym.st_info=ELFXX_ST_INFO(STB_LOCAL,STT_SECTION);
-  sym.st_other=0;
-  sym.st_shndx=elf_ndxscn(scn);
   if(!strcmp(".debug_info",name))
   {
-    e->sectionIndices[ERS_DEBUG_INFO]=elf_ndxscn(scn);
+    patch->sectionIndices[ERS_DEBUG_INFO]=elf_ndxscn(scn);
   }
-  *sectNameIdx=addSymtabEntry(patch,symtab_data,&sym);
-  *error=0;
-  return sym.st_shndx;
+  //todo: the symbol has no value, because we don't yet know where the
+  //section will end up
+  *sectNameIdx=addSectionSymbol(patch,scn);
+  return elf_ndxscn(scn);
 }

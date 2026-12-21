@@ -128,7 +128,7 @@ idx_t addSymbolFromBinaryToPatch(ElfInfo* binary,idx_t symIdx)
   int reindex=findSymbol(patch,&gsym,patch,false);
   if(SHN_UNDEF==reindex)
   {
-    reindex=addSymtabEntry(patch,getDataByERS(patch,ERS_SYMTAB),&sym);
+    reindex=addSymtabEntry(patch,&sym);
   }
   return reindex;
 }
@@ -138,53 +138,32 @@ void writeRelocationsInRange(addr_t lowpc,addr_t highpc,Elf_Scn* scn,
                              addr_t segmentBase,ElfInfo* binary)
 {
   List* relocs=getRelocationItemsInRange(binary,scn,lowpc,highpc);
-  List* li=relocs;
-  idx_t rodataScnIdx=elf_ndxscn(getSectionByERS(binary,ERS_RODATA));//for special handling of rodata because lump rodata from several binaries into one section
-  for(;li;li=li->next)
+  idx_t rodataScnIdx=binary->sectionIndices[ERS_RODATA];
+  for(List* li=relocs;li;li=li->next)
   {
     //we always use RELA rather than REL in the patch file
     //because having the addend recorded makes some
     //things much easier to work with
-    ElfXX_Rela rela;//what we actually write to the file
     RelocInfo* reloc=li->value;
     //todo: we insert symbols so that the relocations
     //will be valid, but we need to make sure we don't insert
     //a single symbol too many times, it wastes space
-    int symIdx=reloc->symIdx;
-    idx_t reindex=addSymbolFromBinaryToPatch(binary,symIdx);
-    
-    //now look at the relocation itself
-    byte type=reloc->relocType;
-    rela.r_offset=reloc->r_offset;
-    //now rebase the offset based on where in the data this text is going
-    GElf_Shdr shdr;
-    gelf_getshdr(scn,&shdr);
-    
-    //note: this relies on our current incorrect usage of the offset field
-    //for bookkeeping
-    //todo: don't do that
-    addr_t newRelOffset=rela.r_offset-lowpc+segmentBase;
+    idx_t reindex=addSymbolFromBinaryToPatch(binary,reloc->symIdx);
 
-    rela.r_info=ELFXX_R_INFO(reindex,type);
+    ElfXX_Rela rela;//what we actually write to the file
+    rela.r_offset=reloc->r_offset-lowpc+segmentBase;
+    rela.r_info=ELFXX_R_INFO(reindex,reloc->relocType);
     rela.r_addend=reloc->r_addend;
 
-
-    //special handling for rodata, because each object has its own rodata
-    //and we're no lumping them all together, we have to increase the addend
-    //to fit where rodata actually goes
+    //the patch holds the .rodata sections of all objects one after the
+    //other, so skip the ones before that of this object
     GElf_Sym sym;
-    if(!gelf_getsym(getDataByERS(binary,ERS_SYMTAB),symIdx,&sym))
-    {death("gelf_getsym failed in writeRelocationsInRange\n");}
-    if(sym.st_shndx==rodataScnIdx)
+    getSymbol(binary,reloc->symIdx,&sym);
+    if(rodataScnIdx && sym.st_shndx==rodataScnIdx)
     {
-      rela.r_addend+=rodataOffset;//increase it by the amount we're up to
-
+      rela.r_addend+=rodataOffset;
     }
-    //end special handling for rodata
-
- 
-    rela.r_offset=newRelOffset;
-    logprintf(ELL_INFO_V4,ELS_RELOCATION,"adding reloc for offset 0x%x\n",rela.r_offset);
+    logprintf(ELL_INFO_V4,ELS_RELOCATION,"adding reloc for offset 0x%zx\n",(size_t)rela.r_offset);
     addDataToScn(getDataByERS(patch,ERS_RELA_TEXT),&rela,sizeof(ElfXX_Rela));
   }
   deleteList(relocs,free);
@@ -194,7 +173,7 @@ void writeRelocationsInRange(addr_t lowpc,addr_t highpc,Elf_Scn* scn,
 void writeVarToData(VarInfo* var)
 {
   //todo: store address within var?
-  int symIdx=getSymtabIdx(newBinary,var->name,0);//todo: this will not
+  int symIdx=getSymtabIdx(newBinary,var->name);//todo: this will not
                                                  //work for
                                                  //local/static vars
   if(STN_UNDEF==symIdx)
@@ -203,8 +182,7 @@ void writeVarToData(VarInfo* var)
   getSymbol(newBinary,symIdx,&sym);
   Elf_Scn* scn=elf_getscn(newBinary->e,sym.st_shndx);
   GElf_Shdr shdr;
-  if(!gelf_getshdr(scn,&shdr))
-  {death("gelf_shdr failed\n");}
+  getShdr(scn,&shdr);
   byte* data=NULL;
   bool freeData=false;
   if(shdr.sh_type==SHT_PROGBITS)
@@ -230,15 +208,14 @@ void writeVarToData(VarInfo* var)
   ElfXX_Sym symNew=gelfSymToNativeSym(sym);
   symNew.st_name=addStrtabEntry(patch,var->name);
   symNew.st_value=addr;//will get relocated later once the data section in the patch has a fixed address
-  symNew.st_shndx=elf_ndxscn(getSectionByERS(patch,ERS_DATA));
-  addSymtabEntry(patch,getDataByERS(patch,ERS_SYMTAB),&symNew);
+  symNew.st_shndx=patch->sectionIndices[ERS_DATA];
+  addSymtabEntry(patch,&symNew);
 }
 
 //takes a list of var transformations and actually constructs the ELF sections
 void writeVarTransforms(List* varTrans)
 {
-  List* li=varTrans;
-  for(;li;li=li->next)
+  for(List* li=varTrans;li;li=li->next)
   {
     VarTransformation* vt=li->value;
     writeVarToDwarf(dbg,vt->var,vt->cu,false);
@@ -248,19 +225,6 @@ void writeVarTransforms(List* varTrans)
       writeTransformationToDwarf(dbg,vt->transform);
       logprintf(ELL_INFO_V2,ELS_PATCHWRITE,"writing transformation for var %s\n",vt->var->name);
     }
-    /*
-    //create the symbol entry
-    //this means first creating the string table entry
-    int strIdx=addStrtabEntry(vt->var->name);
-    ElfXX_Sym sym;
-    sym.st_name=strIdx;
-    sym.st_value=0;//don't know yet where this symbol is going to end up
-    sym.st_size=vt->var->type->length;
-    //todo: support local, weak, etc symbols
-    sym.st_info=ELFXX_ST_INFO(STB_GLOBAL,STT_OBJECT);
-    sym.st_other=0;
-    sym.st_shndx=0;//no special section this is related to;
-    addSymtabEntry(patch_syms_rel_data,&sym);*/
   }
 }
 
@@ -280,6 +244,54 @@ void writeNewVarsForCU(CompilationUnit* cuOld,CompilationUnit* cuNew)
     }
   }
   free(patchVars);
+}
+
+static bool isInRealSection(GElf_Sym* sym)
+{
+  return SHN_UNDEF!=sym->st_shndx && SHN_COMMON!=sym->st_shndx && SHN_ABS!=sym->st_shndx;
+}
+
+//does the variable, whose type is the same in both versions, start with
+//a different value?
+static bool initializerChanged(VarInfo* var,CompilationUnit* cuOld,CompilationUnit* cuNew)
+{
+  idx_t symIdxOld=getSymtabIdx(cuOld->elf,var->name);
+  idx_t symIdxNew=getSymtabIdx(cuNew->elf,var->name);
+  if(STN_UNDEF==symIdxOld && STN_UNDEF==symIdxNew)
+  {
+    return false;
+  }
+  if(STN_UNDEF==symIdxOld || STN_UNDEF==symIdxNew)
+  {
+    //todo: what do we actually want to do here
+    logprintf(ELL_WARN,ELS_DWARFTYPES,"In one version of %s, variable %s does not have a symbol. Ignoring this, may not be what you want\n",cuNew->name,var->name);
+    return false;
+  }
+  GElf_Sym symOld;
+  GElf_Sym symNew;
+  getSymbol(cuOld->elf,symIdxOld,&symOld);
+  getSymbol(cuNew->elf,symIdxNew,&symNew);
+  if(!isInRealSection(&symOld) || !isInRealSection(&symNew))
+  {
+    //todo: handle SHN_ABS properly
+    if(symOld.st_shndx!=symNew.st_shndx)
+    {
+      death("variables that move to another section are not supported yet\n");
+    }
+    return false;
+  }
+  Elf_Scn* scnOld=elf_getscn(cuOld->elf->e,symOld.st_shndx);
+  Elf_Scn* scnNew=elf_getscn(cuNew->elf->e,symNew.st_shndx);
+  GElf_Shdr shdrOld;
+  GElf_Shdr shdrNew;
+  getShdr(scnOld,&shdrOld);
+  getShdr(scnNew,&shdrNew);
+  if(SHT_NOBITS==shdrOld.sh_type || SHT_NOBITS==shdrNew.sh_type)
+  {
+    return shdrOld.sh_type!=shdrNew.sh_type;
+  }
+  return 0!=memcmp(getDataAtAbs(scnOld,symOld.st_value,IN_MEM),
+                   getDataAtAbs(scnNew,symNew.st_value,IN_MEM),var->type->length);
 }
 
 //returns a list of type VarTransformation
@@ -303,103 +315,29 @@ List* getTypeTransformationInfoForCU(CompilationUnit* cuOld,CompilationUnit* cuN
     }
     TypeInfo* ti1=var->type;
     TypeInfo* ti2=patchedVar->type;
-    bool needsTransform=false;
-
-    if(ti1->transformer)
+    bool needsTransform=true;
+    //todo: should have some sort of caching for types we've already
+    //determined to be equal
+    if(!ti1->transformer && compareTypesAndGenTransforms(ti1,ti2))
     {
-      needsTransform=true;
+      needsTransform=false;
+      if(initializerChanged(var,cuOld,cuNew))
+      {
+        if(TT_CONST==ti1->type)
+        {
+          //we can copy over the data with impunity,
+          //the target shouldn't have changed it
+          needsTransform=true;
+        }
+        else
+        {
+          logprintf(ELL_WARN,ELS_DWARFTYPES,"Variable %s (in %s) has a different initializer between versions. Doing nothing about this, but this may not be what you want\n",var->name,cuNew->name);
+        }
+      }
     }
-    else
+    else if(!ti1->transformer)
     {
-      //todo: should have some sort of caching for types we've already
-      //determined to be equal
-      if(!compareTypesAndGenTransforms(ti1,ti2))
-      {
-        if(!ti1->transformer)
-        {
-          //todo: may not want to actually abort, may just want to issue
-          //an error
-          fprintf(stderr,"Error, cannot generate type transformation for variable %s\n",var->name);
-          fflush(stderr);
-          abort();
-        }
-        logprintf(ELL_INFO_V1,ELS_TYPEDIFF,"generated type transformation for type %s\n",ti1->name);
-        needsTransform=true;
-      }
-      else
-      {
-        //todo: this is ugly separate out into its own function
-        
-        //what if the initializers for the variables have changed
-        idx_t symIdxOld=getSymtabIdx(cuOld->elf,var->name,0);
-        idx_t symIdxNew=getSymtabIdx(cuNew->elf,var->name,0);
-        if(symIdxOld!=STN_UNDEF && symIdxNew!=STN_UNDEF)
-        {       
-          //check to see if its initializer has changed
-          GElf_Sym symOld;
-          GElf_Sym symNew;
-          getSymbol(cuOld->elf,symIdxOld,&symOld);
-          getSymbol(cuNew->elf,symIdxNew,&symNew);
-          if(symOld.st_shndx!=SHN_COMMON && symOld.st_shndx!=SHN_UNDEF &&
-             symNew.st_shndx!=SHN_COMMON && symNew.st_shndx!=SHN_UNDEF &&
-             symNew.st_shndx!=SHN_ABS && symOld.st_shndx!=SHN_ABS)
-          {
-            GElf_Shdr shdrOld;
-            GElf_Shdr shdrNew;
-            Elf_Scn* scnOld=elf_getscn(cuOld->elf->e,symOld.st_shndx);
-            Elf_Scn* scnNew=elf_getscn(cuNew->elf->e,symNew.st_shndx);
-            getShdr(scnOld,&shdrOld);
-            getShdr(scnNew,&shdrNew);
-            if(shdrOld.sh_type!=SHT_NOBITS && shdrNew.sh_type!=SHT_NOBITS)
-            {
-              byte* initializerOld=getDataAtAbs(scnOld,
-                                              symOld.st_value,IN_MEM);
-              byte* initializerNew=getDataAtAbs(scnNew,
-                                              symNew.st_value,IN_MEM);
-              if(memcmp(initializerOld,initializerNew,ti1->length))
-              {
-                logprintf(ELL_INFO_V1,ELS_TYPEDIFF,"Initializer changed for var %s of type %s\n",var->name,ti1->name);
-                if(TT_CONST==ti1->type)
-                {
-                  //we can copy over the data with impunity,
-                  //the target shouldn't have changed it
-                  needsTransform=true;
-                }
-                else
-                {
-                  logprintf(ELL_WARN,ELS_DWARFTYPES,"Variable %s (in %s) has a different initializer between versions. Doing nothing about this, but this may not be what you want\n",var->name,cuNew->name);
-                }
-              }
-            }
-            else if(shdrOld.sh_type!=shdrNew.sh_type)
-            {
-              if(TT_CONST==ti1->type)
-              {
-                //we can copy over the data with impunity,
-                //the target shouldn't have changed it
-                needsTransform=true;
-              }
-              else
-              {
-                logprintf(ELL_WARN,ELS_DWARFTYPES,"Variable %s (in %s) has a different initializer between versions. Doing nothing about this, but this may not be what you want\n",var->name,cuNew->name);
-              }
-            }
-          }
-          else if(symOld.st_shndx!=symNew.st_shndx)
-          {
-            death("variables that move to another section are not supported yet\n");
-            //todo: what if just one is undefined/common?
-          }
-            //todo: handle SHN_ABS properly
-        }
-        else if((symIdxNew==STN_UNDEF && symIdxOld!=STN_UNDEF) ||
-                (symIdxNew!=STN_UNDEF && symIdxOld==STN_UNDEF))
-        {
-          //todo: what do we actually want to do here
-          logprintf(ELL_WARN,ELS_DWARFTYPES,"In one version of %s, variable %s does not have a symbol. Ignoring this, may not be what you want\n",cuNew->name,var->name);
-        }
-        
-      }
+      death("Cannot generate a type transformation for variable %s\n",var->name);
     }
     if(needsTransform)
     {
@@ -413,23 +351,10 @@ List* getTypeTransformationInfoForCU(CompilationUnit* cuOld,CompilationUnit* cuN
       //be changed by initializer only
       if(TT_CONST!=vt->var->type->type)
       {
-        vt->transform=var->type->transformer;
-        if(!vt->transform)
-        {
-          death("the transformation info for that variable doesn't exist!\n");
-        }
-
+        vt->transform=ti1->transformer;
       }
       li->value=vt;
-      if(varTransHead)
-      {
-        varTransTail->next=li;
-      }
-      else
-      {
-        varTransHead=li;
-      }
-      varTransTail=li;
+      listAppend(&varTransHead,&varTransTail,li);
     }
   }
   free(vars1);
@@ -438,7 +363,7 @@ List* getTypeTransformationInfoForCU(CompilationUnit* cuOld,CompilationUnit* cuN
 
 void addUnsafeSubprogram(SubprogramInfo* sub)
 {
-  idx_t symIdx=getSymtabIdx(sub->cu->elf,sub->name,0);
+  idx_t symIdx=getSymtabIdx(sub->cu->elf,sub->name);
   idx_t symIdxInPatch=addSymbolFromBinaryToPatch(sub->cu->elf,symIdx);
   addDataToScn(getDataByERS(patch,ERS_UNSAFE_FUNCTIONS),&symIdxInPatch,sizeof(idx_t));
 }
@@ -447,23 +372,13 @@ void addUnsafeSubprogram(SubprogramInfo* sub)
 addr_t writeFuncToPatchText(SubprogramInfo* func,CompilationUnit* cu,idx_t* outSymIdx)
 {
   int len=func->highpc-func->lowpc;
-  Elf_Scn* textScn=getSectionByERS(patch,ERS_TEXT);
   Elf_Data* textData=getDataByERS(patch,ERS_TEXT);
   GElf_Shdr shdr;
-  gelf_getshdr(textScn,&shdr);
+  getShdrByERS(patch,ERS_TEXT,&shdr);
   
-  Elf_Scn* textScnPatched=NULL;
-  char buf[1024];
-  snprintf(buf,1024,".text.%s",func->name);
-  textScnPatched=getSectionByName(cu->elf,buf);
-  if(!textScnPatched)
-  {
-    textScnPatched=getSectionByERS(cu->elf,ERS_TEXT);
-  }
-  assert(textScnPatched);
+  Elf_Scn* textScnPatched=getTextSectionForFunction(cu->elf,func->name);
   addr_t offset=addDataToScn(textData,getDataAtAbs(textScnPatched,func->lowpc,IN_MEM),len);
   addr_t funcSegmentBase=offset+shdr.sh_addr;//where text for this function is based
-  //if -ffunction-sections is used, the function might have its own text section
   ElfXX_Sym sym;
   sym.st_name=addStrtabEntry(patch,func->name);
   sym.st_value=offset;//is it ok that this is section-relative, since
@@ -471,9 +386,8 @@ addr_t writeFuncToPatchText(SubprogramInfo* func,CompilationUnit* cu,idx_t* outS
   sym.st_size=0;
   sym.st_info=ELFXX_ST_INFO(STB_GLOBAL,STT_FUNC);
   sym.st_other=0;
-  sym.st_shndx=elf_ndxscn(textScn);
-  *outSymIdx=addSymtabEntry(patch,getDataByERS(patch,ERS_SYMTAB),&sym);
-  
+  sym.st_shndx=patch->sectionIndices[ERS_TEXT];
+  *outSymIdx=addSymtabEntry(patch,&sym);
 
   Elf_Scn* relocScn=getRelocationSection(cu->elf,func->name);
   writeRelocationsInRange(func->lowpc,func->highpc,relocScn,funcSegmentBase,cu->elf);
@@ -565,7 +479,7 @@ static void writeUnsafety(CompilationUnit* cuNew, List* varTransformsList)
   for(List* li=varTransformsList;li;li=li->next)
   {
     VarInfo* var=((VarTransformation*)li->value)->var;
-    idx_t symIdx=getSymtabIdx(cuNew->elf,var->name,0);
+    idx_t symIdx=getSymtabIdx(cuNew->elf,var->name);
     if(STN_UNDEF==symIdx)
     {
       death("Could not find symbol for variable %s\n",var->name);
@@ -574,13 +488,7 @@ static void writeUnsafety(CompilationUnit* cuNew, List* varTransformsList)
     for(List* liR=relocations;liR;liR=liR->next)
     {
       RelocInfo* reloc=liR->value;
-      GElf_Shdr shdr;
-      if(!gelf_getshdr(elf_getscn(reloc->e->e,reloc->scnIdx),&shdr))
-      {
-        death("gelf_getshdr failed\n");
-      }
-      char* scnName=getScnHdrString(reloc->e,shdr.sh_name);
-      if(!strncmp(".text",scnName,5))
+      if(!strncmp(".text",getSectionNameFromIdx(reloc->e,reloc->scnIdx),strlen(".text")))
       {
         idx_t funcSymIdx=findSymbolContainingAddress(cuNew->elf,reloc->r_offset,STT_FUNC,reloc->scnIdx);
         if(STN_UNDEF==funcSymIdx)
@@ -651,7 +559,7 @@ void writeTypeAndFuncTransformationInfo(ElfInfo* patchee,ElfInfo* patched)
       }
       //todo: we also need to handle a compilation unit being present
       //in the patched version and not the patchee
-      break;
+      continue;
     }
     cuOld->presentInOtherVersion=true;
     cuNew->presentInOtherVersion=true;
@@ -703,13 +611,11 @@ ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinName,ch
   {
     death("Could not create patch because could not open new binary\n");
   }
-  findELFSections(newBinary);
   oldBinary=openELFFile(oldBinName);
   if(!oldBinary)
   {
     death("Could not create patch because could not open old binary\n");
   }
-  findELFSections(oldBinary);
   patch=startPatchElf(patchOutfile,filename);
   Dwarf_Error err=NULL;
   //todo: always creating 32-bit Dwarf sections. DWARF standard

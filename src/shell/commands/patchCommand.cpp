@@ -148,7 +148,6 @@ void PatchCommand::applyPatch()
   int pid=pidP->getInt();
   ElfInfo* patch=patchP->getElfObject();
   ElfInfo* oldBinElfInfo=getElfRepresentingProc(pid);
-  findELFSections(oldBinElfInfo);
   assert(patch && oldBinElfInfo);
   readAndApplyPatch(pid,oldBinElfInfo,patch);
 }

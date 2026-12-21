@@ -58,12 +58,89 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <assert.h>
-#include <stdio.h>
 #include <unistd.h>
 #include "util/logging.h"
 #include "fderead.h"
 #include "symbol.h"
 #include "../config.h"
+
+//The sections Katana looks for by name. Object files and patches may add
+//a suffix to some of the names, such as .text.new
+static const struct
+{
+  char* name;
+  bool allowSuffix;
+  E_RECOGNIZED_SECTION ers;
+} recognizedSections[]=
+{
+  {".text",true,ERS_TEXT},
+  {".data",true,ERS_DATA},
+  {".rodata",true,ERS_RODATA},
+  {".rela.text",true,ERS_RELA_TEXT},
+  {".symtab",false,ERS_SYMTAB},
+  {".strtab",false,ERS_STRTAB},
+  {".dynsym",false,ERS_DYNSYM},
+  {".dynstr",false,ERS_DYNSTR},
+  {".dynamic",false,ERS_DYNAMIC},
+  {".got",false,ERS_GOT},
+  {".got.plt",false,ERS_GOTPLT},
+  {".plt",false,ERS_PLT},
+  {".rel.plt",false,ERS_RELX_PLT},
+  {".rela.plt",false,ERS_RELX_PLT},
+  {".debug_info",false,ERS_DEBUG_INFO},
+  {".unsafe_functions",false,ERS_UNSAFE_FUNCTIONS},
+};
+
+//returns ERS_INVALID if the name is not in the table
+static E_RECOGNIZED_SECTION recognizeSection(const char* name)
+{
+  for(int i=0;i<sizeof(recognizedSections)/sizeof(recognizedSections[0]);i++)
+  {
+    const char* known=recognizedSections[i].name;
+    if(recognizedSections[i].allowSuffix?!strncmp(known,name,strlen(known)):!strcmp(known,name))
+    {
+      return recognizedSections[i].ers;
+    }
+  }
+  return ERS_INVALID;
+}
+
+static void findELFSections(ElfInfo* e)
+{
+  elf_getshdrstrndx(e->e,&e->sectionHdrStrTblIdx);
+  for(Elf_Scn* scn=elf_nextscn(e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
+  {
+    GElf_Shdr shdr;
+    getShdr(scn,&shdr);
+    char* name=elf_strptr(e->e,e->sectionHdrStrTblIdx,shdr.sh_name);
+    E_RECOGNIZED_SECTION ers=recognizeSection(name);
+    if(ERS_INVALID==ers)
+    {
+      continue;
+    }
+    e->sectionIndices[ers]=elf_ndxscn(scn);
+    switch(ers)
+    {
+    case ERS_SYMTAB:
+      e->symTabCount=shdr.sh_size/gelf_fsize(e->e,ELF_T_SYM,1,EV_CURRENT);
+      e->strTblIdx=shdr.sh_link;
+      break;
+    case ERS_TEXT:
+      e->textStart=shdr.sh_addr;
+      if(!strcmp(".text.new",name))
+      {
+        e->isPO=true;//only patch objects have it
+      }
+      break;
+    default:
+      break;
+    }
+  }
+  //code built only for the large code model has .ltext, .ldata and
+  //.lrodata instead
+  //todo: support those sections
+  e->textUsesSmallCodeModel=hasERS(e,ERS_TEXT) || hasERS(e,ERS_DATA) || hasERS(e,ERS_RODATA);
+}
 
 //the ELF file is always opened read-only. If you want to write a copy
 //to disk, call writeOutElf. 
@@ -75,13 +152,16 @@ ElfInfo* openELFFile(char* fname)
   if(e->fd < 0)
   {
     logprintf(ELL_WARN,ELS_MISC,"Failed to open elf file %s (open returned invalid fd)\n",fname);
+    free(e->fname);
+    free(e);
     return NULL;
-
   }
   e->e=elf_begin(e->fd,ELF_C_READ,NULL);
   if(!e->e)
   {
     logprintf(ELL_WARN,ELS_MISC,"Failed to open file %s as an ELF file %s\n",fname,elf_errmsg(-1));
+    close(e->fd);
+    free(e->fname);
     free(e);
     return NULL;
   }
@@ -181,7 +261,8 @@ ElfInfo* duplicateElf(ElfInfo* e,char* outfname,bool flushToDisk,bool keepLayout
   {
     Elf_Scn *newscn = elf_newscn (outelf);
     GElf_Shdr shdr;
-    gelf_update_shdr(newscn,gelf_getshdr(scn,&shdr));
+    getShdr(scn,&shdr);
+    gelf_update_shdr(newscn,&shdr);
     Elf_Data* newdata=elf_newdata(newscn);
     Elf_Data* data=elf_getdata (scn,NULL);
     assert(data);
@@ -190,7 +271,7 @@ ElfInfo* duplicateElf(ElfInfo* e,char* outfname,bool flushToDisk,bool keepLayout
     newdata->d_align=data->d_align;
     newdata->d_version=data->d_version;
     newdata->d_type=data->d_type;
-    if(SHT_NOBITS!=shdr.sh_type)
+    if(SHT_NOBITS!=shdr.sh_type && data->d_size)
     {
       newdata->d_buf=zmalloc(newdata->d_size);
       memcpy(newdata->d_buf,data->d_buf,data->d_size);
@@ -229,137 +310,4 @@ bool writeOutElf(ElfInfo* e,char* outfname,bool keepLayout)
     return true;
   }
   return false;
-}
-
-void findELFSections(ElfInfo* e)
-{
-  elf_getshdrstrndx(e->e, &e->sectionHdrStrTblIdx);
-
-  memset(e->sectionIndices,0,sizeof(int)*ERS_CNT);
-  for(Elf_Scn* scn=elf_nextscn (e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
-  {
-    GElf_Shdr shdr;
-    gelf_getshdr(scn,&shdr);
-    char* name=elf_strptr(e->e,e->sectionHdrStrTblIdx,shdr.sh_name);
-    if(!strcmp(".hash",name))
-    {
-      logprintf(ELL_INFO_V4,ELS_MISC,"found symbol hash table\n");
-      e->sectionIndices[ERS_HASHTABLE]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".symtab",name))
-    {
-      e->sectionIndices[ERS_SYMTAB]=elf_ndxscn(scn);
-      e->symTabCount = shdr.sh_size / shdr.sh_entsize;
-      e->strTblIdx=shdr.sh_link;
-    }
-    else if(!strcmp(".strtab",name))
-    {
-      e->sectionIndices[ERS_STRTAB]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".rel.text",name))
-    {
-      e->textRelocData=elf_getdata(scn,NULL);
-      e->textRelocCount = shdr.sh_size / shdr.sh_entsize;
-    }
-    else if(!strncmp(".data",name,strlen(".data")))//allow versioned data sections in patches as well as text
-    {
-      e->sectionIndices[ERS_DATA]=elf_ndxscn(scn);
-      e->dataStart[IN_MEM]=shdr.sh_addr;
-      e->dataStart[ON_DISK]=shdr.sh_offset;
-
-      //assuming that if we have a .data section at all, then
-      //using small code model. If using only large code model,
-      //would only have a .ldata section
-      #ifdef KATANA_X86_64_ARCH
-      e->textUsesSmallCodeModel=true;
-      #endif
-    }
-    else if(!strncmp(".text",name,strlen(".text"))) //allow versioned text sections in patches as well as .text
-    {
-      if(!strcmp(".text.new",name))
-      {
-        //If there's a .text.new section then we assume it's a patch object
-        e->isPO=true;
-      }
-      e->sectionIndices[ERS_TEXT]=elf_ndxscn(scn);
-      e->textStart[IN_MEM]=shdr.sh_addr;
-      e->textStart[ON_DISK]=shdr.sh_offset;
-      //assuming that if we have a .text section at all, then
-      //using small code model. If using only large code model,
-      //would only have a .ltext section
-      #ifdef KATANA_X86_64_ARCH
-      e->textUsesSmallCodeModel=true;
-      #endif
-
-    }
-    else if(!strncmp(".rodata",name,strlen(".rodata"))) //allow versioned
-                         //sections in patches
-    {
-      e->sectionIndices[ERS_RODATA]=elf_ndxscn(scn);
-      //assuming that if we have a .rodata section at all, then
-      //using small code model. If using only large code model,
-      //would only have a .lrodata section
-      #ifdef KATANA_X86_64_ARCH
-      e->textUsesSmallCodeModel=true;
-      #endif
-
-    }
-    else if(!strncmp(".rela.text",name,strlen(".rela.text"))) //allow versioned
-                         //sections in patches
-    {
-      e->sectionIndices[ERS_RELA_TEXT]=elf_ndxscn(scn);
-    }
-    else if(!strncmp(".rel.text",name,strlen(".rel.text"))) //allow versioned
-                         //sections in patches. //todo: problem with this. Also allows section-specific ones, probably don't want this
-    {
-      e->sectionIndices[ERS_REL_TEXT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".got",name))
-    {
-      e->sectionIndices[ERS_GOT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".got.plt",name))
-    {
-      e->sectionIndices[ERS_GOTPLT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".plt",name))
-    {
-      e->sectionIndices[ERS_PLT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".rel.plt",name))
-    {
-      assert(!e->sectionIndices[ERS_RELX_PLT]);
-      e->sectionIndices[ERS_RELX_PLT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".rela.plt",name))
-    {
-      assert(!e->sectionIndices[ERS_RELX_PLT]);
-      e->sectionIndices[ERS_RELX_PLT]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".dynsym",name))
-    {
-      e->sectionIndices[ERS_DYNSYM]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".dynstr",name))
-    {
-      e->sectionIndices[ERS_DYNSTR]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".dynamic",name))
-    {
-      e->sectionIndices[ERS_DYNAMIC]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".unsafe_functions",name))
-    {
-      e->sectionIndices[ERS_UNSAFE_FUNCTIONS]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".debug_info",name))
-    {
-      e->sectionIndices[ERS_DEBUG_INFO]=elf_ndxscn(scn);
-    }
-    else if(!strcmp(".eh_frame",name))
-    {
-      e->sectionIndices[ERS_EH_FRAME]=elf_ndxscn(scn);
-    }
-  }
-  //todo: support x86_64 sections ltext, ldata,lrdodata, etc
 }

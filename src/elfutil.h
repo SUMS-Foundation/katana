@@ -76,9 +76,7 @@ typedef enum
   ERS_DATA,
   ERS_SYMTAB,
   ERS_STRTAB,
-  ERS_HASHTABLE,
   ERS_RELA_TEXT,
-  ERS_REL_TEXT,
   ERS_GOT,
   ERS_GOTPLT,
   ERS_PLT,
@@ -88,7 +86,6 @@ typedef enum
   ERS_DYNAMIC,
   ERS_UNSAFE_FUNCTIONS,
   ERS_DEBUG_INFO,
-  ERS_EH_FRAME,
   ERS_CNT,
   ERS_INVALID
 } E_RECOGNIZED_SECTION;
@@ -119,9 +116,12 @@ void* getDataAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type);
 ////////////////////////////////////////
 //methods for getting whole sections or data blocks
 //returns NULL if the section does not exist
-Elf_Scn* getSectionByName(ElfInfo* e,char* name);
+Elf_Scn* getSectionByName(ElfInfo* e,const char* name);
 Elf_Scn* getSectionByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers);
 Elf_Data* getDataByERS(ElfInfo* e,E_RECOGNIZED_SECTION scn);
+//the section with the code of the given function: its own one if the
+//object was built with -ffunction-sections, or else .text
+Elf_Scn* getTextSectionForFunction(ElfInfo* e,const char* fnname);
 
 
 ////////////////////////////////////////
@@ -133,6 +133,7 @@ SectionHeaderData gshdrToSectionHeaderData(ElfInfo* e,GElf_Shdr shdr);
 
 //////////////////////////////////////////
 //misc
+char* getSectionName(ElfInfo* e,Elf_Scn* scn);
 char* getSectionNameFromIdx(ElfInfo* e,int idx);
 //idx should be the index in the section header string table, not the
 //section index

@@ -57,7 +57,6 @@
 #include <assert.h>
 #include "util/util.h"
 #include "util/logging.h"
-#include <string.h>
 #include "patcher/versioning.h"
 #include "elfutil.h"
 
@@ -72,202 +71,128 @@ void getSymbol(ElfInfo* e,int symIdx,GElf_Sym* outSym)
 
 addr_t getSymAddress(ElfInfo* e,int symIdx)
 {
-  Elf_Data* symTabData=getDataByERS(e,ERS_SYMTAB);
   GElf_Sym sym;
-  if(!gelf_getsym(symTabData,symIdx,&sym))
-  {
-    death("gelf_getsym failed in getSymAddress\n");
-  }
+  getSymbol(e,symIdx,&sym);
   return sym.st_value;
 }
 
-char* unmangleSymbolName(char* name)
+//Does name, without any version after an '@', match wanted? Versions in
+//wanted are only ignored if versionedOK
+static bool symbolNamesMatch(const char* name,const char* wanted,bool versionedOK)
 {
-  char* symbolNameUnmangled=NULL;
-  char* atSignPtr=strchr(name,'@');
-  if(atSignPtr)
+  if(!strcmp(name,wanted))
   {
-    symbolNameUnmangled=zmalloc(strlen(name)+1);
-    int atSignIdx=atSignPtr-name;
-    strcpy(symbolNameUnmangled,name);
-    symbolNameUnmangled[atSignIdx]='\0';
+    return true;
   }
-  else
-  {
-    symbolNameUnmangled=strdup(name);
-  }
-  return symbolNameUnmangled;
+  size_t nameLen=strcspn(name,"@");
+  size_t wantedLen=versionedOK?strcspn(wanted,"@"):strlen(wanted);
+  return nameLen==wantedLen && !strncmp(name,wanted,nameLen);
 }
 
-//find the symbol matching the given symbol
+static void stripSuffix(char* str,char* suffix)
+{
+  if(strEndsWith(str,suffix))
+  {
+    str[strlen(str)-strlen(suffix)]='\0';
+  }
+}
+
+//The name of a section without the symbol name that -fdata-sections and
+//-ffunction-sections append to it and, if versionedOK, without the
+//version of patch sections. The returned string should be freed
+static char* getBaseSectionName(ElfInfo* e,int scnIdx,char* symbolName,bool versionedOK)
+{
+  char* scnName=strdup(getSectionNameFromIdx(e,scnIdx));
+  char* suffix=formatString(".%s",symbolName);
+  stripSuffix(scnName,suffix);
+  free(suffix);
+  if(versionedOK)
+  {
+    suffix=formatString(".%s",getVersionStringOfPatchSections());
+    stripSuffix(scnName,suffix);
+    free(suffix);
+  }
+  return scnName;
+}
+
+static bool startsWith(const char* str,const char* prefix)
+{
+  return !strncmp(str,prefix,strlen(prefix));
+}
+
+//could a symbol named symbolName move from section scnIdxRef of ref to
+//section scnIdx of e?
+static bool symbolSectionsMatch(ElfInfo* e,int scnIdx,ElfInfo* ref,int scnIdxRef,
+                                char* symbolName,int type,int flags)
+{
+  //A symbol from a relocatable object may be undefined there, or common
+  //and only get a section when it is linked
+  if(SHN_UNDEF==scnIdx || SHN_UNDEF==scnIdxRef ||
+     SHN_COMMON==scnIdx || SHN_COMMON==scnIdxRef)
+  {
+    return true;
+  }
+  if(scnIdx>=SHN_LORESERVE || scnIdxRef>=SHN_LORESERVE)
+  {
+    return scnIdx==scnIdxRef;//not a real section, e.g. SHN_ABS
+  }
+  bool versionedOK=flags & ESFF_VERSIONED_SECTIONS_OK;
+  char* scnName=getBaseSectionName(e,scnIdx,symbolName,versionedOK);
+  char* scnNameRef=getBaseSectionName(ref,scnIdxRef,symbolName,versionedOK);
+  bool match=!strcmp(scnName,scnNameRef);
+  if(!match && STT_SECTION!=type && (flags & ESFF_BSS_MATCH_DATA_OK))
+  {
+    match=(startsWith(scnName,".data") && startsWith(scnNameRef,".bss")) ||
+      (startsWith(scnName,".bss") && startsWith(scnNameRef,".data"));
+  }
+  if(!match)
+  {
+    logprintf(ELL_INFO_V2,ELS_SYMBOL,"%s fails on section name (%s vs %s)\n",symbolName,scnNameRef,scnName);
+  }
+  free(scnName);
+  free(scnNameRef);
+  return match;
+}
+
+//find the symbol matching the given symbol. If several match, the last
+//one is returned
 //e is the binary we're looking in
 //ref is the elf object this symbol is in right now
 idx_t findSymbol(ElfInfo* e,GElf_Sym* sym,ElfInfo* ref,int flags)
 {
+  bool dynamic=flags & ESFF_NEW_DYNAMIC;
+  Elf_Data* symTabData=getDataByERS(e,dynamic?ERS_DYNSYM:ERS_SYMTAB);
+  char* symbolName=getString(ref,sym->st_name);
+  int bind=ELF64_ST_BIND(sym->st_info);
+  int type=ELF64_ST_TYPE(sym->st_info);
   idx_t retval=STN_UNDEF;
-  Elf_Data* symTabData=NULL;
-  char* (*getstrfunc)(ElfInfo*,int)=NULL;
-  if(flags & ESFF_NEW_DYNAMIC)
-  {
-    symTabData=getDataByERS(e,ERS_DYNSYM);
-    getstrfunc=&getDynString;
-  }
-  else
-  {
-    symTabData=getDataByERS(e,ERS_SYMTAB);
-    getstrfunc=&getString;
-  }
-  char* symbolName=getString(ref,sym->st_name);//todo not supporting ESFF_OLD_DYNAMIC yet
-  char* symbolNameUnmangled=symbolName;
-  if(flags & ESFF_MANGLED_OK)
-  {
-    symbolNameUnmangled=unmangleSymbolName(symbolName);
-  }
-  char* symbolNameDot=zmalloc(strlen(symbolName)+2);//for --fdata-sections and --ffunction-sections
-  strcpy(symbolNameDot,".");
-  strcat(symbolNameDot,symbolName);
-  //traverse the symbol table to find the symbol we're looking for. Yes this is slow
-  //todo: build our own hash table since the .hash section seems incomplete
-  //start at 1 because never trying to match symbol 0
-   int bind=ELF64_ST_BIND(sym->st_info);
-   int type=ELF64_ST_TYPE(sym->st_info);
+  //todo: this is slow, build our own hash table
   int numEntries=symTabData->d_size/sizeof(ElfXX_Sym);
-  for (int i = 1; i < numEntries; ++i)
+  for(int i=1;i<numEntries;i++)
   {
-    ElfXX_Sym sym2;
-    //get the symbol in an unsafe manner because
-    //we may be getting it from a data buffer we're in the process of filling
-    memcpy(&sym2,symTabData->d_buf+i*sizeof(ElfXX_Sym),sizeof(ElfXX_Sym));
-    char* symname=(*getstrfunc)(e, sym2.st_name);
-    int bind2=ELFXX_ST_BIND(sym2.st_info);
-    int type2=ELFXX_ST_TYPE(sym2.st_info);
-    char* symnameUnmangled=unmangleSymbolName(symname);
-    //todo: bug with symbols with names substrings of other names, need to properly unmangle symname
-    if( (STT_SECTION==type && STT_SECTION==type2) ||
-       (!symname && !symbolName) ||
-       (!symname && !strlen(symbolName)) ||
-       (!strlen(symname) && !symbolName) ||
-       (symname && symbolName && (!strcmp(symname,symbolName) ||
-                                  !strcmp(symnameUnmangled,symbolNameUnmangled))))
+    //gelf_getsym cannot be used, the buffer may still be being filled
+    ElfXX_Sym* sym2=(ElfXX_Sym*)symTabData->d_buf+i;
+    int type2=ELFXX_ST_TYPE(sym2->st_info);
+    char* name2=dynamic?getDynString(e,sym2->st_name):getString(e,sym2->st_name);
+    bool bothSections=STT_SECTION==type && STT_SECTION==type2;
+    if(!bothSections && !symbolNamesMatch(name2,symbolName,flags & ESFF_MANGLED_OK))
     {
-      free(symnameUnmangled);
-      if(symname && strlen(symname))
-      {
-        logprintf(ELL_INFO_V2,ELS_SYMBOL,"[%i] matches %s, has name %s\n",i,symbolName,symname);
-      }
-      else
-      {
-        logprintf(ELL_INFO_V2,ELS_SYMBOL,"[%i] both have no name. They might be the same section\n",i);
-      }
-      //ok, the right name, but are other things right too?
-     
-      
-      if(bind != bind2)
-      {
-        logprintf(ELL_INFO_V2,ELS_SYMBOL,"fails on bind\n");
-        continue;
-      }
-      if(type!= STT_NOTYPE && type2!=STT_NOTYPE && type != type2)
-      {
-        logprintf(ELL_INFO_V2,ELS_SYMBOL,"fails on type\n");
-        continue;
-      }
-
-      //don't match on size because the size of a variable may
-      //have changed
-      
-      if(sym->st_other!=sym2.st_other)
-      {
-        logprintf(ELL_INFO_V2,ELS_SYMBOL,"fails on other\n");
-        continue;
-      }
-      //now the hard one to deal with: section index. This is especially
-      //important to deal with for section symbols though as there may be no other
-      //means of differentiating them
-      int shndxRef=sym->st_shndx;
-      int shndxNew=sym2.st_shndx;
-      //allowing undefined to be a wildcard because may be bringing
-      //in a symbol from a relocatable object
-      //also allowing imprecise matching on common,
-      //because symbols may be common in a .o file and then
-      //get put in a section in the fully linked binary
-      if(shndxRef!=SHN_UNDEF && shndxNew!=SHN_UNDEF &&
-         shndxRef!=SHN_COMMON && shndxNew!=SHN_COMMON)
-      {
-        Elf_Scn* scnRef=elf_getscn(ref->e,shndxRef);
-        assert(scnRef);
-        Elf_Scn* scnNew=elf_getscn(e->e,shndxNew);
-        assert(scnNew);
-        GElf_Shdr shdrRef;
-        GElf_Shdr shdrNew;
-        gelf_getshdr(scnRef,&shdrRef);
-        gelf_getshdr(scnNew,&shdrNew);
-        char* scnNameRef=strdup(getScnHdrString(ref,shdrRef.sh_name));
-        char* scnNameNew=strdup(getScnHdrString(e,shdrNew.sh_name));
-        //if -fdata-sections or -ffunction-sections is used then
-        //we might have issues with section names having the name of the
-        //var/function appended, so we strip these
-        if(strEndsWith(scnNameRef,symbolNameDot))
-        {
-          scnNameRef[strlen(scnNameRef)-strlen(symbolNameDot)]='\0';
-        }
-        if(strEndsWith(scnNameNew,symbolNameDot))
-        {
-          scnNameNew[strlen(scnNameNew)-strlen(symbolNameDot)]='\0';
-        }
-
-        //also strip versioning from the section names if allowed
-        if(flags & ESFF_VERSIONED_SECTIONS_OK)
-        {
-          char* vers=getVersionStringOfPatchSections();
-          char* buf=zmalloc(strlen(vers)+2);
-          sprintf(buf,".%s",vers);
-          if(strEndsWith(scnNameRef,buf))
-          {
-            scnNameRef[strlen(scnNameRef)-strlen(buf)]='\0';
-          }
-          if(strEndsWith(scnNameNew,buf))
-          {
-            scnNameNew[strlen(scnNameNew)-strlen(buf)]='\0';
-          }
-          free(buf);
-
-        }
-        
-        if((scnNameRef && !scnNameNew) || (!scnNameNew && scnNameNew) ||
-           (scnNameRef && scnNameNew && strcmp(scnNameRef,scnNameNew)))
-        {
-          //we might still be saved by considering data and bss to be the same section
-          if(type == STT_SECTION ||
-             (!(flags & ESFF_BSS_MATCH_DATA_OK) ||
-              !((!strncmp(scnNameRef,".data",strlen(".data")) &&
-                 !strncmp(scnNameNew,".bss",strlen(".bss"))) ||
-                (!strncmp(scnNameRef,".bss",strlen(".bss")) &&
-                 !strncmp(scnNameNew,".data",strlen(".data"))))))
-          {
-            logprintf(ELL_INFO_V2,ELS_SYMBOL,"symbol match fails on section name (%s vs %s)\n",scnNameRef,scnNameNew);
-            free(scnNameNew);
-            free(scnNameRef);
-            continue;
-          }
-        }
-        free(scnNameNew);
-        free(scnNameRef);
-      }
+      continue;
+    }
+    //The size is not compared because the size of a variable may have
+    //changed
+    if(bind!=ELFXX_ST_BIND(sym2->st_info) || sym->st_other!=sym2->st_other ||
+       (type!=type2 && STT_NOTYPE!=type && STT_NOTYPE!=type2))
+    {
+      logprintf(ELL_INFO_V2,ELS_SYMBOL,"[%i] has the name %s but fails on bind, type or other\n",i,symbolName);
+      continue;
+    }
+    if(symbolSectionsMatch(e,sym2->st_shndx,ref,sym->st_shndx,symbolName,type,flags))
+    {
       logprintf(ELL_INFO_V1,ELS_SYMBOL,"found symbol %s at index %i\n",symbolName,i);
       retval=i;
     }
-    else
-    {
-      free(symnameUnmangled);
-    }
   }
-  
-  if(symbolNameUnmangled!=symbolName)
-  {
-    free(symbolNameUnmangled);
-  }
-  free(symbolNameDot);
   return retval;
 }
 
@@ -328,68 +253,17 @@ int reindexSymbol(ElfInfo* old,ElfInfo* new,int oldIdx,int flags)
   return idx;
 }
 
-//flags is OR'd E_SYMBOL_FIND_FLAGS
-//only ESFF_MANGLED_OK and ESFF_DYNAMIC are relevant
-int getSymtabIdx(ElfInfo* e,char* symbolName,int flags)
+int getSymtabIdx(ElfInfo* e,char* symbolName)
 {
-  //todo: need to consider endianness?
-  assert(e->strTblIdx>0);
-  
-  Elf_Data* symTabData=NULL;
-  char* (*getstrfunc)(ElfInfo*,int)=NULL;
-  if(flags & ESFF_NEW_DYNAMIC)
-  {
-    symTabData=getDataByERS(e,ERS_DYNSYM);
-    getstrfunc=&getDynString;
-  }
-  else
-  {
-    symTabData=getDataByERS(e,ERS_SYMTAB);
-    getstrfunc=&getString;
-  }
-
-  char* symbolNameUnmangled=symbolName;
-  if(flags & ESFF_MANGLED_OK)
-  {
-    symbolNameUnmangled=unmangleSymbolName(symbolName);
-  }
-
-
-
-  bool found=false;
-  //traverse the symbol table to find the symbol we're looking for. Yes this is slow
-  //todo: build our own hash table since the .hash section seems incomplete
-  int i;
-  for (i = 0; i < e->symTabCount; ++i)
+  //todo: this is slow, build our own hash table
+  for(int i=1;i<e->symTabCount;i++)
   {
     GElf_Sym sym;
-    gelf_getsym(symTabData,i,&sym);
-    char* symname=(*getstrfunc)(e,sym.st_name);
-    char* symnameUnmangled=symname;
-    if(flags & ESFF_MANGLED_OK)
+    getSymbol(e,i,&sym);
+    if(!strcmp(getString(e,sym.st_name),symbolName))
     {
-      symnameUnmangled=unmangleSymbolName(symname);
+      return i;
     }
-    if(!strcmp(symnameUnmangled,symbolNameUnmangled))
-    {
-      found=true;
-    }
-    if(symnameUnmangled!=symname)
-    {
-      free(symnameUnmangled);
-    }
-    if(found)
-    {
-      break;
-    }
-  }
-  if(symbolNameUnmangled!=symbolName)
-  {
-    free(symbolNameUnmangled);
-  }
-  if(found)
-  {
-    return i;
   }
   logprintf(ELL_INFO_V1,ELS_SYMBOL,"Symbol '%s' not defined yet. This may or may not be a problem\n",symbolName);
   return STN_UNDEF;
@@ -407,22 +281,18 @@ idx_t findSymbolContainingAddress(ElfInfo* e,addr_t addr,byte type,idx_t scnIdx)
     //we don't have a .symtab, can't guess a function
     return STN_UNDEF;
   }
-  Elf_Data* symTabData=getDataByERS(e,ERS_SYMTAB);
-  for (int i = 1; i < e->symTabCount; ++i)
+  for(int i=1;i<e->symTabCount;i++)
   {
     GElf_Sym sym;
-    if(!gelf_getsym(symTabData,i,&sym))
-    {death("gelf_getsym failed\n");}
+    getSymbol(e,i,&sym);
     if(ELFXX_ST_TYPE(sym.st_info)==type &&
        (sym.st_shndx==scnIdx || SHN_UNDEF==scnIdx) &&
        (sym.st_value==addr || 
         (sym.st_value<=addr &&
          sym.st_value+sym.st_size > addr)))
-       
     {
       return i;
     }
   }
   return STN_UNDEF;
 }
-

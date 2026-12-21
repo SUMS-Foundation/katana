@@ -144,7 +144,7 @@ void ReplaceCommand::execute()
       for(Elf_Scn* scn=elf_nextscn (e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
       {
         GElf_Shdr shdr;
-        gelf_getshdr(scn,&shdr);
+        getShdr(scn,&shdr);
         if(offset > shdr.sh_offset)
         {
           if(!closestScn || shdr.sh_offset > closestScnShdr.sh_offset)

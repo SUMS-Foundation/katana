@@ -42,6 +42,12 @@
 
 	Patch structs with array members and members of unchanged types
 
+	Look at every compilation unit of a changed object file
+
+	Look up PLT entries by their GOT slot on i386
+
+	Describe the sections of patches and ELF files in tables
+
 	Report the files katana -l, -p and -r cannot open
 
 	Build without LIBS=-lm

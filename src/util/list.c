@@ -56,6 +56,7 @@
 #include "list.h"
 #include <stdlib.h>
 #include <assert.h>
+#include <stdbool.h>
 
 void deleteList(List* start,void (*delFunc)(void*))
 {
@@ -87,58 +88,28 @@ void deleteDList(DList* start,void (*delFunc)(void*))
   }
 }
 
+static List* findEnd(List* li)
+{
+  while(li && li->next)
+  {
+    li=li->next;
+  }
+  return li;
+}
+
 List* concatLists(List* l1Start,List* l1End,List* l2Start,List* l2End,List** endOut)
 {
-  if(!l1Start && !l2Start)
+  l1End=l1End?l1End:findEnd(l1Start);
+  l2End=l2End?l2End:findEnd(l2Start);
+  if(l1Start)
   {
-    if(endOut)
-    {
-      *endOut=NULL;
-    }
-    return NULL;
+    l1End->next=l2Start;
   }
-
-  if(l1Start && !l1End)
-  {
-    l1End=l1Start;
-    while(l2End->next)
-    {
-      l2End=l2End->next;
-    }
-  }
-  if(l2Start && !l2End)
-  {
-    l2End=l2Start;
-    while(l2End->next)
-    {
-      l2End=l2End->next;
-    }
-  }
-
-  if(!l1Start)
-  {
-    if(endOut)
-    {
-      *endOut=l2End;
-    }
-    return l2Start;
-  }
-  if(!l2Start)
-  {
-    if(endOut)
-    {
-      *endOut=l1End;
-    }
-    return l1Start;
-  }
-
-  l1End->next=l2Start;
-  
   if(endOut)
   {
-    *endOut=l2End;
+    *endOut=l2Start?l2End:l1End;
   }
-  return l1Start;
+  return l1Start?l1Start:l2Start;
 }
 
 int listLength(List* lst)
@@ -152,63 +123,24 @@ int listLength(List* lst)
   return cnt;
 }
 
-List* mergeSortedLists(List* a,List* b,int (*cmpfunc)(void*,void*))
+//moves the first element of from to the end of the list head to tail
+static void moveFirst(List** from,List** head,List** tail)
 {
-  List* result=NULL;
-  List* resultTail=NULL;
-  while(a && b)
-  {
-    List* next;
-    if((*cmpfunc)(a->value,b->value)<=0)
-    {
-      next=a;
-      a=a->next;
-    }
-    else
-    {
-      next=b;
-      b=b->next;
-    }
-    next->next=NULL;
-    if(!result)
-    {
-      result=resultTail=next;
-    }
-    else
-    {
-      resultTail->next=next;
-      resultTail=next;
-    }
-  }
-  
-  while(a) //must be !b otherwise above while loop would still be going
-  {
-    if(!result)
-    {
-      result=resultTail=a;
-    }
-    else
-    {
-      resultTail->next=a;
-      resultTail=a;
-    }
-    a=a->next;
-  }
+  List* li=*from;
+  *from=li->next;
+  listAppend(head,tail,li);
+}
 
-  while(b)
+static List* mergeSortedLists(List* a,List* b,int (*cmpfunc)(void*,void*))
+{
+  List* head=NULL;
+  List* tail=NULL;
+  while(a || b)
   {
-    if(!result)
-    {
-      result=resultTail=b;
-    }
-    else
-    {
-      resultTail->next=b;
-      resultTail=b;
-    }
-    b=b->next;
+    bool takeA=a && (!b || (*cmpfunc)(a->value,b->value)<=0);
+    moveFirst(takeA?&a:&b,&head,&tail);
   }
-  return result;
+  return head;
 }
 
 //pass the old head of the list and get the new head of the list

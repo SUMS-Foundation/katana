@@ -57,7 +57,6 @@
 #include "fderead.h"
 #include "dwarfvm.h"
 #include "target.h"
-#include <math.h>
 #include "symbol.h"
 #include <libunwind.h> //for determining the backtrace
 #include <libunwind-ptrace.h>
@@ -226,10 +225,7 @@ DList* findActivationFrames(ElfInfo* elf,int pid)
   GElf_Shdr shdr;
   //todo: should support multiple text sections for applying
   //patches to already patched executables
-  if(!gelf_getshdr(getSectionByERS(elf,ERS_TEXT),&shdr))
-  {
-    death("gelf_getshdr failed\n");
-  }
+  getShdrByERS(elf,ERS_TEXT,&shdr);
   addr_t lowpc=shdr.sh_addr;
   addr_t highpc=lowpc+shdr.sh_size;
   
@@ -385,10 +381,7 @@ void printBacktrace(ElfInfo* elf,int pid)
   GElf_Shdr shdr;
   //todo: should support multiple text sections for applying
   //patches to already patched executables
-  if(!gelf_getshdr(getSectionByERS(elf,ERS_TEXT),&shdr))
-  {
-    death("gelf_getshdr failed\n");
-  }
+  getShdrByERS(elf,ERS_TEXT,&shdr);
   addr_t lowpc=shdr.sh_addr;
   addr_t highpc=lowpc+shdr.sh_size;
   
