@@ -2,7 +2,7 @@ SUBDIRS= src tests doc
 
 
 TESTS_ENVIRONMENT=PATH=$(PWD):$(PATH)
-TESTS=tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh ./run_dwarf_tests.sh  ./patch_unit_tests
+TESTS=tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh tests/shell/shell_test.sh ./run_dwarf_tests.sh  ./patch_unit_tests
 
 EXTRA_DIST=LICENSE KNOWN_BUGS $(TESTS) validator.py tests/hotpatch/check_plt_copy.py
 

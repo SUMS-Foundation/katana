@@ -1,3 +1,7 @@
+2026-12-21  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+
+	Stop scripts when load, save or info gets an unusable parameter
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin

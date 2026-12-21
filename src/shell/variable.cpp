@@ -106,10 +106,6 @@ void ShellVariable::setValue(char* string)
   {
     delete this->data;
   }
-  if(this->data)
-  {
-    delete this->data;
-  }
   this->data=new ShellStringVariableData(string);
 }
 

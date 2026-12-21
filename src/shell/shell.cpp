@@ -53,6 +53,7 @@
   Description: The katana shell
 */
 
+#include <string>
 #include "shell.h"
 #include "parse_helper.h"
 #include "shell/shell.yy.h"
@@ -129,9 +130,9 @@ bool doCommandList(CommandList* list)
     {
       list->cmd->execute();
     }
-    catch(char* str)
+    catch(std::string const& str)
     {
-      logprintf(ELL_WARN,ELS_SHELL,"Unable to execute command, error message is '%s'\n",str);
+      logprintf(ELL_WARN,ELS_SHELL,"Unable to execute command, error message is '%s'\n",str.c_str());
       return false;
     }
     catch(char const* str)

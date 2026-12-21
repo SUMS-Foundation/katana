@@ -15,7 +15,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "shell/shell.tab.hpp"
-void accumulateText(char* text);
+void accumulateText(const char* text);
 char* finishAccumulateText();
 int keywordOrID();
 extern int ks_lineNumber;
@@ -71,7 +71,7 @@ S_QUOTE_STRING  [\'][^\'\n][\']
 
 
 <IN_STRING>{
-"\""        ks_savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
+"\""        accumulateText("");ks_savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
 [^\"\n\\]*  accumulateText(yytext);
 \\\n        ks_lineNumber++;//eat newlines
 \\\"        accumulateText(yytext);
@@ -120,7 +120,7 @@ S_QUOTE_STRING  [\'][^\'\n][\']
 static char* textAccumulator=NULL;
 static bool textAccumulating=false;
 
-void accumulateText(char* text)
+void accumulateText(const char* text)
 {
     if (!textAccumulating)
     {

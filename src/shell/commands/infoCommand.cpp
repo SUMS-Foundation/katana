@@ -49,7 +49,7 @@ void InfoCommand::execute()
       ElfInfo* elf=elfObjectP->getElfObject();
       if(!elf)
       {
-        logprintf(ELL_WARN,ELS_SHELL,"Cannot write info out because first parameter was not an ELF object\n");
+        throw "Cannot write info out because first parameter was not an ELF object";
       }
       FILE* outfile=stdout;
       if(outfileP)
@@ -77,7 +77,7 @@ void InfoCommand::execute()
       ElfInfo* elf=elfObjectP->getElfObject();
       if(!elf)
       {
-        logprintf(ELL_WARN,ELS_SHELL,"Cannot write info out because first parameter was not an ELF object\n");
+        throw "Cannot write info out because first parameter was not an ELF object";
       }
       if(!elf->isPO)
       {

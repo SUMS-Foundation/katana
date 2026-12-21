@@ -16,7 +16,7 @@
 */
 
 #ifndef string_variable_data_h
-#define string__variable_data_h
+#define string_variable_data_h
 
 #include "shell/variable.h"
 

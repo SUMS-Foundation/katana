@@ -74,7 +74,7 @@ int logprintf(E_LOG_LEVEL lvl,E_LOG_SOURCE src,const char* fmt,...)
   if(ELL_ERR==lvl)
   {
     fprintf(stderr,"ERROR: ");
-    if(src)
+    if(fmt)
     {
       vfprintf(stderr,fmt,ap);
     }

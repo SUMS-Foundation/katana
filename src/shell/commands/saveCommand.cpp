@@ -54,6 +54,7 @@
 */
 
 #include "saveCommand.h"
+#include <string>
 
 SaveCommand::SaveCommand(ShellParam* objectToSave,ShellParam* filename)
   :objectToSaveP(objectToSave),filenameP(filename)
@@ -71,18 +72,14 @@ SaveCommand::~SaveCommand()
 void SaveCommand::execute()
 {
   char* filename=filenameP->getString();
+  if(!filename)
+  {
+    throw "Second parameter to save command must be a filename or variable representing a filename";
+  }
   if(objectToSaveP->isCapable(SPC_ELF_VALUE))
   {
     //we are saving an elf object
     ElfInfo* e=objectToSaveP->getElfObject();
-    if(!e)
-    {
-      logprintf(ELL_WARN,ELS_SHELL,"First parameter to save command must be a variable representing an ELF object\n");
-    }
-    if(!filename)
-    {
-      logprintf(ELL_WARN,ELS_SHELL,"Second parameter to save command must be a filename or variable representing a filename\n");
-    }
     finalizeModifiedElf(e);
     if(writeOutElf(e,filename,e->isPO?false:true))
     {
@@ -101,17 +98,13 @@ void SaveCommand::execute()
     FILE* f=fopen(filename,"w");
     if(!f)
     {
-      char buffer[1024];
-      snprintf(buffer,128,"Unable to open file %s for writing\n",filename);
-      throw buffer;
+      throw std::string("Unable to open file ")+filename+" for writing";
     }
     int ret=fwrite(data,dataLen,1,f);
     fclose(f);
     if(ret!=1)
     {
-      char buffer[1024];
-      snprintf(buffer,128,"Unable to write data to file %s properly\n",filename);
-      throw buffer;
+      throw std::string("Unable to write data to file ")+filename;
     }
     logprintf(ELL_INFO_V2,ELS_SHELL,"Saved data object to \"%s\"\n",filename);
   }
