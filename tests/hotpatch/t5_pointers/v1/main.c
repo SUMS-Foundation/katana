@@ -104,7 +104,7 @@ void printFoo(char* name,Foo* foo)
 {
   printf("name is %s\n",name);
   fflush(stdout);
-  printf("%s lives at 0x%p\n",name,foo);
+  printf("%s lives at %p\n",name,foo);
 #ifdef GNUHASH_ALLOC
   //Katana moves heap objects into memory it allocates with malloc in
   //the target; that memory must come from the program's own malloc

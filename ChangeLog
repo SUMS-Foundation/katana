@@ -52,6 +52,8 @@
 
 	Build without LIBS=-lm
 
+	Check every value in the logs of the hot-patch tests
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin

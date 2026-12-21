@@ -38,6 +38,7 @@ if options.superuser:
   subprocess.call(['sudo','true']) #the actual command will be run separately from this process, this one will not block on it, so make a blocking call first to get the sudo password cached
   
 sys.path.append(os.path.abspath(args[0]))
+sys.path.append(os.path.abspath("tests/hotpatch"))
 validateModule=__import__("validate")
 
 vlogf.write("############################\n")
