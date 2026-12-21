@@ -38,6 +38,10 @@
 
 	Refuse unknown characters and labels in Dwarfscript
 
+	List programs with types of the same name in different scopes
+
+	Patch structs with array members and members of unchanged types
+
 	Build without LIBS=-lm
 
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>

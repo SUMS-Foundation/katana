@@ -355,182 +355,114 @@ int getRangeFromDie(Dwarf_Debug dbg,Dwarf_Die die,int** lowerBound,int** upperBo
 }
 
 
+static const struct
+{
+  Dwarf_Half tag;
+  const char* name;
+} anonymousNames[]={
+  {DW_TAG_base_type,"anon_base"},
+  {DW_TAG_member,"anon_member"},
+  {DW_TAG_variable,"anon_var"},
+  {DW_TAG_structure_type,"anon_struct"},
+  {DW_TAG_union_type,"anon_union"},
+  {DW_TAG_enumeration_type,"anon_enum"},
+  {DW_TAG_subprogram,"lambda"},
+  {DW_TAG_lexical_block,"lex_blk"},
+  {DW_TAG_formal_parameter,"formal_param"},
+  {DW_TAG_subroutine_type,"anon_sub_type"},
+};
+
+//name[lower bound,upper bound]..., with one range for each dimension
+static char* getNameForArray(Dwarf_Debug dbg,Dwarf_Die die,char* elementName)
+{
+  int* lowerBound;
+  int* upperBound;
+  int depth=getRangeFromDie(dbg,die,&lowerBound,&upperBound);
+  char* name=strdup(elementName);
+  for(int i=0;i<depth;i++)
+  {
+    char* longerName=formatString("%s[%i,%i]",name,lowerBound[i],upperBound[i]);
+    free(name);
+    name=longerName;
+  }
+  free(lowerBound);
+  free(upperBound);
+  return name;
+}
+
 //the returned pointer should be freed
 char* getNameForDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
   char* name=NULL;
-  char* retname=NULL;
   Dwarf_Error err=NULL;
   int res=dwarf_diename(die,&name,&err);
-  if(res==DW_DLV_NO_ENTRY)
+  if(DW_DLV_OK==res)
   {
-    //anonymous. Now it matters what type we have
-    Dwarf_Half tag = 0;
-    dwarf_tag(die,&tag,&err);
-    Dwarf_Off offset;
-    dwarf_dieoffset(die,&offset,&err);
-    char buf[2048];
-    switch(tag)
-    {
-    case DW_TAG_base_type:
-      snprintf(buf,64,"anon_base_%i",(int)offset);
-      break;
-    case DW_TAG_member:
-      snprintf(buf,64,"anon_member_%i",(int)offset);
-      break;
-    case DW_TAG_variable:
-      snprintf(buf,64,"anon_var_%i",(int)offset);
-      break;
-    case DW_TAG_structure_type:
-      snprintf(buf,64,"anon_struct_%u",(uint)offset);
-      break;
-    case DW_TAG_union_type:
-      snprintf(buf,64,"anon_union_%u",(uint)offset);
-      break;
-    case DW_TAG_enumeration_type:
-      snprintf(buf,64,"anon_enum_%u",(uint)offset);
-      break;
-    case DW_TAG_const_type:
-      {
-        char* name=getTypeNameFromATType(dbg,die,cu,NULL);
-        if(!name)
-        {
-          fprintf(stderr,"the type that DW_TAG_const_type references does not exist\n");
-          fflush(stderr);
-          abort();
-        }
-        snprintf(buf,2048,"const %s",name);
-      }
-      break;
-    case DW_TAG_volatile_type:
-      {
-        char* name=getTypeNameFromATType(dbg,die,cu,NULL);
-        if(!name)
-        {
-          fprintf(stderr,"the type that DW_TAG_volatile_type references does not exist\n");
-          fflush(stderr);
-          abort();
-        }
-        snprintf(buf,2048,"volatile %s",name);
-      }
-      break;
-    case DW_TAG_pointer_type:
-      {
-        char* namePointed=getTypeNameFromATType(dbg,die,cu,NULL);
-        if(!namePointed)
-        {
-          fprintf(stderr,"WARNING: the type that DW_TAG_pointer_type references does not exist\n");
-          snprintf(buf,2048,"anon_pointer%i*",(int)offset);
-        }
-        else
-        {
-          snprintf(buf,2048,"%s*",namePointed);
-          free(namePointed);
-        }
-        
-      }
-      break;
-    case DW_TAG_array_type:
-      {
-        char* namePointed=getTypeNameFromATType(dbg,die,cu,NULL);
-        if(!namePointed)
-        {
-          death("the type that DW_TAG_array_type references does not exist\n");
-        }
-        int* lowerBound=0;
-        int* upperBound=0;
-        int depth=getRangeFromDie(dbg,die,&lowerBound,&upperBound);
-        snprintf(buf,2048,"%s",namePointed);
-        int lenNamePointed=strlen(namePointed);
-        char* bufToWrite=buf+lenNamePointed;
-        int lenRemaining=2048-lenNamePointed;
-        for(int i=0;i<depth;i++)
-        {
-          int cnt=snprintf(bufToWrite,lenRemaining,"[%i,%i]",lowerBound[i],upperBound[i]);
-          lenRemaining-=cnt;
-          bufToWrite+=cnt;
-          
-        }
-        free(namePointed);
-        free(lowerBound);
-        free(upperBound);
-      }
-      break;
-    case DW_TAG_subprogram:
-      snprintf(buf,64,"lambda_%i",(int)offset);
-      break;
-    case DW_TAG_lexical_block:
-      snprintf(buf,64,"lex_blk_%i",(int)offset);
-      break;
-    case DW_TAG_formal_parameter:
-      snprintf(buf,64,"formal_param_%i",(int)offset);
-      break;
-    case DW_TAG_subroutine_type:
-      //I don't actually know what this is
-      snprintf(buf,64,"anon_sub_type_%i",(int)offset);
-      break;
-    default:
-      snprintf(buf,64,"unknown_type_anon_%u",(uint)offset);
-    }
-    retname=strdup(buf);
-  }
-  else if(DW_DLV_OK==res)
-  {
-    retname=strdup(name);
+    char* result=strdup(name);
     dwarf_dealloc(dbg,name,DW_DLA_STRING);
+    return result;
   }
-  else
+  if(DW_DLV_ERROR==res)
   {
     dwarfErrorHandler(err,NULL);
   }
-  return retname;
+
+  Dwarf_Half tag=0;
+  dwarf_tag(die,&tag,&err);
+  if(DW_TAG_const_type==tag || DW_TAG_volatile_type==tag ||
+     DW_TAG_pointer_type==tag || DW_TAG_array_type==tag)
+  {
+    //named after the type it refers to
+    char* referredName=getTypeNameFromATType(dbg,die,cu,NULL);
+    char* result;
+    switch(tag)
+    {
+    case DW_TAG_const_type:
+      result=formatString("const %s",referredName);
+      break;
+    case DW_TAG_volatile_type:
+      result=formatString("volatile %s",referredName);
+      break;
+    case DW_TAG_pointer_type:
+      result=formatString("%s*",referredName);
+      break;
+    default:
+      result=getNameForArray(dbg,die,referredName);
+    }
+    free(referredName);
+    return result;
+  }
+
+  const char* kind="unknown_type_anon";
+  for(int i=0;i<sizeof(anonymousNames)/sizeof(anonymousNames[0]);i++)
+  {
+    if(tag==anonymousNames[i].tag)
+    {
+      kind=anonymousNames[i].name;
+    }
+  }
+  Dwarf_Off offset;
+  dwarf_dieoffset(die,&offset,&err);
+  return formatString("%s_%u",kind,(uint)offset);
 }
 
+//returns NULL for the void type, which gcc writes as no type at all
 Dwarf_Die getDieFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
   Dwarf_Die result;
   Dwarf_Attribute attr;
   Dwarf_Error err=NULL;
-  int res=dwarf_attr(die,DW_AT_type,&attr,&err);
-  if(res==DW_DLV_NO_ENTRY)
+  if(DW_DLV_NO_ENTRY==dwarf_attr(die,DW_AT_type,&attr,&err))
   {
     logprintf(ELL_INFO_V4,ELS_DWARFTYPES ,"no type entry\n");
-    //this happens in gcc-generated stuff, there's no DWARF entry
-    //for the void type, so we have to create it manually
     return NULL;
   }
-  Dwarf_Half form;
-  Dwarf_Off offsetOfType;
-  dwarf_whatform(attr,&form,&err);
-  //the returned form should be either local or global reference to a type
-  if(form==DW_FORM_ref_addr)
+  //this makes local references global
+  Dwarf_Off offset;
+  if(DW_DLV_OK!=dwarf_global_formref(attr,&offset,&err) ||
+     DW_DLV_OK!=dwarf_offdie(dbg,offset,&result,&err))
   {
-    dwarf_global_formref(attr,&offsetOfType,&err);
-    dwarf_offdie(dbg,offsetOfType,&result,&err);
-    if(DW_DLV_ERROR==res)
-    {
-      dwarfErrorHandler(err,NULL);
-    }
-  }
-  else
-  {
-    dwarf_formref(attr,&offsetOfType,&err);
-    Dwarf_Off offsetOfCu;
-    Dwarf_Off off1,off2;
-    dwarf_dieoffset(die,&off1,&err);
-    dwarf_die_CU_offset(die,&off2,&err);
-    offsetOfCu=off1-off2;
-    int res=dwarf_offdie(dbg,offsetOfCu+offsetOfType,&result,&err);
-    if(DW_DLV_ERROR==res)
-    {
-      dwarfErrorHandler(err,NULL);
-    }
-    if(DW_DLV_NO_ENTRY==res)
-    {
-      fprintf(stderr,"no die at offset %i\n",(int)(offsetOfCu+offsetOfType));
-      fflush(stderr);
-      abort();
-    }
+    dwarfErrorHandler(err,"Cannot find the DIE a DW_AT_type refers to");
   }
   return result;
 }
@@ -602,13 +534,12 @@ TypeInfo* getTypeInfoFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* c
   return data;
 }
 
+//reads which FDE says how to transform the type, if there is one
 void getTypeFDE(TypeInfo* type,Dwarf_Die die)
 {
   Dwarf_Error err=NULL;
-  //check for fde info for transformation
   Dwarf_Attribute attr;
-  int res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
+  if(DW_DLV_OK==dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err))
   {
     type->fde=readAttributeAsInt(attr);
   }
@@ -627,319 +558,218 @@ void setParsedDie(Dwarf_Die die,void* data,CompilationUnit* cu)
 
 
 
-void* addBaseTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
+static TypeInfo* createType(TYPE_TYPE kind,char* name,CompilationUnit* cu)
 {
   TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_BASE;
-  type->cu=cu;//base types should be the same across all cu's in the given langauge, but we don't know that all cu's are the same language
-  Dwarf_Error err=0;
-
-  type->name=getNameForDie(dbg,die,cu);
-  Dwarf_Unsigned byteSize;
-  int res=dwarf_bytesize(die,&byteSize,&err);
-  if(DW_DLV_NO_ENTRY==res)
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"base type %s has no byte length, we can't read it\n",type->name);
-    freeTypeInfo(type);
-    return NULL;
-  }
-  type->length=byteSize;
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-  logprintf(ELL_INFO_V4,ELS_MISC,"added base type of name %s\n",type->name);
-  return type;
-}
-
-void* addEnumFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
-{
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_ENUM;
-  type->cu=cu;
-  Dwarf_Error err=0;
-
-  type->name=getNameForDie(dbg,die,cu);
-  Dwarf_Unsigned byteSize;
-  int res=dwarf_bytesize(die,&byteSize,&err);
-  if(DW_DLV_NO_ENTRY==res)
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"enumeration %s has no byte length, we can't read it\n",type->name);
-    freeTypeInfo(type);
-    return NULL;
-  }
-  type->length=byteSize;
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-  //check for fde info for transformation
-  Dwarf_Attribute attr;
-  res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
-  {
-    type->fde=readAttributeAsInt(attr);
-  }
-  logprintf(ELL_INFO_V4,ELS_MISC,"added enum of name %s\n",type->name);
-  return type;
-}
-
-//read in the type definition of a structure
-void* addStructureFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
-{
-  logprintf(ELL_INFO_V4,ELS_MISC,"reading structure ");
-  Dwarf_Error err=0;
-
-  char* name=getNameForDie(dbg,die,cu);
-  logprintf(ELL_INFO_V4,ELS_MISC,"of name %s\n",name);
-
-  TypeInfo* type=dictGet(cu->tv->types,name);
-  if(type)
-  {
-    if(!type->declaration)
-    {
-      if(EKM_GEN_PATCH==config.mode)
-      {
-        death("Type %s already exists\n",name);
-      }
-      //C++ types in different namespaces or classes, or C types
-      //local to different functions, can share a name. Good enough
-      //for listing, not for generating a patch
-      logprintf(ELL_INFO_V2,ELS_DWARFTYPES,"more than one type named %s, keeping the first\n",name);
-      setParsedDie(die,type,cu);
-      return type;
-    }
-  }
-  else
-  {
-    type=zmalloc(sizeof(TypeInfo));
-  }
-  type->type=TT_STRUCT;
-  type->cu=cu;
+  type->type=kind;
   type->name=name;
-  
-  Dwarf_Attribute attr;
-  int res=dwarf_attr(die,DW_AT_declaration,&attr,&err);
-  if(DW_DLV_OK==res)
+  type->cu=cu;
+  return type;
+}
+
+//makes the type known by name and by DIE. Types that refer to others must
+//do this before they read them, because those may refer back
+static void addType(TypeInfo* type,Dwarf_Die die)
+{
+  if(!dictExists(type->cu->tv->types,type->name))
   {
-    type->declaration=(bool)readAttributeAsInt(attr);
+    //otherwise a type of that name from another scope keeps the name
+    dictInsert(type->cu->tv->types,type->name,type);
+    grabRefCounted((RC*)type);
   }
+  setParsedDie(die,type,type->cu);
+}
 
-  
-  //insert the type into global types now with a note that
-  //it's incomplete in case has members that reference it
-  dictSet(cu->tv->types,type->name,type,NULL);
-  grabRefCounted((RC*)type);
-  
-  setParsedDie(die,type,cu);
-
-  if(type->declaration)
+//returns false if the DIE does not say how long the type is
+static bool readTypeLength(TypeInfo* type,Dwarf_Die die)
+{
+  Dwarf_Error err=NULL;
+  Dwarf_Unsigned byteSize;
+  if(DW_DLV_OK!=dwarf_bytesize(die,&byteSize,&err))
   {
-    //nothing more to read, it's just a declaration
+    logprintf(ELL_WARN,ELS_DWARFTYPES,"%s type %s has no byte length, we can't read it\n",
+              typeTypeStrings[type->type],type->name);
+    return false;
+  }
+  type->length=byteSize;
+  return true;
+}
+
+//base types and enumerations
+void* addSimpleTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,TYPE_TYPE kind)
+{
+  TypeInfo* type=createType(kind,getNameForDie(dbg,die,cu),cu);
+  if(!readTypeLength(type,die))
+  {
+    freeTypeInfo(type);
+    return NULL;
+  }
+  getTypeFDE(type,die);
+  addType(type,die);
+  return type;
+}
+
+static void addField(TypeInfo* type,char* name,TypeInfo* fieldType,int offset)
+{
+  int idx=type->numFields++;
+  type->fields=realloc(type->fields,type->numFields*sizeof(type->fields[0]));
+  MALLOC_CHECK(type->fields);
+  type->fieldOffsets=realloc(type->fieldOffsets,type->numFields*sizeof(type->fieldOffsets[0]));
+  MALLOC_CHECK(type->fieldOffsets);
+  type->fieldTypes=realloc(type->fieldTypes,type->numFields*sizeof(type->fieldTypes[0]));
+  MALLOC_CHECK(type->fieldTypes);
+  type->fields[idx]=name;
+  type->fieldOffsets[idx]=offset;
+  type->fieldTypes[idx]=fieldType;
+  grabRefCounted((RC*)fieldType);
+}
+
+static TypeInfo* getTypeOfField(Dwarf_Debug dbg,Dwarf_Die field,TypeInfo* type)
+{
+  TypeInfo* fieldType=getTypeInfoFromATType(dbg,field,type->cu);
+  if(!fieldType)
+  {
+    death("Cannot create type %s, the type of one of its members or parameters doesn't seem to exist\n",type->name);
+  }
+  return fieldType;
+}
+
+static void readMembers(Dwarf_Debug dbg,Dwarf_Die die,TypeInfo* type)
+{
+  Dwarf_Error err=NULL;
+  Dwarf_Die child;
+  int res=dwarf_child(die,&child,&err);
+  if(DW_DLV_OK!=res)
+  {
+    logprintf(ELL_WARN,ELS_DWARFTYPES,"%s type %s with no members, this is odd\n",
+              typeTypeStrings[type->type],type->name);
+  }
+  int nextOffset=0;
+  for(;DW_DLV_OK==res;res=dwarf_siblingof(dbg,child,&child,&err))
+  {
+    Dwarf_Half tag=0;
+    dwarf_tag(child,&tag,&err);
+    if(tag!=DW_TAG_member)
+    {
+      logprintf(ELL_WARN,ELS_DWARFTYPES,"within %s type %s found tag not a member, this is bizarre\n",
+                typeTypeStrings[type->type],type->name);
+      continue;
+    }
+    TypeInfo* fieldType=getTypeOfField(dbg,child,type);
+    //a missing location is 0 for the members of a union. For those of a
+    //struct we guess that they are packed
+    int offset=TT_UNION==type->type?0:nextOffset;
+    Dwarf_Attribute attr;
+    if(DW_DLV_OK==dwarf_attr(child,DW_AT_data_member_location,&attr,&err))
+    {
+      offset=readAttributeAsAddr(attr,dbg,0);
+    }
+    char* name=getNameForDie(dbg,child,type->cu);
+    logprintf(ELL_INFO_V4,ELS_DWARFTYPES,"found field %s.%s at offset %i\n",type->name,name,offset);
+    addField(type,name,fieldType,offset);
+    nextOffset+=fieldType->length;
+  }
+}
+
+//reads the definition of a struct, C++ class or union
+void* addAggregateFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,TYPE_TYPE kind)
+{
+  char* name=getNameForDie(dbg,die,cu);
+  TypeInfo* type=dictGet(cu->tv->types,name);
+  if(type && !type->declaration)
+  {
+    if(EKM_GEN_PATCH==config.mode)
+    {
+      death("Type %s already exists\n",name);
+    }
+    //C++ types in different namespaces or classes, or C types
+    //local to different functions, can share a name. Good enough
+    //for listing, not for generating a patch
+    logprintf(ELL_INFO_V2,ELS_DWARFTYPES,"more than one type named %s, keeping the first\n",name);
+    free(name);
+    setParsedDie(die,type,cu);
     return type;
   }
 
-  type->incomplete=true;
-  
-
-  Dwarf_Unsigned byteSize;
-  res=dwarf_bytesize(die,&byteSize,&err);
-  if(DW_DLV_NO_ENTRY==res)
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"structure %s has no byte length, we can't read it\n",type->name);
-    freeTypeInfo(type);
-    return NULL;
-  }
-  type->length=byteSize;
-  
-  Dwarf_Die child;
-  res=dwarf_child(die,&child,&err);
-  if(res==DW_DLV_OK)
-  {
-    long offsetGuessSoFar=0;
-    int idx=0;
-    do
-    {
-      //iterate through each field of the structure
-      Dwarf_Half tag = 0;
-      dwarf_tag(child,&tag,&err);
-      if(tag!=DW_TAG_member)
-      {
-        fprintf(stderr,"within structure found tag not a member, this is bizarre\n");
-        continue;
-      }
-      type->numFields++;
-      type->fields=realloc(type->fields,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fields);
-      type->fieldOffsets=realloc(type->fieldOffsets,type->numFields*sizeof(int));
-      MALLOC_CHECK(type->fieldOffsets);
-      type->fieldTypes=realloc(type->fieldTypes,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fieldTypes);
-
-      type->fields[idx]=getNameForDie(dbg,child,cu);
-      logprintf(ELL_INFO_V4,ELS_MISC,"found field %s\n",type->fields[idx]);
-
-      TypeInfo* typeOfField=getTypeInfoFromATType(dbg,child,cu);
-      if(!typeOfField)
-      {
-        logprintf(ELL_ERR,ELS_DWARFTYPES,"field type doesn't seem to exist, cannot create type %s\n",type->name);
-        death(NULL);//logprintf(ELL_ERR calls death, but just in case. . .
-      }
-      
-      res=dwarf_attr(child,DW_AT_data_member_location,&attr,&err);
-      if(DW_DLV_OK==res)
-      {
-        type->fieldOffsets[idx]=readAttributeAsAddr(attr,dbg,0);
-        logprintf(ELL_INFO_V4,ELS_DWARFTYPES,"from location attribute, set offset for %s.%s to %i\n",name,type->fields[idx],type->fieldOffsets[idx]);
-      }
-      else
-      {
-        type->fieldOffsets[idx]=offsetGuessSoFar;
-        logprintf(ELL_INFO_V4,ELS_DWARFTYPES,"from guess, set offset for %s.%s  to %i\n",name,type->fields[idx],type->fieldOffsets[idx]);
-      }
-      offsetGuessSoFar+=typeOfField->length;
-      type->fieldTypes[idx]=typeOfField;
-      grabRefCounted((RC*)typeOfField);
-      idx++;
-    }while(DW_DLV_OK==dwarf_siblingof(dbg,child,&child,&err));
-  }
-  else
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"structure %s with no members, this is odd\n",type->name);
-  }
-  //check for fde info for transformation
-  res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
-  {
-    type->fde=readAttributeAsInt(attr);
-  }
-  type->incomplete=false;
-  logprintf(ELL_INFO_V4,ELS_MISC,"added structure type %s\n",type->name);
-  return type;
-}
-
-void* addPointerTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
-{
-  char* name=getNameForDie(dbg,die,cu);
-  if(dictExists(cu->tv->types,name))
-  {
-    //this is an ok condition, because of typedefs a pointer
-    //type could get added more than once
-    return dictGet(cu->tv->types,name);
-  }
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_POINTER;
-  type->cu=cu;
-  Dwarf_Error err=0;
-  logprintf(ELL_INFO_V4,ELS_MISC,"getting name for pointer\n");
-  type->name=name;
-  logprintf(ELL_INFO_V4,ELS_MISC,"got name for pointer\n");
-  type->incomplete=true;//set incomplete and add in case the structure we get refers to it
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-
-  Dwarf_Off off;
-  dwarf_dieoffset(die,&off,&err);
-  size_t* key=zmalloc(sizeof(size_t));
-  *key=off;
-  //set it properly in parsed dies so it can be referred to
-  mapSet(cu->tv->parsedDies,key,type,NULL,free);
-  
-  Dwarf_Unsigned byteSize;
-  int res=dwarf_bytesize(die,&byteSize,&err);
-  if(DW_DLV_NO_ENTRY==res)
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"pointer type %s has no byte length, we can't read it\n",type->name);
-    freeTypeInfo(type);
-    return NULL;
-  }
-  type->length=byteSize;
-  TypeInfo* pointedType=getTypeInfoFromATType(dbg,die,cu);
-  if(!pointedType)
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"adding pointer type %s when the type it points to does not exist\n",type->name);
-    type->pointedType=NULL;
-  }
-  else
-  {
-    type->pointedType=pointedType;
-  }
-  logprintf(ELL_INFO_V4,ELS_MISC,"added pointer type of name %s\n",type->name);
-  //check for fde info for transformation
+  Dwarf_Error err=NULL;
   Dwarf_Attribute attr;
-  res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
+  bool isDeclaration=DW_DLV_OK==dwarf_attr(die,DW_AT_declaration,&attr,&err) &&
+    readAttributeAsInt(attr);
+  TypeInfo* read=createType(kind,name,cu);
+  if(!isDeclaration && !readTypeLength(read,die))
   {
-    type->fde=readAttributeAsInt(attr);
+    freeTypeInfo(read);
+    return NULL;
   }
-  type->incomplete=false;
+  if(type)
+  {
+    //fill in the declaration, other types may refer to it already
+    type->type=kind;
+    type->length=read->length;
+    freeTypeInfo(read);
+    setParsedDie(die,type,cu);
+  }
+  else
+  {
+    type=read;
+    addType(type,die);
+  }
+  type->declaration=isDeclaration;
+  if(!isDeclaration)
+  {
+    type->incomplete=true;
+    readMembers(dbg,die,type);
+    getTypeFDE(type,die);
+    type->incomplete=false;
+  }
+  logprintf(ELL_INFO_V4,ELS_MISC,"added %s type %s\n",typeTypeStrings[kind],type->name);
   return type;
 }
 
-void* addConstTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
+//reads a pointer or const type, which only refer to another type
+void* addReferringTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,TYPE_TYPE kind)
 {
   char* name=getNameForDie(dbg,die,cu);
-  if(dictExists(cu->tv->types,name))
+  TypeInfo* type=dictGet(cu->tv->types,name);
+  if(type)
   {
-    //this is an ok condition, because of typedefs a const
-    //type could get added more than once
-    return dictGet(cu->tv->types,name);
+    //because of typedefs a type can be found more than once
+    free(name);
+    return type;
   }
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_CONST;
-  type->cu=cu;
-  type->name=name;
-  type->incomplete=true;//set incomplete and add in case the structure we get refers to it
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-
-  setParsedDie(die,type,cu);
-  
-  TypeInfo* pointedType=getTypeInfoFromATType(dbg,die,cu);
-  if(!pointedType)
+  type=createType(kind,name,cu);
+  type->incomplete=true;
+  addType(type,die);
+  type->pointedType=getTypeInfoFromATType(dbg,die,cu);
+  if(!type->pointedType)
   {
     //e.g. a C++ type Katana does not parse: keep an incomplete type
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"const type %s refers to a type Katana could not read\n",type->name);
+    logprintf(ELL_WARN,ELS_DWARFTYPES,"%s type %s refers to a type Katana could not read\n",
+              typeTypeStrings[kind],name);
   }
-  type->pointedType=pointedType;
-  type->length=pointedType?pointedType->length:0;
+  //clang does not write the length of pointers
+  type->length=TT_POINTER==kind?sizeof(addr_t):type->pointedType?type->pointedType->length:0;
   getTypeFDE(type,die);
-  type->incomplete=!pointedType;
+  type->incomplete=!type->pointedType;
   return type;
 }
-
-
 
 void* addArrayTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 {
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_ARRAY;
-  type->name=getNameForDie(dbg,die,cu);
-  logprintf(ELL_INFO_V4,ELS_MISC,"reading array type %s\n",type->name);
-  type->cu=cu;
-  Dwarf_Error err=0;
-
-  setParsedDie(die,type,cu);
-  
-  TypeInfo* pointedType=getTypeInfoFromATType(dbg,die,cu);
-  if(!pointedType)
+  TypeInfo* type=createType(TT_ARRAY,getNameForDie(dbg,die,cu),cu);
+  addType(type,die);
+  type->pointedType=getTypeInfoFromATType(dbg,die,cu);
+  if(!type->pointedType)
   {
-    death("ERROR: cannot add array with no type\n");
+    death("Cannot add array type %s, the type of its elements does not exist\n",type->name);
   }
-  type->pointedType=pointedType;
   type->depth=getRangeFromDie(dbg,die,&type->lowerBounds,&type->upperBounds);
-
   type->length=type->pointedType->length;
   for(int i=0;i<type->depth;i++)
   {
     type->length*=type->upperBounds[i]-type->lowerBounds[i]+1;
   }
-  
-  //check for fde info for transformation
-  Dwarf_Attribute attr;
-  int res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
-  {
-    type->fde=readAttributeAsInt(attr);
-  }
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
+  getTypeFDE(type,die);
   logprintf(ELL_INFO_V4,ELS_MISC,"added array type of name %s\n",type->name);
   return type;
 }
@@ -966,98 +796,21 @@ void* addTypedefFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
 }
 
 
-//read in the type definition of a union
-void* addUnionFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
+//we keep the types that functions use in their parameters and variables,
+//to know later which functions must not have an activation frame on the
+//stack during patching. C does not allow nested subprograms, but some other
+//language might and it's just as easy to allow them here
+static void addTypeToActiveSubprograms(TypeInfo* type)
 {
-  logprintf(ELL_INFO_V4,ELS_MISC,"reading union ");
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_UNION;
-  type->cu=cu;
-  Dwarf_Error err=0;
-
-  type->name=getNameForDie(dbg,die,cu);
-  logprintf(ELL_INFO_V4,ELS_MISC,"of name %s\n",type->name);
-  Dwarf_Unsigned byteSize;
-  int res=dwarf_bytesize(die,&byteSize,&err);
-  if(DW_DLV_NO_ENTRY==res)
+  for(DList* li=activeSubprogramsHead;li;li=li->next)
   {
-    logprintf(ELL_ERR,ELS_DWARFTYPES,"union %s has no byte length, we can't read it\n",type->name);
-    freeTypeInfo(type);
-    return NULL;
+    SubprogramInfo* sub=li->value;
+    assert(sub);
+    List* typeLi=zmalloc(sizeof(List));
+    typeLi->value=type;
+    listAppend(&sub->typesHead,&sub->typesTail,typeLi);
   }
-  type->length=byteSize;
-  //insert the type into global types now with a note that
-  //it's incomplete in case has members that reference it
-  type->incomplete=true;
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-  setParsedDie(die,type,cu);
-  Dwarf_Die child;
-  res=dwarf_child(die,&child,&err);
-  if(res==DW_DLV_OK)
-  {
-    unsigned long offsetGuessSoFar=0;
-    int idx=0;
-    do
-    {
-      //iterate through each field of the structure
-      Dwarf_Half tag = 0;
-      dwarf_tag(child,&tag,&err);
-      if(tag!=DW_TAG_member)
-      {
-        logprintf(ELL_WARN,ELS_DWARFTYPES,"within union found tag not a member, this is bizarre\n");
-        continue;
-      }
-      type->numFields++;
-      type->fields=realloc(type->fields,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fields);
-      type->fieldOffsets=realloc(type->fieldOffsets,type->numFields*sizeof(int));
-      MALLOC_CHECK(type->fieldOffsets);
-      type->fieldTypes=realloc(type->fieldTypes,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fieldTypes);
-
-      type->fields[idx]=getNameForDie(dbg,child,cu);
-      logprintf(ELL_INFO_V4,ELS_MISC,"found field %s\n",type->fields[idx]);
-
-      TypeInfo* typeOfField=getTypeInfoFromATType(dbg,child,cu);
-      if(!typeOfField)
-      {
-        logprintf(ELL_ERR,ELS_DWARFTYPES,"field type doesn't seem to exist, cannot create type %s\n",type->name);
-        death(NULL);//logprintf(ELL_ERR calls death, but just in case. . .
-      }
-
-      Dwarf_Attribute attr;
-      res=dwarf_attr(child,DW_AT_data_member_location,&attr,&err);
-      if(DW_DLV_OK==res)
-      {
-        type->fieldOffsets[idx]=readAttributeAsAddr(attr,dbg,0);
-      }
-      else
-      {
-        type->fieldOffsets[idx]=offsetGuessSoFar;
-      }
-      offsetGuessSoFar+=typeOfField->length;
-      type->fieldTypes[idx]=typeOfField;
-      grabRefCounted((RC*)typeOfField);
-      idx++;
-    }while(DW_DLV_OK==dwarf_siblingof(dbg,child,&child,&err));
-  }
-  else
-  {
-    logprintf(ELL_WARN,ELS_DWARFTYPES,"union %s with no members, this is odd\n",type->name);
-  }
-  //check for fde info for transformation
-  Dwarf_Attribute attr;
-  res=dwarf_attr(die,DW_AT_MIPS_fde,&attr,&err);
-  if(DW_DLV_OK==res)
-  {
-    type->fde=readAttributeAsInt(attr);
-  }
-  type->incomplete=false;
-  logprintf(ELL_INFO_V4,ELS_MISC,"added union type %s\n",type->name);
-  return type;
 }
-
 
 //parse formal parameters only to add their type to the
 //list of types used by functions
@@ -1070,22 +823,7 @@ void parseFormalParameter(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
     return;
   }
   
-  //we want to see if this parameter is inside any subprograms
-  //(C does not allow nested subprograms, but some other language might
-  //and it's just as easy to allow them here)
-  //if the variable is inside a subprogram, we add its type to the list of types
-  //inside that subprogram. This can be compared later against the set of types
-  //that are to be patched later to determine whether the subprogram can have
-  //an activation frame on the stack during patching
-  DList* li=activeSubprogramsHead;
-  for(;li;li=li->next)
-  {
-    SubprogramInfo* sub=li->value;
-    assert(sub);
-    List* li=zmalloc(sizeof(List));
-    li->value=type;
-    listAppend(&sub->typesHead,&sub->typesTail,li);
-  }
+  addTypeToActiveSubprograms(type);
 }
 
 //this means we found a function which has variable parameters
@@ -1151,22 +889,7 @@ void* addVarFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
     logprintf(ELL_INFO_V4,ELS_MISC,"added variable %s\n",var->name);
   }
 
-  //we want to see if this variable is inside any subprograms
-  //(C does not allow nested subprograms, but some other language might
-  //and it's just as easy to allow them here)
-  //if the variable is inside a subprogram, we add its type to the list of types
-  //inside that subprogram. This can be compared later against the set of types
-  //that are to be patched later to determine whether the subprogram can have
-  //an activation frame on the stack during patching
-  DList* li=activeSubprogramsHead;
-  for(;li;li=li->next)
-  {
-    SubprogramInfo* sub=li->value;
-    assert(sub);
-    List* li=zmalloc(sizeof(List));
-    li->value=var->type;
-    listAppend(&sub->typesHead,&sub->typesTail,li);
-  }
+  addTypeToActiveSubprograms(var->type);
   return var;
 }
 
@@ -1290,64 +1013,31 @@ void* addSubroutineType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
     death("non-prototype subroutine types are not supported yet\n");
   }
 
-  TypeInfo* type=zmalloc(sizeof(TypeInfo));
-  type->type=TT_SUBROUTINE_TYPE;
-  type->cu=cu;
+  //the length stays 0, it isn't a real type in a way
+  TypeInfo* type=createType(TT_SUBROUTINE_TYPE,getNameForDie(dbg,die,cu),cu);
   type->declaration=isPrototype;
-  type->name=getNameForDie(dbg,die,cu);
-  logprintf(ELL_INFO_V4,ELS_DWARFTYPES,"reading subroutine type of name %s\n",type->name);
-  type->length=0;//subroutine type in a way isn't a real type. It certainly has no length
-  
-  //insert the type into global types now with a note that
-  //it's incomplete in case has members that reference it
   type->incomplete=true;
-  dictInsert(cu->tv->types,type->name,type);
-  grabRefCounted((RC*)type);
-  setParsedDie(die,type,cu);
+  addType(type,die);
   Dwarf_Die child;
-  res=dwarf_child(die,&child,&err);
-  if(res==DW_DLV_OK)
+  for(res=dwarf_child(die,&child,&err);DW_DLV_OK==res;
+      res=dwarf_siblingof(dbg,child,&child,&err))
   {
-    int idx=0;
-    do
+    //todo: do we really need the parameters? Not really using them for anything
+    Dwarf_Half tag=0;
+    dwarf_tag(child,&tag,&err);
+    if(tag==DW_TAG_unspecified_parameters)
     {
-      //iterate through each formal parameter
-      //todo: do we really need to do this? Not really using them for anything
-      Dwarf_Half tag = 0;
-      dwarf_tag(child,&tag,&err);
-      if(tag==DW_TAG_unspecified_parameters)
-      {
-        type->hasVariableParams=true;
-      }
-      else if(tag!=DW_TAG_formal_parameter)
-      {
-        logprintf(ELL_WARN,ELS_DWARFTYPES,"within subroutine type found tag not a formal parameter, this is bizarre (%s)\n",cu->elf->fname);
-        continue;
-      }
-      type->numFields++;
-      type->fields=realloc(type->fields,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fields);
-      type->fieldTypes=realloc(type->fieldTypes,type->numFields*sizeof(char*));
-      MALLOC_CHECK(type->fieldTypes);
-      type->fields[idx]=getNameForDie(dbg,child,cu);
-
-      TypeInfo* typeOfField=getTypeInfoFromATType(dbg,child,cu);
-      if(!typeOfField)
-      {
-        logprintf(ELL_ERR,ELS_DWARFTYPES,"parameter type doesn't seem to exist, cannot create type %s\n",type->name);
-        death(NULL);//logprintf(ELL_ERR calls death, but just in case. . .
-      }
-      
-      //todo: perhaps use DW_AT_location instead of this?
-      type->fieldTypes[idx]=typeOfField;
-      grabRefCounted((RC*)typeOfField);
-      grabRefCounted((RC*)typeOfField);
-      idx++;
-    }while(DW_DLV_OK==dwarf_siblingof(dbg,child,&child,&err));
+      type->hasVariableParams=true;
+    }
+    else if(tag!=DW_TAG_formal_parameter)
+    {
+      logprintf(ELL_WARN,ELS_DWARFTYPES,"within subroutine type found tag not a formal parameter, this is bizarre (%s)\n",cu->elf->fname);
+      continue;
+    }
+    addField(type,getNameForDie(dbg,child,cu),getTypeOfField(dbg,child,type),0);
   }
-
   type->incomplete=false;
-  logprintf(ELL_INFO_V4,ELS_MISC,"added union type %s\n",type->name);
+  logprintf(ELL_INFO_V4,ELS_MISC,"added subroutine type %s\n",type->name);
   return type;
 }
 
@@ -1392,13 +1082,13 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
     result=parseCompileUnit(dbg,die,cu,elf);
     break;
   case DW_TAG_base_type:
-    result=addBaseTypeFromDie(dbg,die,*cu);
+    result=addSimpleTypeFromDie(dbg,die,*cu,TT_BASE);
     break;
   case DW_TAG_pointer_type:
   case DW_TAG_reference_type:
   case DW_TAG_rvalue_reference_type:
     //a C++ reference has the same memory layout as a pointer
-    result=addPointerTypeFromDie(dbg,die,*cu);
+    result=addReferringTypeFromDie(dbg,die,*cu,TT_POINTER);
     break;
   case DW_TAG_namespace:
     //nothing to record, but its children are read
@@ -1418,15 +1108,15 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
   case DW_TAG_structure_type:
   case DW_TAG_class_type:
     //a C++ class has the same memory layout rules as a structure
-    result=addStructureFromDie(dbg,die,*cu);
-    *parseChildren=false;//reading the structure will have taken care of that
+    result=addAggregateFromDie(dbg,die,*cu,TT_STRUCT);
+    *parseChildren=false;//their members have been read
     break;
   case DW_TAG_union_type:
-    result=addUnionFromDie(dbg,die,*cu);
-    *parseChildren=false;//reading the union will have taken care of that
+    result=addAggregateFromDie(dbg,die,*cu,TT_UNION);
+    *parseChildren=false;//their members have been read
     break;
   case DW_TAG_enumeration_type:
-    result=addEnumFromDie(dbg,die,*cu);
+    result=addSimpleTypeFromDie(dbg,die,*cu,TT_ENUM);
     *parseChildren=false;//enum's children will be the different
                          //enumeration values, which we don't actually
                          //care about
@@ -1441,7 +1131,7 @@ void* parseDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit** cu,bool* parseChi
     //if a global variable is const, we know it cannot be modified
     //and therefore if its initializer changes, we know we should use the new
     //initializer
-    result=addConstTypeFromDie(dbg,die,*cu);
+    result=addReferringTypeFromDie(dbg,die,*cu,TT_CONST);
     break;
   case DW_TAG_variable:
     result=addVarFromDie(dbg,die,*cu);
@@ -1596,7 +1286,8 @@ DwarfInfo* readDWARFTypes(ElfInfo* elf,char* workingDir_)
     Dwarf_Die cu_die = 0;
     // The CU will have a single sibling, a cu_die.
     //passing NULL gets the first die in the CU
-    if(DW_DLV_ERROR==dwarf_siblingof(dbg,NULL,&cu_die,&err))
+    res=dwarf_siblingof(dbg,NULL,&cu_die,&err);
+    if(res == DW_DLV_ERROR)
     {
       dwarfErrorHandler(err,NULL);
     }

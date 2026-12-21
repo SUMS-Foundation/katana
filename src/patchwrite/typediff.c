@@ -85,6 +85,17 @@ int getIndexForField(TypeInfo* type,char* name)
   return FIELD_DELETED;
 }
 
+//whether a type found to have changed can be patched. Types that refer to
+//others can be if those can
+static bool hasTransform(TypeInfo* type)
+{
+  while(type->diffAgainst && (TT_POINTER==type->type || TT_CONST==type->type))
+  {
+    type=type->pointedType;
+  }
+  return NULL!=type->transformer;
+}
+
 //return false if the two types are not
 //identical in all regards
 //if the types are not identical, store in type a
@@ -103,10 +114,15 @@ bool compareTypesAndGenTransforms(TypeInfo* a,TypeInfo* b)
   }
   if(a->diffAgainst)
   {
-    assert(ETS_NOT_DONE!=a->typediffStatus);
     if(a->diffAgainst!=b)
     {
       death("cannot transform a type to two different types\n");
+    }
+    if(ETS_NOT_DONE==a->typediffStatus)
+    {
+      //a pointer to a struct that has such a pointer itself. It changes
+      //if the struct does
+      return compareTypesAndGenTransforms(a->pointedType,b->pointedType);
     }
     logprintf(ELL_INFO_V1,ELS_TYPEDIFF,"Already computed the transformation\n",a->name,b->name);
     if(ETS_DIFFERED==a->typediffStatus)
@@ -246,64 +262,22 @@ bool compareTypesAndGenTransforms(TypeInfo* a,TypeInfo* b)
       continue;
     }
     
-    switch(fieldTypeOld->type)
+    transform->fieldTransformTypes[i]=EFTT_COPY;
+    if(TT_BASE!=fieldTypeOld->type && TT_ENUM!=fieldTypeOld->type &&
+       !compareTypesAndGenTransforms(fieldTypeOld,fieldTypeNew))
     {
-    case TT_BASE:
-    case TT_ENUM:
-      transform->fieldTransformTypes[i]=EFTT_COPY;
-      break;
-    case TT_STRUCT:
+      if(!hasTransform(fieldTypeOld))
+      {
+        a->transformer=NULL;
+        freeTypeTransform(transform);
+        logprintf(ELL_WARN,ELS_TYPEDIFF,"Unable to generate transformation for field types\n");
+        return false;
+      }
+      if(TT_UNION==a->type)
+      {
+        death("Cannot generate transformation for union type %s because its member type %s has changed and there is no way to know how to apply fixups when the type is unknown\n",a->name,fieldTypeNew->name);
+      }
       transform->fieldTransformTypes[i]=EFTT_RECURSE;
-      break;
-    case TT_UNION:
-      transform->fieldTransformTypes[i]=EFTT_RECURSE;
-      break;
-    case TT_POINTER:
-    case TT_CONST:
-      if(!compareTypesAndGenTransforms(fieldTypeOld->pointedType,fieldTypeNew->pointedType))
-      {
-        if(!fieldTypeOld->pointedType->transformer)
-        {
-          freeTypeTransform(transform);
-          logprintf(ELL_WARN,ELS_TYPEDIFF,"Unable to generate transformation for field types");
-          return false;
-        }
-      }
-      if(fieldTypeOld->pointedType->transformer)
-      {
-        //points to something that needs dealing with
-        transform->fieldTransformTypes[i]=EFTT_RECURSE;
-      }
-      else
-      {
-        //points to something that's fine, so we can just go ahead and copy the pointer,
-        //no need to relocate everything
-        transform->fieldTransformTypes[i]=EFTT_COPY;
-      } 
-      break;
-    default:
-      death("unsupported type %i in generating transform in compareTypes. Poke james to write in support\n",fieldTypeOld->type);
-    }
-    if(fieldTypeOld->transformer && fieldTypeOld->transformer->to != fieldTypeNew)
-    {
-      death("Cannot transform a type to two different types\n");
-    }
-      
-    if(EFTT_RECURSE==transform->fieldTransformTypes[i])
-    {
-      if(!compareTypesAndGenTransforms(fieldTypeOld,fieldTypeNew))
-      {
-        if(!fieldTypeOld->transformer)
-        {
-          freeTypeTransform(transform);
-          logprintf(ELL_WARN,ELS_TYPEDIFF,"Unable to generate transformation for field types");
-          return false;
-        }
-        if(TT_UNION==a->type)
-        {
-          death("Cannot generate transformation for union type %s because its member type %s has changed and there is no way to know how to apply fixups when the type is unknown\n",a->name,fieldTypeNew->name);
-        }
-      }
     }
     transform->fieldOffsets[i]=getOffsetForField(b,a->fields[i]);
     //todo: how exactly to handle base type changing if different size
