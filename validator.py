@@ -122,7 +122,7 @@ hotlogf.close()
 #sleep for a moment to let the process print out new values now that
 #it's been patched
 time.sleep(0.5)
-if proc.poll():
+if proc.poll() is not None:
   logf.close()
   vlogf.write("Validator failed because the target program crashed\n")
   vlogf.close()

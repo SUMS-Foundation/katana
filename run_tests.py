@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 #File: run_tests.py
 #Author: James Oakley
 #Copyright (C): 2010 Dartmouth College
@@ -21,7 +21,7 @@ def runTestInDir(dir,execName="test",programArguments=[]):
   dots=''.join(['.' for x in range(0,35-len(msg))])
   sys.stdout.write(msg+dots+'|')
   sys.stdout.flush()
-  validatorCmd=["python","validator.py"];
+  validatorCmd=[sys.executable,"validator.py"];
   if options.superuser:
     validatorCmd.append('-s');
   validatorCmd.extend([dir,execName])

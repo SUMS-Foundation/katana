@@ -44,13 +44,13 @@ def validate(logname):
   def validateBeta(match):
     global betaChanged
     if betaChanged:
-      if match.group(1)!="45" and match.group(2)!="43" and match.group(3)!="46":
+      if match.groups()!=("45","43","46"):
         sys.stderr.write("beta should be 45,43,46, is "+match.group(1)+","+match.group(2)+","+match.group(3)+"\n");
         return False
+    elif match.groups()==("45","43","46"):
+      betaChanged=True
     else:
-      if match.group(1)=="45":
-        betaChanged=True
-      if match.group(1)!="42" and match.group(2)!="43" and match.group(3)!="44":
+      if match.groups()!=("42","43","44"):
         sys.stderr.write("beta should be 42,43,44, is "+match.group(1)+","+match.group(2)+","+match.group(3)+"\n");
         return False
     return True
@@ -67,7 +67,7 @@ def validate(logname):
       sys.stderr.write("and the pattern (regex) is:\n")
       sys.stderr.write(pattern)
       sys.stderr.write("\n")
-      if addressChanged['alpha']:
+      if alphaChanged:
         sys.stderr.write("Note, patching has been done\n")
     def validationError():
       sys.stderr.write("Line "+str(linecount)+" did not pass validation\n")

@@ -26,6 +26,8 @@
 
 	Stop scripts when load, save or info gets an unusable parameter
 
+	Add shell, Dwarfscript round-trip and hot-patch case tests
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin
