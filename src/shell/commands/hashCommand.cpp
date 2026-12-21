@@ -80,7 +80,7 @@ void HashCommand::execute()
       int hash=elf_hash(str);
       if(this->outputVariable)
       {
-        death("Integer variable type not supported/needed yet. Obviously you need it. Poke the Katana maintainer\n");
+        throw "The result of hash cannot be assigned to a variable, integer variables are not supported yet";
       }
       else
       {

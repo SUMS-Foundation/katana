@@ -55,5 +55,9 @@
 
 #ifndef patchwrite_h
 #define patchwrite_h
+
+#include <stdio.h>
+#include "elfparse.h"
+
 ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinaryName,char* newBinaryName,FILE* patchOutfile,char* filename);
 #endif

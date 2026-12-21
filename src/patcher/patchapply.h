@@ -56,6 +56,8 @@
 #ifndef patchapply_h
 #define patchapply_h
 
+#include "elfparse.h"
+
 void readAndApplyPatch(int pid,ElfInfo* targetBin,ElfInfo* patch);
 
 #endif

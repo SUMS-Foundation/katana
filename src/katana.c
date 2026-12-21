@@ -53,30 +53,11 @@
   Date: December, 2010
   Description:
 */
-#include <errno.h>
-#include <stdio.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <assert.h>
-#include <signal.h>
-#include <sys/wait.h>
-#include "dwarftypes.h"
-#include "types.h"
-#include "elfparse.h"
 #include <signal.h>
 #include "patchwrite/patchwrite.h"
-ElfInfo* oldBinElfInfo=NULL;
-#ifdef DEBUG
-#endif
-#include <sys/stat.h>
 #include "patcher/patchapply.h"
 #include "patcher/versioning.h"
 #include "util/logging.h"
-#include "patchwrite/typediff.h"
 #include "info/fdedump.h"
 #include "info/dwinfo_dump.h"
 #include "info/unsafe_funcs_dump.h"
@@ -84,113 +65,119 @@ ElfInfo* oldBinElfInfo=NULL;
 #include "katana_config.h"
 #include "rewriter/rewrite.h"
 #include "shell/shell.h"
+#include "fderead.h"
 
 void configureFromCommandLine(int argc,char** argv);
 
-void sigsegReceived(int signum)
+static void sigsegReceived(int signum)
 {
   death("katana segfaulting. . .\n");
+}
+
+static ElfInfo* openObject(char* fname)
+{
+  ElfInfo* e=openELFFile(fname);
+  if(!e)
+  {
+    death("Cannot open %s\n",fname);
+  }
+  return e;
+}
+
+static void generatePatch(void)
+{
+  char* oldBinPath=joinPaths(config.oldSourceTree,config.objectName);
+  char* newBinPath=joinPaths(config.newSourceTree,config.objectName);
+  if(!config.outfileName)
+  {
+    config.outfileName=formatString("%s.po",oldBinPath);
+  }
+  ElfInfo* patch=createPatch(config.oldSourceTree,config.newSourceTree,oldBinPath,newBinPath,NULL,config.outfileName);
+  endELF(patch);
+  free(oldBinPath);
+  free(newBinPath);
+}
+
+static void applyPatch(void)
+{
+  ElfInfo* target=getElfRepresentingProc(config.pid);
+  if(!target)
+  {
+    death("Cannot open the executable of process %i\n",config.pid);
+  }
+  ElfInfo* patch=openObject(config.objectName);
+  patch->isPO=true;
+  readAndApplyPatch(config.pid,target,patch);
+  endELF(patch);
+}
+
+static void printInfo(void)
+{
+  ElfInfo* e=openObject(config.objectName);
+  Map* fdeMap=readDebugFrame(e,isFlag(EKCF_EH_FRAME));
+  if(!fdeMap && e->isPO)
+  {
+    death("Unable to read frame info, can't print info\n");
+  }
+  if(!fdeMap && !isFlag(EKCF_EH_FRAME))
+  {
+    //most binaries have .eh_frame but no .debug_frame
+    printf("No .debug_frame section, listing .eh_frame instead\n");
+    fdeMap=readDebugFrame(e,true);
+  }
+  if(!fdeMap)
+  {
+    printf("No call frame information\n");
+    fdeMap=integerMapCreate(1);
+  }
+  printf("*********Type and Function Info****************\n");
+  printPatchDwarfInfo(e,fdeMap);
+
+  //while katana is primarily for dealing with patches, it also has
+  //some functionality for displaying general-purpose information
+  //about DWARF and ELF information.
+  if(e->isPO)
+  {
+    printf("\n*********Safety Info****************\n");
+    printPatchUnsafeFuncsInfo(e);
+    printf("\n*********Type Transformation Rules****************\n");
+  }
+  else
+  {
+    printf("\n*********Call Frame Information****************\n");
+  }
+  printCallFrameInfo(stdout,&e->callFrameInfo,e);
 }
 
 int main(int argc,char** argv)
 {
   loggingDefaults();
   setDefaultConfig();
-
   loadDefaultConfigurationFiles();
-  
-  struct sigaction act;
-  memset(&act,0,sizeof(struct sigaction));
-  act.sa_handler=&sigsegReceived;
-  sigaction(SIGSEGV,&act,NULL);
-  if(elf_version(EV_CURRENT)==EV_NONE)
+  signal(SIGSEGV,&sigsegReceived);
+  if(EV_NONE==elf_version(EV_CURRENT))
   {
     death("Failed to init ELF library\n");
   }
   configureFromCommandLine(argc,argv);
-  if(EKM_SHELL==config.mode)
+  switch(config.mode)
   {
+  case EKM_SHELL:
     return doShell(config.inputFile);
-  }
-  else if(EKM_GEN_PATCH==config.mode)
-  {
-    char* oldBinPath=joinPaths(config.oldSourceTree,config.objectName);
-    char* newBinPath=joinPaths(config.newSourceTree,config.objectName);
-    
-    if(!config.outfileName)
-    {
-      config.outfileName=zmalloc(strlen(oldBinPath)+5);
-      strcpy(config.outfileName,oldBinPath);
-      strcat(config.outfileName,".po");
-    }
-
-    ElfInfo* patch=createPatch(config.oldSourceTree,config.newSourceTree,oldBinPath,newBinPath,NULL,config.outfileName);
-    endELF(patch);
-    free(oldBinPath);
-    free(newBinPath);
-  }
-  else if(EKM_APPLY_PATCH==config.mode)
-  {
-    oldBinElfInfo=getElfRepresentingProc(config.pid);
-    findELFSections(oldBinElfInfo);
-    ElfInfo* patch=openELFFile(config.objectName);
-    findELFSections(patch);
-    patch->isPO=true;
-    readAndApplyPatch(config.pid,oldBinElfInfo,patch);
-    endELF(patch);
-  }
-  else if(EKM_INFO==config.mode)
-  {
-    ElfInfo* patch=openELFFile(config.objectName);
-    Map* fdeMap=readDebugFrame(patch,isFlag(EKCF_EH_FRAME));
-    if(!fdeMap)
-    {
-      if(patch->isPO)
-      {
-        death("Unable to read frame info, can't print info\n");
-      }
-      if(!isFlag(EKCF_EH_FRAME))
-      {
-        //most binaries have .eh_frame but no .debug_frame
-        printf("No .debug_frame section, listing .eh_frame instead\n");
-        fdeMap=readDebugFrame(patch,true);
-      }
-    }
-    if(!fdeMap)
-    {
-      printf("No call frame information\n");
-      fdeMap=integerMapCreate(1);
-    }
-    printf("*********Type and Function Info****************\n");
-    printPatchDwarfInfo(patch,fdeMap);
-
-    //while katana is primarily for dealing with patches, it also has
-    //some functionality for displaying general-purpose information
-    //about DWARF and ELF information.
-    if(patch->isPO)
-    {
-      printf("\n*********Safety Info****************\n");
-      printPatchUnsafeFuncsInfo(patch);
-    }
-    if(patch->isPO)
-    {
-      printf("\n*********Type Transformation Rules****************\n");
-    }
-    else
-    {
-      printf("\n*********Call Frame Information****************\n");
-    }
-    printCallFrameInfo(stdout,&patch->callFrameInfo,patch);
-  }
-  else if(EKM_TEST_PASSTHROUGH==config.mode)
-  {
-    ElfInfo* object=openELFFile(config.objectName);
-    rewrite(object,config.outfileName);
-  }
-  else
-  {
-    death("unhandled katana mode");
+  case EKM_GEN_PATCH:
+    generatePatch();
+    break;
+  case EKM_APPLY_PATCH:
+    applyPatch();
+    break;
+  case EKM_INFO:
+    printInfo();
+    break;
+  case EKM_TEST_PASSTHROUGH:
+    rewrite(openObject(config.objectName),config.outfileName);
+    break;
+  default:
+    death("unhandled katana mode\n");
   }
   return 0;
 }
-

@@ -96,15 +96,14 @@ void startPtrace(int pid_)
   pid=pid_;
   if(ptrace(PTRACE_ATTACH,pid,NULL,NULL)<0)
   {
-    fprintf(stderr,"ptrace failed to attach to process with errno %d\n", errno);
-    death(NULL);
+    death("Cannot attach to process %i: %s\n",pid,strerror(errno));
   }
   //this line included on recommendation of phrack
   //http://phrack.org/issues.html?issue=59&id=8#article
   //I'm not entirely positive why
   //todo: figure this out
   waitpid(pid , NULL , WUNTRACED);
-  printf("started ptrace\n");
+  logprintf(ELL_INFO_V1,ELS_HOTPATCH,"attached to process %i\n",pid);
 }
 
 void continuePtrace()
@@ -182,14 +181,9 @@ void modifyTarget(addr_t addr,word_t value)
   }
 }
 
-//todo: look more into this. ptrace
-//man page says it's required but in practice doesn't seem to be
-#define require_ptrace_alignment
-
 //copies numBytes from data to addr in target
 void memcpyToTarget(addr_t addr,byte* data,int numBytes)
 {
-  #ifdef require_ptrace_alignment
   //ptrace requires all addresses to be word-aligned
   addr_t misalignment=addr%PTRACE_WORD_SIZE;
   if(misalignment)
@@ -219,9 +213,6 @@ void memcpyToTarget(addr_t addr,byte* data,int numBytes)
   }
 
   assert(0==addr%PTRACE_WORD_SIZE);
-  #endif
-
-  
   for(int i=0;i<numBytes;i+=PTRACE_WORD_SIZE)
   {
     if(i+PTRACE_WORD_SIZE<=numBytes)
@@ -417,7 +408,7 @@ addr_t mallocTarget(word_t len)
 //to mmap in at that address but does not pass MAP_FIXED
 addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
 {
-  printf("requesting mmap of page of size %zi\n",size);
+  logprintf(ELL_INFO_V2,ELS_HOTPATCH,"mapping %zu bytes in the target\n",size);
   //map code influenced by code from livepatch
   //http://ukai.jp/Software/livepatch
 
@@ -449,7 +440,6 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   byte oldText[4];
   memcpyFromTarget(oldText,REG_IP(newRegs),4);
   memcpyToTarget(REG_IP(newRegs),code4Bytes,4);
-  printf("inserted syscall call\n");
   word_t returnAddr=REG_IP(newRegs)+2;//the int3 instruction
 
   
@@ -464,14 +454,11 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   modifyTarget(REG_SP(newRegs)-=4,prot);
   modifyTarget(REG_SP(newRegs)-=4,size);
   modifyTarget(REG_SP(newRegs)-=4,(word_t)desiredAddress);
-  printf("inserted syscall params on stack\n");
   modifyTarget(REG_SP(newRegs)-=sizeof(addr_t),returnAddr);
   REG_BX(newRegs)=REG_SP(newRegs)+sizeof(addr_t);//syscall, takes arguments in registers,
                             //this is a pointer to the arguments on the stack
   REG_AX(newRegs)=SYS_mmap;//syscall number to identify that this is an mmap call
-  printf("%lx\n",REG_AX(newRegs));
 #elif defined(KATANA_X86_64_ARCH)
-  printf("64-bit arch\n");
   REG_DI(newRegs)=(word_t)desiredAddress;
   REG_SI(newRegs)=size;
   REG_DX(newRegs)=prot;
@@ -481,14 +468,10 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   REG_10(newRegs)=REG_CX(newRegs);
   modifyTarget(REG_SP(newRegs)-=sizeof(addr_t),returnAddr);
   REG_AX(newRegs)=SYS_mmap;//syscall number to identify that this is an mmap call
-  printf("%llx\n",REG_AX(newRegs));
 #else
 #error Unsupported architecture
 #endif
 
-  
-
-  
   //now actually tell the process about these registers
   setTargetRegs(&newRegs);
   
@@ -497,17 +480,14 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   wait(NULL);
   getTargetRegs(&newRegs);//get the return value from the syscall
   word_t retval=REG_AX(newRegs);
-  #ifndef OLD_MMAP_TARGET
   //restore the old code
   memcpyToTarget(REG_IP(oldRegs),oldText,4);
-  #endif
   //restore the old registers
   setTargetRegs(&oldRegs);
   if(retval>=(word_t)-4095)//the system call returns -errno
   {
     death("mmap in target failed: %s\n",strerror(-(int)retval));
   }
-  printf("mmapped in new page successfully\n");
   return retval;
 }
 

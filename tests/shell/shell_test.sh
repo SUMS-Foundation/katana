@@ -41,4 +41,8 @@ refused '$e = load "/bin/true"\nsave $e $e' 'Second parameter to save command mu
 refused '$e = load "/bin/true"\n$r = load $e' 'Load command requires a filename'
 refused '$r = load "raw"\ninfo eh $r' 'Cannot write info out because first parameter was not an ELF object'
 refused '$r = load "raw"\ninfo patch $r' 'Cannot write info out because first parameter was not an ELF object'
+refused '$h = hash elf "a"' 'The result of hash cannot be assigned to a variable, integer variables are not supported yet'
+
+"$katana" -l missing > out 2>&1 && fail "listing a missing file"
+grep -q "Cannot open missing" out || fail "no message for a missing file"
 exit 0

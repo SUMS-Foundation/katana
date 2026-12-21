@@ -218,7 +218,6 @@ static int doShellFile(char* inputFilename)
 int doShell(char* inputFilename)
 {
   shellVariables=dictCreate(100);//todo: sensible number not arbitrary number 100
-  //yydebug=1;
   int status=0;
   if(inputFilename)
   {

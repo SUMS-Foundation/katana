@@ -187,9 +187,7 @@ void configureFromCommandLine(int argc,char** argv)
       death("Usage to apply patch: katana -p [-s] PATCH_FILE PID\nSee the man page for a description of options\n");
     }
     config.objectName=argv[optind];
-    printf("patch file is %s\n",config.objectName);
     config.pid=atoi(argv[optind+1]);
-    fprintf(stderr,"pid is %i\n",config.pid);
   }
   else if(EKM_INFO==config.mode)
   {
@@ -198,7 +196,6 @@ void configureFromCommandLine(int argc,char** argv)
       death("Usage to list patch info: katana -l [-H] PATCH_FILE\n");
     }
     config.objectName=argv[optind];
-    logprintf(ELL_INFO_V3,ELS_MISC,"patch file is %s\n",config.objectName);
   }
   else if(EKM_TEST_PASSTHROUGH==config.mode)
   {
