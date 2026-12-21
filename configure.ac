@@ -78,7 +78,6 @@ LIBS="$SAVED_LIBS"
 #AC_CHECK_LIB(unwind-generic,[fndlibPlaceholder],[doMissingLibrary])
 #todo: check both libunwinds we need, but I was having issues with these lines on some platforms
 #AC_CHECK_LIB(unwind-ptrace,_UPT_create,[fndlibPlaceholder],[doMissingLibrary])
-AC_CHECK_LIB(m,ceil,[fndlibPlaceholder],[doMissingLibrary])
 AC_CHECK_LIB(readline,rl_initialize,[fndlibPlaceholder],[doMissingLibrary])
 
 echo "operation system....."$host_os

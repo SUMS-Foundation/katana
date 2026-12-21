@@ -89,14 +89,22 @@ bool strEndsWith(char* str,char* suffix)
   return !strcmp(str+start,suffix);
 }
 
+char* formatString(const char* format,...)
+{
+  va_list args;
+  va_start(args,format);
+  int length=vsnprintf(NULL,0,format,args);
+  va_end(args);
+  char* result=zmalloc(length+1);
+  va_start(args,format);
+  vsnprintf(result,length+1,format,args);
+  va_end(args);
+  return result;
+}
+
 uint64_t signExtend32To64(uint32_t val)
 {
-  uint64_t result=val;
-  if(val & (1 << 31))
-  {
-    memset(((byte*)&result)+4,0xFF,4);
-  }
-  return result;
+  return (int64_t)(int32_t)val;
 }
 
 //sign-extends val based on fromWhichByte which should be set to how
@@ -108,14 +116,9 @@ size_t sextend(size_t val,int fromWhichByte)
     return val;
   }
   assert(fromWhichByte<sizeof(val));
-  int mask=(1<<(8*fromWhichByte-1));
-  if(val&mask)
-  {
-    memset(((byte*)&val)+fromWhichByte,0xFF,sizeof(val)-fromWhichByte);
-  }
-  return val;
+  size_t signBit=(size_t)1<<(8*fromWhichByte-1);
+  return (val^signBit)-signBit;
 }
-
 
 //get a hexadecimal string version of binary string
 char* getHexDataString(byte* data,int len)

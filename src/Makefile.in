@@ -457,7 +457,7 @@ DEFINEFLAGS = -D_POSIX_SOURCE -D_BSD_SOURCE -D_XOPEN_SOURCE -D_GNU_SOURCE -D_DEF
 katana_CFLAGS = $(INCLUDEFLAGS) -g -Wall -std=c99 $(DEFINEFLAGS)
 katana_CPPFLAGS = $(INCLUDEFLAGS) -g -Wall  $(DEFINEFLAGS)
 katana_LDFLAGS = -L ../external/
-katana_LDADD = -ldwarf -lelf -lm -lunwind  -lunwind-ptrace -l$(LIBUNWIND) -lreadline
+katana_LDADD = -ldwarf -lelf -lunwind  -lunwind-ptrace -l$(LIBUNWIND) -lreadline
 PATCHER_SRC = patcher/hotpatch.c patcher/target.c patcher/patchapply.c patcher/versioning.c patcher/linkmap.c patcher/safety.c patcher/pmap.c
 PATCHWRITE_SRC = patchwrite/patchwrite.c patchwrite/codediff.c patchwrite/typediff.c  patchwrite/sourcetree.c patchwrite/write_to_dwarf.c patchwrite/elfcmp.c
 UTIL_SRC = util/dictionary.c util/hash.c util/util.c util/map.c util/list.c util/logging.c util/path.c util/refcounted.c util/stack.c util/cxxutil.cpp util/growingBuffer.c util/file.c

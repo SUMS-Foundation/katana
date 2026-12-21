@@ -113,7 +113,7 @@ am_lebtest_OBJECTS = lebtest-lebtest.$(OBJEXT) \
 	../../src/lebtest-leb.$(OBJEXT) \
 	../../src/util/lebtest-util.$(OBJEXT)
 lebtest_OBJECTS = $(am_lebtest_OBJECTS)
-lebtest_DEPENDENCIES =
+lebtest_LDADD = $(LDADD)
 lebtest_LINK = $(CCLD) $(lebtest_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) \
 	$(LDFLAGS) -o $@
 am_listsort_OBJECTS = listsort-listsort.$(OBJEXT) \
@@ -324,7 +324,6 @@ lebtest_CFLAGS = $(COMMON_CFLAGS)
 configtest_CFLAGS = $(COMMON_CFLAGS)
 listsort_SOURCES = listsort.c ../../src/util/list.c
 lebtest_SOURCES = lebtest.c ../../src/leb.c ../../src/util/util.c
-lebtest_LDADD = -lm
 configtest_SOURCES = configtest.c ../../src/katana_config.c ../../src/util/util.c ../../src/util/logging.c
 peektest_CFLAGS = $(COMMON_CFLAGS)
 peektest_SOURCES = peektest.c ../../src/patcher/target.c ../../src/katana_config.c ../../src/util/map.c ../../src/util/hash.c ../../src/util/util.c ../../src/util/logging.c

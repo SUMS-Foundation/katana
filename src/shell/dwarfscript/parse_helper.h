@@ -58,41 +58,46 @@
 
 #include "dwarf_instr.h"
 
-typedef struct Label
+//a branch to a label that had not been reached yet
+typedef struct
+{
+  int instruction;//index of the branch in the expression
+  int byteLocation;//of the branch
+} LabelReference;
+
+typedef struct
 {
   int byteLocation;
   bool locationKnown;
-  int* references;//instruction indices in a DwarfExpr of references to the label
+  LabelReference* references;
   int numReferences;
-
 } Label;
 
-void deleteLabel(Label* lbl)
+//an instruction whose operands are still being read
+typedef struct
 {
-  free(lbl->references);
-  free(lbl);
-}
+  const InstructionFormat* format;
+  int numOperands;//read so far
+  int lineNumber;
+  DwarfInstruction instr;
+} PartialInstruction;
 
-typedef struct ParseNode
+typedef struct
 {
-  //union of all the things that can be encountered in a parse
-  union
-  {
-    word_t intval;//used for enums as well as integers
-    bool boolval;
-    char* stringval;
-    struct
-    {
-      byte* data;
-      int len;
-    } dataval;
-    RegInstruction regInstr;
-    DwarfExprInstr opInstr;
-    DwarfExpr expr;
-  } u;
-  //only valid for certain opInstr nodes, which refer to a label which
-  //is filled in later.
-  Label* label;
+  OperandValue kind;
+  word_t number;//of whatever the kind says
+  DwarfExpr expr;//only used for VALUE_EXPR
+} Operand;
+
+//all the things that can be encountered in a parse
+typedef union
+{
+  word_t intval;//used for enums as well as integers
+  bool boolval;
+  char* stringval;
+  PartialInstruction instruction;
+  Operand operand;
+  DwarfExpr expr;
 } ParseNode;
 
 #endif

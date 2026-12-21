@@ -58,78 +58,84 @@
 
 #include <stdbool.h>
 #include "util/util.h"
+#include "util/growingBuffer.h"
 #include "libdwarf_inc.h"
 #include <dwarf.h>
 #include "register.h"
 
+struct DwarfInstruction;
 
-//the DwarfInstructions and DwarfInstruction structs are used when
-//writing information to DWARF binary data when producing a new ELF file.
+//representation of a DWARF expression
 typedef struct
 {
-  byte* instrs;
-  uint numBytes;
-  int allocated;
-} DwarfInstructions;
-
-
-typedef struct
-{
-  short opcode;
-  byte* arg1Bytes;//LEB128 number, DW_FORM_block, or just straight up
-                  //address or offset depending on opcode
-  usint arg1NumBytes;
-  byte* arg2Bytes;
-  usint arg2NumBytes;
-  word_t arg1;
-  word_t arg2;
-  byte* arg3Bytes;
-  usint arg3NumBytes;
-  word_t arg3;
-  //both the integer and bytes values for an argument are not valid at any one time
-  //which is valid depends on the opcode
-} DwarfInstruction;
-
-//representation of a single instruction in a DWARf Expression
-typedef struct
-{
-  int type;//one of DW_OP_*
-  word_t arg1;
-  word_t arg2;
-} DwarfExprInstr;
-
-//representation of a DWARf Expression
-typedef struct
-{
-  DwarfExprInstr* instructions;
+  struct DwarfInstruction* instructions;//of the DW_OP_* kind
   int numInstructions;
-  int byteLength;//the total byte length required by all of the instructions
+  int byteLength;//only maintained by addToDwarfExpression
 } DwarfExpr;
 
-//returns the index of the instruction that's been added
-int addToDwarfExpression(DwarfExpr* expr,DwarfExprInstr instr);
+#define MAX_DWARF_OPERANDS 3
 
+//a single call frame instruction (DW_CFA_*) or a single instruction in
+//a DWARF expression (DW_OP_*). An operand is found at its own index in
+//args if it is a number and in regs if it is a register
+typedef struct DwarfInstruction
+{
+  int type;//one of DW_CFA_* or DW_OP_*
+  word_t args[MAX_DWARF_OPERANDS];
+  PoReg regs[MAX_DWARF_OPERANDS];
+  DwarfExpr expr;//only used for DW_CFA_expression and similar
+} DwarfInstruction;
 
-//This struct is used when parsing DWARF binary information into a
-//structure we can deal with. How is it different on a high level from
-//DwarfInstruction? It isn't really, it just has some more information
-//about registers to facilitate evaluating the instruction. Naming
-//conventions should probably be changed to be a little more
-//sane/explanatory.
+//how an operand is encoded and written in Dwarfscript
+typedef enum
+{
+  OPERAND_NONE=0,
+  OPERAND_UDATA1,
+  OPERAND_SDATA1,
+  OPERAND_UDATA2,
+  OPERAND_SDATA2,
+  OPERAND_BRANCH,//like OPERAND_SDATA2, may be written as a label
+  OPERAND_UDATA4,
+  OPERAND_SDATA4,
+  OPERAND_UDATA8,
+  OPERAND_SDATA8,
+  OPERAND_ADDRESS,
+  OPERAND_ULEB,
+  OPERAND_SLEB,
+  OPERAND_IN_OPCODE,//a number in the low 6 bits of the opcode
+  OPERAND_REG_IN_OPCODE,
+  OPERAND_REG,
+  OPERAND_FDE,//the index of an FDE. Only in patches, not in Dwarfscript
+  OPERAND_EXPR
+} OperandKind;
+
+//what a Dwarfscript operand can be
+typedef enum
+{
+  VALUE_UNSIGNED=1,
+  VALUE_NEGATIVE=2,
+  VALUE_REGISTER=4,
+  VALUE_EXPR=8,
+  VALUE_LABEL=16
+} OperandValue;
+
 typedef struct
 {
-  int type;//one of DW_CFA_
-  word_t arg1;//whether used depends on the type
-  DwarfExpr expr;//only used for DW_CFA_expression and similar
-  PoReg arg1Reg;//whether used depends on the type
-  word_t arg2;//whether used depends on the type
-  PoReg arg2Reg;//whether used depends on the type
-  word_t arg3;//used only for DW_CFA_KATANA_do_fixups
-} RegInstruction;
+  int opcode;
+  const char* name;
+  OperandKind operands[MAX_DWARF_OPERANDS];
+  int familySize;//if not 0, this stands for the instructions with this
+                 //many consecutive opcodes, named name0, name1...
+} InstructionFormat;
 
+//returns NULL if there is no such instruction or it is not supported
+const InstructionFormat* getInstructionFormatByName(const char* name,int* opcode);
 
-//add a new instruction to an array of instructions
-void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr);
+//whether the operand with the given index can be written as value
+bool operandAccepts(const InstructionFormat* format,int operandIdx,OperandValue value);
+
+//e.g. DW_CFA_offset REGISTER UNSIGNED
+void printInstructionUsage(FILE* file,const InstructionFormat* format);
 
 typedef enum _DwarfInstructionPrintFlags
 {
@@ -137,30 +143,23 @@ typedef enum _DwarfInstructionPrintFlags
   DWIPF_DWARFSCRIPT=2 //we're printing things for purposes of dwarfscript
 } DwarfInstructionPrintFlags;
 
-//printing flags should be OR'd DwarfInstructionPrintFlags
-void printInstruction(FILE* file,RegInstruction inst,int printFlags);
+//prints a call frame instruction
 //printFlags should be OR'd DwarfInstructionPrintFlags
-void printExprInstruction(FILE* file,char* prefix,DwarfExprInstr instr,int printFlags);
-void printExpr(FILE* file,char* prefix,DwarfExpr expr,int printFlags);
+void printInstruction(FILE* file,DwarfInstruction* instr,int printFlags);
 
-void destroyRawInstructions(DwarfInstructions instrs);
-
-//convert the higher-level RegInstruction format into the raw string
-//of binary bytes that is the DwarfInstructions structure
+//reads call frame instructions, except for DW_CFA_nop, which is padding
 //addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
-DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs,
-                                                byte addrEncoding);
+//the returned memory should be freed
+DwarfInstruction* parseFDEInstructions(byte* bytes,int len,
+                                       byte addrEncoding,int* numInstrs);
 
-//DW_CFA_set_loc encodes its address like the FDEs do. Dies unless that
-//is as a plain address, the only encoding supported for it
-void checkSetLocEncoding(byte addrEncoding);
+//adds the binary form of call frame instructions to the buffer
+//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
+void serializeFDEInstructions(GrowingBuffer* buf,DwarfInstruction* instrs,int numInstrs,
+                              byte addrEncoding);
 
-//encodes a Dwarf Expression as a LEB-encoded length followed
-//by length bytes of Dwarf expression
-//the returned pointer should be freed
-byte* encodeDwarfExprAsFormBlock(DwarfExpr expr,usint* numBytesOut);
-
-extern char** dwarfExpressionNames;
+//returns the index of the instruction that's been added
+int addToDwarfExpression(DwarfExpr* expr,DwarfInstruction instr);
 
 //some versions of dwarf.h have a misspelling
 #if !DW_CFA_lo_user
@@ -171,10 +170,10 @@ extern char** dwarfExpressionNames;
 //LEB128 operands, the first is a register number to be assigned, the
 //second is a register to use as the "CURR_TARG_OLD" during the fixup,
 //and the third is an FDE number (index of the FDE to use for fixups)
-#define DW_CFA_KATANA_fixups DW_CFA_lo_user+0x5
+#define DW_CFA_KATANA_fixups (DW_CFA_lo_user+0x5)
 
 //same thing except it is understood that the register to be assigned actually
 //corresponds to a pointer to a type given by the index of the FDE
-#define DW_CFA_KATANA_fixups_pointer DW_CFA_lo_user+0x6
+#define DW_CFA_KATANA_fixups_pointer (DW_CFA_lo_user+0x6)
 
 #endif

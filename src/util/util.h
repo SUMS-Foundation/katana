@@ -74,9 +74,9 @@ void* zmalloc(size_t size);
 void death(const char* reason,...);
 
 #ifndef __cplusplus
-#define min(x,y)   ((x)>(y))?(y):(x)
+#define min(x,y)   (((x)>(y))?(y):(x))
 
-#define max(x,y)   ((x)<(y))?(y):(x)
+#define max(x,y)   (((x)<(y))?(y):(x))
 #endif
 
 //! \brief Check whether \a s is NULL or not on a memory allocation. Quit this program if it is NULL.
@@ -94,6 +94,9 @@ void death(const char* reason,...);
 
 
 bool strEndsWith(char* str,char* suffix);
+
+//like sprintf, but the returned string is as long as needed. It should be freed
+char* formatString(const char* format,...);
 
 uint64_t signExtend32To64(uint32_t val);
 

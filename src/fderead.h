@@ -64,11 +64,5 @@
 //and the FDE structure
 Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug);
 
-//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
-//the returned memory should be freed
-RegInstruction* parseFDEInstructions(unsigned char* bytes,int len,
-                                     byte addrEncoding,int* numInstrs);
-
-
 
 #endif

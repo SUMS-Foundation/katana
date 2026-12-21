@@ -67,7 +67,7 @@
 #endif
 
 #include "types.h"
-
+#include "util/growingBuffer.h"
 
 //decode an eh_frame pointer from the given data. The data pointer
 //must point to an area of data at least len bytes long. The pointer
@@ -84,6 +84,11 @@ addr_t decodeEHPointer(byte* data,int len,addr_t dataStartAddress,byte encoding,
 //http://refspecs.freestandards.org/LSB_3.1.0/LSB-Core-generic/LSB-Core-generic/dwarfext.html#DWARFEHENCODING
 addr_t encodeEHPointerFromEncoding(addr_t pointer,byte encoding,
                                    addr_t pointerLocation,int* numBytesOut);
+
+//adds the encoded pointer to the buffer. The start of the buffer will be
+//at bufAddress
+void addEHPointerToGrowingBuffer(GrowingBuffer* buf,addr_t pointer,byte encoding,
+                                 addr_t bufAddress);
 
 void printEHPointerEncoding(FILE* file,byte encoding);
 

@@ -87,12 +87,12 @@ static Stack* stateStack;
 //the end of the instructions) returns the location stopped at (will
 //be the lowest location that a change was actually made).
 //outInstrsCnt, if non-NULL, is used to store the number of instructions read
-int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Dictionary* rules,int startLocation, int stopLocation,int* outInstrsCnt)
+int evaluateInstructionsToRules(CIE* cie,DwarfInstruction* instrs,int numInstrs,Dictionary* rules,int startLocation, int stopLocation,int* outInstrsCnt)
 {
   int loc=startLocation;
   for(int i=0;i<numInstrs;i++)
   {
-    RegInstruction inst=instrs[i];
+    DwarfInstruction inst=instrs[i];
     PoRegRule* rule=NULL;
 
     //deal first with the location-advancing instructions and other
@@ -101,21 +101,21 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     switch(inst.type)
     {
     case DW_CFA_set_loc:
-      if(stopLocation >= 0 && inst.arg1>stopLocation)
+      if(stopLocation >= 0 && inst.args[0]>stopLocation)
       {
         return loc;
       }
-      loc=inst.arg1;
+      loc=inst.args[0];
       continue;
     case DW_CFA_advance_loc:
     case DW_CFA_advance_loc1:
     case DW_CFA_advance_loc2:
     case DW_CFA_advance_loc4:
-      if(stopLocation >=0 && loc+inst.arg1>stopLocation)
+      if(stopLocation >=0 && loc+inst.args[0]*cie->codeAlign>stopLocation)
       {
         return loc;
       }
-      loc+=inst.arg1*cie->codeAlign;
+      loc+=inst.args[0]*cie->codeAlign;
       continue;
     case DW_CFA_remember_state:
       {
@@ -187,7 +187,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     }
     else
     {
-      reg=inst.arg1Reg;
+      reg=inst.regs[0];
     }
     str=strForReg(reg,0);
               
@@ -201,22 +201,6 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     }
     switch(inst.type)
     {
-    case DW_CFA_set_loc:
-      if(stopLocation >= 0 && loc+inst.arg1>stopLocation)
-      {
-        return loc;
-      }
-      loc=inst.arg1;
-      break;
-    case DW_CFA_advance_loc:
-    case DW_CFA_advance_loc1:
-    case DW_CFA_advance_loc2:
-      loc+=inst.arg1;
-      if(stopLocation >= 0 && loc>stopLocation)
-      {
-        return loc;
-      }
-      break;
     case DW_CFA_undefined:
       rule->type=ERRT_UNDEF;
       break;
@@ -224,33 +208,33 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     case DW_CFA_offset_extended:
     case DW_CFA_offset_extended_sf:
       rule->type=ERRT_OFFSET;
-      rule->offset=inst.arg2*cie->dataAlign;
+      rule->offset=inst.args[1]*cie->dataAlign;
       break;
     case DW_CFA_register:
       rule->type=ERRT_REGISTER;
-      rule->regRH=inst.arg2Reg;
+      rule->regRH=inst.regs[1];
       break;
     case DW_CFA_def_cfa:
       rule->type=ERRT_CFA;
-      rule->regRH=inst.arg1Reg;
-      rule->offset=inst.arg2;
+      rule->regRH=inst.regs[0];
+      rule->offset=inst.args[1];
       break;
     case DW_CFA_def_cfa_sf:
       rule->type=ERRT_CFA;
-      rule->regRH=inst.arg1Reg;
-      rule->offset=inst.arg2*cie->dataAlign;
+      rule->regRH=inst.regs[0];
+      rule->offset=inst.args[1]*cie->dataAlign;
       break;
     case DW_CFA_def_cfa_register:
       rule->type=ERRT_CFA;
-      rule->regRH=inst.arg1Reg;
+      rule->regRH=inst.regs[0];
       break;
     case DW_CFA_def_cfa_offset:
       rule->type=ERRT_CFA;
-      rule->offset=inst.arg1;
+      rule->offset=inst.args[0];
       break;
     case DW_CFA_def_cfa_offset_sf:
       rule->type=ERRT_CFA;
-      rule->offset=inst.arg1*cie->dataAlign;
+      rule->offset=inst.args[0]*cie->dataAlign;
       break;
     case DW_CFA_def_cfa_expression:
       //the CFA is computed by a DWARF expression, which the VM does
@@ -276,13 +260,13 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       break;
     case DW_CFA_KATANA_fixups:
       rule->type=ERRT_RECURSE_FIXUP;
-      rule->regRH=inst.arg2Reg;
-      rule->index=inst.arg3;
+      rule->regRH=inst.regs[1];
+      rule->index=inst.args[2];
       break;
     case DW_CFA_KATANA_fixups_pointer:
       rule->type=ERRT_RECURSE_FIXUP_POINTER;
-      rule->regRH=inst.arg2Reg;
-      rule->index=inst.arg3;
+      rule->regRH=inst.regs[1];
+      rule->index=inst.args[2];
       break;
     case DW_CFA_expression:
     case DW_CFA_val_expression:
@@ -462,8 +446,7 @@ List* makePatchData(PoRegRule* rule,SpecialRegsState* state,ElfInfo* patch,ElfIn
         Elf_Scn* scn=getSectionByName(patchedBin,".data.new");
         assert(scn);
         GElf_Shdr shdr;
-        if(!gelf_getshdr(scn,&shdr))
-        {death("gelf_getshdr failed\n");}
+        getShdr(scn,&shdr);
         pointedObjectNewLocation=shdr.sh_addr+sym.st_value;
         logprintf(ELL_INFO_V2,ELS_DWARF_FRAME,"Found a symbol in target corresponding to this symbol(%s), so we're making our new location be 0x%zx as specified by the patch\n",getString(patch,sym.st_name),pointedObjectNewLocation);
       }

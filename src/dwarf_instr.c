@@ -53,717 +53,314 @@
   Description: Functions for manipulating dwarf instructions
 */
 
-#include "util/util.h"
-#include "util/growingBuffer.h"
 #include "dwarf_instr.h"
-#include <math.h>
-#include <dwarf.h>
-#include "util/logging.h"
 #include "leb.h"
 #include "eh_pe.h"
 
-char** dwarfExpressionNames;
+#define FORMAT(instruction) instruction,#instruction
 
-void addBytes(DwarfInstructions* instrs,byte* bytes,int numBytes)
+//the tables below are all that has to be known about an instruction to
+//read, write, parse and print it. They end with an entry without name
+static const InstructionFormat cfaFormats[]={
+  {FORMAT(DW_CFA_nop)},
+  {FORMAT(DW_CFA_set_loc),{OPERAND_ADDRESS}},
+  {FORMAT(DW_CFA_advance_loc),{OPERAND_IN_OPCODE}},
+  {FORMAT(DW_CFA_advance_loc1),{OPERAND_UDATA1}},
+  {FORMAT(DW_CFA_advance_loc2),{OPERAND_UDATA2}},
+  {FORMAT(DW_CFA_advance_loc4),{OPERAND_UDATA4}},
+  {FORMAT(DW_CFA_offset),{OPERAND_REG_IN_OPCODE,OPERAND_ULEB}},
+  {FORMAT(DW_CFA_offset_extended),{OPERAND_REG,OPERAND_ULEB}},
+  {FORMAT(DW_CFA_offset_extended_sf),{OPERAND_REG,OPERAND_SLEB}},
+  {FORMAT(DW_CFA_val_offset),{OPERAND_REG,OPERAND_ULEB}},
+  {FORMAT(DW_CFA_val_offset_sf),{OPERAND_REG,OPERAND_SLEB}},
+  {FORMAT(DW_CFA_restore),{OPERAND_REG_IN_OPCODE}},
+  {FORMAT(DW_CFA_restore_extended),{OPERAND_REG}},
+  {FORMAT(DW_CFA_undefined),{OPERAND_REG}},
+  {FORMAT(DW_CFA_same_value),{OPERAND_REG}},
+  {FORMAT(DW_CFA_register),{OPERAND_REG,OPERAND_REG}},
+  {FORMAT(DW_CFA_remember_state)},
+  {FORMAT(DW_CFA_restore_state)},
+  {FORMAT(DW_CFA_def_cfa),{OPERAND_REG,OPERAND_ULEB}},
+  {FORMAT(DW_CFA_def_cfa_sf),{OPERAND_REG,OPERAND_SLEB}},
+  {FORMAT(DW_CFA_def_cfa_register),{OPERAND_REG}},
+  {FORMAT(DW_CFA_def_cfa_offset),{OPERAND_ULEB}},
+  {FORMAT(DW_CFA_def_cfa_offset_sf),{OPERAND_SLEB}},
+  {FORMAT(DW_CFA_def_cfa_expression),{OPERAND_EXPR}},
+  {FORMAT(DW_CFA_expression),{OPERAND_REG,OPERAND_EXPR}},
+  {FORMAT(DW_CFA_val_expression),{OPERAND_REG,OPERAND_EXPR}},
+  {FORMAT(DW_CFA_GNU_args_size),{OPERAND_ULEB}},
+  {FORMAT(DW_CFA_KATANA_fixups),{OPERAND_REG,OPERAND_REG,OPERAND_FDE}},
+  {FORMAT(DW_CFA_KATANA_fixups_pointer),{OPERAND_REG,OPERAND_REG,OPERAND_FDE}},
+  {0}
+};
+
+static const InstructionFormat opFormats[]={
+  {FORMAT(DW_OP_addr),{OPERAND_ADDRESS}},
+  {FORMAT(DW_OP_deref)},
+  {FORMAT(DW_OP_const1u),{OPERAND_UDATA1}},
+  {FORMAT(DW_OP_const1s),{OPERAND_SDATA1}},
+  {FORMAT(DW_OP_const2u),{OPERAND_UDATA2}},
+  {FORMAT(DW_OP_const2s),{OPERAND_SDATA2}},
+  {FORMAT(DW_OP_const4u),{OPERAND_UDATA4}},
+  {FORMAT(DW_OP_const4s),{OPERAND_SDATA4}},
+  {FORMAT(DW_OP_const8u),{OPERAND_UDATA8}},
+  {FORMAT(DW_OP_const8s),{OPERAND_SDATA8}},
+  {FORMAT(DW_OP_constu),{OPERAND_ULEB}},
+  {FORMAT(DW_OP_consts),{OPERAND_SLEB}},
+  {FORMAT(DW_OP_dup)},
+  {FORMAT(DW_OP_drop)},
+  {FORMAT(DW_OP_over)},
+  {FORMAT(DW_OP_pick),{OPERAND_UDATA1}},
+  {FORMAT(DW_OP_swap)},
+  {FORMAT(DW_OP_rot)},
+  {FORMAT(DW_OP_xderef)},
+  {FORMAT(DW_OP_abs)},
+  {FORMAT(DW_OP_and)},
+  {FORMAT(DW_OP_div)},
+  {FORMAT(DW_OP_minus)},
+  {FORMAT(DW_OP_mod)},
+  {FORMAT(DW_OP_mul)},
+  {FORMAT(DW_OP_neg)},
+  {FORMAT(DW_OP_not)},
+  {FORMAT(DW_OP_or)},
+  {FORMAT(DW_OP_plus)},
+  {FORMAT(DW_OP_plus_uconst),{OPERAND_ULEB}},
+  {FORMAT(DW_OP_shl)},
+  {FORMAT(DW_OP_shr)},
+  {FORMAT(DW_OP_shra)},
+  {FORMAT(DW_OP_xor)},
+  {FORMAT(DW_OP_bra),{OPERAND_BRANCH}},
+  {FORMAT(DW_OP_eq)},
+  {FORMAT(DW_OP_ge)},
+  {FORMAT(DW_OP_gt)},
+  {FORMAT(DW_OP_le)},
+  {FORMAT(DW_OP_lt)},
+  {FORMAT(DW_OP_ne)},
+  {FORMAT(DW_OP_skip),{OPERAND_BRANCH}},
+  {DW_OP_lit0,"DW_OP_lit",{OPERAND_NONE},32},
+  {DW_OP_reg0,"DW_OP_reg",{OPERAND_NONE},32},
+  {DW_OP_breg0,"DW_OP_breg",{OPERAND_SLEB},32},
+  {FORMAT(DW_OP_regx),{OPERAND_ULEB}},
+  {FORMAT(DW_OP_fbreg),{OPERAND_SLEB}},
+  {FORMAT(DW_OP_bregx),{OPERAND_ULEB,OPERAND_SLEB}},
+  {FORMAT(DW_OP_piece),{OPERAND_ULEB}},
+  {FORMAT(DW_OP_deref_size),{OPERAND_UDATA1}},
+  {FORMAT(DW_OP_xderef_size),{OPERAND_UDATA1}},
+  {FORMAT(DW_OP_nop)},
+  {FORMAT(DW_OP_push_object_address)},
+  {FORMAT(DW_OP_form_tls_address)},
+  {FORMAT(DW_OP_call_frame_cfa)},
+  {FORMAT(DW_OP_stack_value)},
+  {0}
+};
+
+static const struct
 {
-  if(instrs->allocated-instrs->numBytes < numBytes)
-  {
-    instrs->allocated=max(instrs->allocated*2,instrs->allocated+numBytes*2);
-    instrs->instrs=realloc(instrs->instrs,instrs->allocated);
-  }
-  memcpy(instrs->instrs+instrs->numBytes,bytes,numBytes);
-  instrs->numBytes+=numBytes;
+  int size;//in bytes, for the kinds with a fixed size
+  bool isSigned;
+  int accepts;//OR'd OperandValue
+  const char* description;
+} operandInfo[]={
+  [OPERAND_UDATA1]={1,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_SDATA1]={1,true,VALUE_UNSIGNED|VALUE_NEGATIVE,"NUMBER"},
+  [OPERAND_UDATA2]={2,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_SDATA2]={2,true,VALUE_UNSIGNED|VALUE_NEGATIVE,"NUMBER"},
+  [OPERAND_BRANCH]={2,true,VALUE_UNSIGNED|VALUE_NEGATIVE|VALUE_LABEL,"NUMBER|LABEL"},
+  [OPERAND_UDATA4]={4,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_SDATA4]={4,true,VALUE_UNSIGNED|VALUE_NEGATIVE,"NUMBER"},
+  [OPERAND_UDATA8]={8,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_SDATA8]={8,true,VALUE_UNSIGNED|VALUE_NEGATIVE,"NUMBER"},
+  [OPERAND_ADDRESS]={sizeof(addr_t),false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_ULEB]={0,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_SLEB]={0,true,VALUE_UNSIGNED|VALUE_NEGATIVE,"NUMBER"},
+  [OPERAND_IN_OPCODE]={0,false,VALUE_UNSIGNED,"UNSIGNED"},
+  [OPERAND_REG_IN_OPCODE]={0,false,VALUE_REGISTER,"REGISTER"},
+  [OPERAND_REG]={0,false,VALUE_REGISTER,"REGISTER"},
+  [OPERAND_FDE]={0,false,0,"FDE"},
+  [OPERAND_EXPR]={0,false,VALUE_EXPR,"EXPRESSION"},
+};
+
+//instructions with an operand in the low 6 bits of the opcode are told
+//apart by the other two bits
+#define OPCODE_MASK 0xc0
+#define OPCODE_OPERAND_MASK 0x3f
+
+static bool isInOpcode(OperandKind kind)
+{
+  return OPERAND_IN_OPCODE==kind || OPERAND_REG_IN_OPCODE==kind;
 }
 
-//some opcodes hold their first operand in their low 6 bits
-static void checkFitsInOpcode(char* opcodeName,word_t operand)
+static const InstructionFormat* getInstructionFormat(const InstructionFormat* formats,int opcode)
 {
-  if(operand > 0x3f)
+  for(const InstructionFormat* format=formats;format->name;format++)
   {
-    death("Operand %zu does not fit in the 6 bits %s has for it\n",operand,opcodeName);
+    if(opcode==format->opcode ||
+       (opcode>format->opcode && opcode<format->opcode+format->familySize))
+    {
+      return format;
+    }
+  }
+  death("DWARF instruction 0x%x is not supported\n",opcode);
+  return NULL;
+}
+
+const InstructionFormat* getInstructionFormatByName(const char* name,int* opcode)
+{
+  const InstructionFormat* formats=strncmp(name,"DW_OP_",6)?cfaFormats:opFormats;
+  for(const InstructionFormat* format=formats;format->name;format++)
+  {
+    if(!format->familySize && !strcmp(name,format->name))
+    {
+      *opcode=format->opcode;
+      return format;
+    }
+    for(int i=0;i<format->familySize;i++)
+    {
+      char member[32];
+      snprintf(member,sizeof(member),"%s%i",format->name,i);
+      if(!strcmp(name,member))
+      {
+        *opcode=format->opcode+i;
+        return format;
+      }
+    }
+  }
+  return NULL;
+}
+
+bool operandAccepts(const InstructionFormat* format,int operandIdx,OperandValue value)
+{
+  return operandIdx<MAX_DWARF_OPERANDS &&
+    (operandInfo[format->operands[operandIdx]].accepts & value);
+}
+
+void printInstructionUsage(FILE* file,const InstructionFormat* format)
+{
+  fprintf(file,"%s%s",format->name,format->familySize?"N":"");
+  for(int i=0;i<MAX_DWARF_OPERANDS && format->operands[i];i++)
+  {
+    fprintf(file," %s",operandInfo[format->operands[i]].description);
   }
 }
 
-//add a new instruction to an array of instructions
-void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
+////////////////////////////////////////////////////////////
+//reading
+
+static DwarfExpr parseDwarfExpression(byte* bytes,byte* end);
+
+static void needBytes(byte* bytes,byte* end,word_t numBytes)
 {
-  byte b;
-  byte* bytes;
-  switch(instr->opcode)
+  if(numBytes>end-bytes)
   {
-  case DW_CFA_nop:
-    b=instr->opcode;
-    addBytes(instrs,&b,1);
+    death("DWARF instructions are cut short\n");
+  }
+}
+
+static void needLeb(byte* bytes,byte* end)
+{
+  do
+  {
+    needBytes(bytes,end,1);
+  } while(*bytes++ & 0x80);
+}
+
+static void needWordSize(int size)
+{
+  if(size>sizeof(word_t))
+  {
+    death("%i-byte operands are not supported on 32-bit\n",size);
+  }
+}
+
+static PoReg makeBasicRegister(int number)
+{
+  return (PoReg){.type=ERT_BASIC,.u.index=number};
+}
+
+//returns the location after the operand
+static byte* readOperand(OperandKind kind,byte* bytes,byte* end,
+                         DwarfInstruction* instr,int idx)
+{
+  usint size=operandInfo[kind].size;
+  switch(kind)
+  {
+  case OPERAND_IN_OPCODE:
+    instr->args[idx]=bytes[-1] & OPCODE_OPERAND_MASK;
     break;
-  case DW_CFA_offset:
-    bytes=zmalloc(1+instr->arg2NumBytes);
-    checkFitsInOpcode("DW_CFA_offset",instr->arg1);
-    bytes[0]=DW_CFA_offset | instr->arg1;
-    memcpy(bytes+1,instr->arg2Bytes,instr->arg2NumBytes);
-    addBytes(instrs,bytes,1+instr->arg2NumBytes);
+  case OPERAND_REG_IN_OPCODE:
+    instr->regs[idx]=makeBasicRegister(bytes[-1] & OPCODE_OPERAND_MASK);
     break;
-    //take care of all instructions taking one operand which is LEB128 or DW_FORM_block
-  case DW_CFA_restore_extended:
-  case DW_CFA_def_cfa_register:
-  case DW_CFA_def_cfa_offset:
-  case DW_CFA_def_cfa_offset_sf:
-  case DW_CFA_def_cfa_expression:
-  case DW_CFA_GNU_args_size:
-  case DW_CFA_undefined:
-  case DW_CFA_same_value:
-    bytes=zmalloc(1+instr->arg1NumBytes);
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,instr->arg1Bytes,instr->arg1NumBytes);
-    addBytes(instrs,bytes,1+instr->arg1NumBytes);
+  case OPERAND_REG:
+    needLeb(bytes,end);
+    instr->regs[idx]=readRegFromLEB128(bytes,&size);
     break;
-    //we can take care of all instructions taking either two operands both of which
-    //are either LEB128 or DW_FORM_block
-  case DW_CFA_offset_extended:
-  case DW_CFA_offset_extended_sf:
-  case DW_CFA_val_offset:
-  case DW_CFA_val_offset_sf:
-  case DW_CFA_register:
-  case DW_CFA_expression:
-  case DW_CFA_val_expression:
-  case DW_CFA_def_cfa:
-  case DW_CFA_def_cfa_sf:
-    bytes=zmalloc(1+instr->arg1NumBytes+instr->arg2NumBytes);
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,instr->arg1Bytes,instr->arg1NumBytes);
-    memcpy(bytes+1+instr->arg1NumBytes,instr->arg2Bytes,instr->arg2NumBytes);
-    addBytes(instrs,bytes,1+instr->arg1NumBytes+instr->arg2NumBytes);
-    free(bytes);
+  case OPERAND_SLEB:
+    needLeb(bytes,end);
+    instr->args[idx]=leb128ToSWord(bytes,&size);
     break;
-  //we can take care of all instructions taking three operands all of which
-  //are either LEB128 or DW_FORM_block
-  case DW_CFA_KATANA_fixups:
-  case DW_CFA_KATANA_fixups_pointer:
-    bytes=zmalloc(1+instr->arg1NumBytes+instr->arg2NumBytes+instr->arg3NumBytes);
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,instr->arg1Bytes,instr->arg1NumBytes);
-    memcpy(bytes+1+instr->arg1NumBytes,instr->arg2Bytes,instr->arg2NumBytes);
-    memcpy(bytes+1+instr->arg1NumBytes+instr->arg2NumBytes,instr->arg3Bytes,
-           instr->arg3NumBytes);
-    addBytes(instrs,bytes,1+instr->arg1NumBytes+instr->arg2NumBytes+instr->arg3NumBytes);
-    free(bytes);
+  case OPERAND_ULEB:
+  case OPERAND_FDE:
+    needLeb(bytes,end);
+    instr->args[idx]=leb128ToUWord(bytes,&size);
     break;
-    
-  //location has no meaning (yet anyway) in patches. We do support more
-  //general purpose dwarf manipulation though, so we'll support these
-  //instructions for those purposes.
-  case DW_CFA_set_loc:
-    bytes=zmalloc(1+sizeof(addr_t));
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,&instr->arg1,sizeof(addr_t));
-    addBytes(instrs,bytes,1+sizeof(addr_t));
-    free(bytes);
-    break;
-  case DW_CFA_advance_loc:
-    bytes=zmalloc(1);
-    checkFitsInOpcode("DW_CFA_advance_loc",instr->arg1);
-    bytes[0]=instr->opcode | instr->arg1;
-    addBytes(instrs,bytes,1);
-    free(bytes);
-    break;
-  case DW_CFA_advance_loc1:
-    bytes=zmalloc(2);
-    if(instr->arg1 > 0xFF)
+  case OPERAND_EXPR:
     {
-      death("Location will not fit into encoding for DW_CFA_advance_loc1\n");
+      needLeb(bytes,end);
+      word_t length=leb128ToUWord(bytes,&size);
+      bytes+=size;
+      needBytes(bytes,end,length);
+      instr->expr=parseDwarfExpression(bytes,bytes+length);
+      return bytes+length;
     }
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,&instr->arg1,1);
-    addBytes(instrs,bytes,2);
-    free(bytes);
-    break;
-  case DW_CFA_advance_loc2:
-    bytes=zmalloc(3);
-    if(instr->arg1 > 0xFFFF)
-    {
-      death("Location will not fit into encoding for DW_CFA_advance_loc\n");
-    }
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,&instr->arg1,2);
-    addBytes(instrs,bytes,3);
-    free(bytes);
-    break;
-  case DW_CFA_advance_loc4:
-    bytes=zmalloc(5);
-    if(instr->arg1 > 0xFFFFFFFF)
-    {
-      death("Location will not fit into encoding for DW_CFA_advance_loc\n");
-    }
-    bytes[0]=instr->opcode;
-    memcpy(bytes+1,&instr->arg1,4);
-    addBytes(instrs,bytes,5);
-    free(bytes);
-    break;
-  case DW_CFA_restore:
-    bytes=zmalloc(1);
-    checkFitsInOpcode("DW_CFA_restore",instr->arg1);
-    bytes[0]=DW_CFA_restore | instr->arg1;
-    addBytes(instrs,bytes,1);
-    free(bytes);
-    break;
-  case DW_CFA_remember_state:
-  case DW_CFA_restore_state:
-    bytes=zmalloc(1);
-    bytes[0]=instr->opcode;
-    addBytes(instrs,bytes,1);
-    free(bytes);
-    break;
   default:
+    needWordSize(size);
+    needBytes(bytes,end,size);
+    memcpy(&instr->args[idx],bytes,size);
+    if(operandInfo[kind].isSigned)
     {
-      char buf[64];
-      snprintf(buf,64,"Dwarf instruction with opcode %i not supported\n",instr->opcode);
-      death(buf);
+      instr->args[idx]=sextend(instr->args[idx],size);
     }
-    break;
   }
+  return bytes+size;
 }
 
-
-static void printOneRegister(FILE* file,char* name,RegInstruction inst,int printFlags)
+//returns the location after the instruction
+static byte* readInstruction(const InstructionFormat* formats,byte* bytes,byte* end,
+                             DwarfInstruction* instr)
 {
-  fprintf(file,"%s ",name);
-  printReg(file,inst.arg1Reg,printFlags);
-  fprintf(file,"\n");
-}
-
-static void printRegisterAndOffset(FILE* file,char* name,RegInstruction inst,int printFlags)
-{
-  fprintf(file,"%s ",name);
-  printReg(file,inst.arg1Reg,printFlags);
-  fprintf(file," %zi\n",(sword_t)inst.arg2);
-}
-
-//printing flags should be OR'd DwarfInstructionPrintFlags
-void printInstruction(FILE* file,RegInstruction inst,int printFlags)
-{
-  switch(inst.type)
+  int opcode=*bytes++;
+  if(cfaFormats==formats && (opcode & OPCODE_MASK))
   {
-  case DW_CFA_set_loc:
-    fprintf(file,"DW_CFA_set_loc %zi\n",inst.arg1);
-    break;
-  case DW_CFA_advance_loc:
-    fprintf(file,"DW_CFA_advance_loc %zi\n",inst.arg1);
-    break;
-  case DW_CFA_advance_loc1:
-    fprintf(file,"DW_CFA_advance_loc1 %zi\n",inst.arg1);
-    break;
-  case DW_CFA_advance_loc2:
-    fprintf(file,"DW_CFA_advance_loc2 %zi\n",inst.arg1);
-    break;
-  case DW_CFA_advance_loc4:
-    fprintf(file,"DW_CFA_advance_loc4 %zi\n",inst.arg1);
-    break;
-  case DW_CFA_undefined:
-    printOneRegister(file,"DW_CFA_undefined",inst,printFlags);
-    break;
-  case DW_CFA_same_value:
-    printOneRegister(file,"DW_CFA_same_value",inst,printFlags);
-    break;
-  case DW_CFA_restore_extended:
-    printOneRegister(file,"DW_CFA_restore_extended",inst,printFlags);
-    break;
-  case DW_CFA_offset:
-    {
-      word_t tmp;
-      memcpy(&tmp,&inst.arg2,sizeof(inst.arg2));
-      fprintf(file,"DW_CFA_offset r%zi %zu\n",inst.arg1,tmp);
-    }
-    break;
-  case DW_CFA_offset_extended:
-    printRegisterAndOffset(file,"DW_CFA_offset_extended",inst,printFlags);
-    break;
-  case DW_CFA_offset_extended_sf:
-    printRegisterAndOffset(file,"DW_CFA_offset_extended_sf",inst,printFlags);
-    break;
-  case DW_CFA_val_offset:
-    printRegisterAndOffset(file,"DW_CFA_val_offset",inst,printFlags);
-    break;
-  case DW_CFA_val_offset_sf:
-    printRegisterAndOffset(file,"DW_CFA_val_offset_sf",inst,printFlags);
-    break;
-  case DW_CFA_def_cfa_sf:
-    printRegisterAndOffset(file,"DW_CFA_def_cfa_sf",inst,printFlags);
-    break;
-  case DW_CFA_restore:
-    fprintf(file,"DW_CFA_restore ");
-    if(ERT_NONE==inst.arg1Reg.type)
-    {
-      fprintf(file,"r%zi ",inst.arg1);
-    }
-    else
-    {
-      printReg(file,inst.arg1Reg,printFlags);
-      fprintf(file," ");
-    }
-    fprintf(file,"\n");
-    break;
-  case DW_CFA_register:
-    fprintf(file,"DW_CFA_register ");
-    if(ERT_NONE==inst.arg1Reg.type)
-    {
-      fprintf(file,"r%zi ",inst.arg1);
-    }
-    else
-    {
-      printReg(file,inst.arg1Reg,printFlags);
-      fprintf(file," ");
-    }
-    if(ERT_NONE==inst.arg2Reg.type)
-    {
-      fprintf(file,"r%lu ",(unsigned long)inst.arg2);
-    }
-    else
-    {
-      printReg(file,inst.arg2Reg,printFlags);
-      fprintf(file," ");
-    }
-    fprintf(file,"\n");
-    break;
-  case DW_CFA_KATANA_fixups:
-  case DW_CFA_KATANA_fixups_pointer:
-    fprintf(file,DW_CFA_KATANA_fixups==inst.type?"DW_CFA_KATANA_fixups ":"DW_CFA_KATANA_fixups_pointer ");
-    if(ERT_NONE==inst.arg1Reg.type)
-    {
-      fprintf(file,"r%zi ",inst.arg1);
-    }
-    else
-    {
-      printReg(file,inst.arg1Reg,printFlags);
-      fprintf(file," ");
-    }
-    if(ERT_NONE==inst.arg2Reg.type)
-    {
-      fprintf(file,"r%lu ",(unsigned long)inst.arg2);
-    }
-    else
-    {
-      printReg(file,inst.arg2Reg,printFlags);
-      fprintf(file," ");
-    }
-    fprintf(file,"fde#%lu ",(unsigned long)inst.arg3);
-    fprintf(file,"\n");
-    break;
-
-  case DW_CFA_def_cfa:
-    fprintf(file,"DW_CFA_def_cfa ");
-    if(ERT_NONE==inst.arg1Reg.type)
-    {
-      fprintf(file,"r%zi ",inst.arg1);
-    }
-    else
-    {
-      printReg(file,inst.arg1Reg,printFlags);
-      fprintf(file," ");
-    }
-    fprintf(file,"%li \n",(long)inst.arg2);
-    break;
-  case DW_CFA_def_cfa_register:
-    fprintf(file,"DW_CFA_def_cfa_register ");
-    if(ERT_NONE==inst.arg1Reg.type)
-    {
-      fprintf(file,"r%zi\n",inst.arg1);
-    }
-    else
-    {
-      printReg(file,inst.arg1Reg,printFlags);
-      fprintf(file,"\n");
-    }
-    break;
-  case DW_CFA_def_cfa_offset:
-    fprintf(file,"DW_CFA_def_cfa_offset %zu\n",inst.arg1);
-    break;
-  case DW_CFA_def_cfa_offset_sf:
-    fprintf(file,"DW_CFA_def_cfa_offset_sf %zi\n",inst.arg1);
-    break;
-  case DW_CFA_remember_state:
-    fprintf(file,"DW_CFA_remember_state\n");
-    break;
-  case DW_CFA_restore_state:
-    fprintf(file,"DW_CFA_restore_state\n");
-    break;
-  case DW_CFA_nop:
-    fprintf(file,"DW_CFA_nop\n");
-    break;
-  case DW_CFA_expression:
-    fprintf(file,"DW_CFA_expression ");
-    printReg(file,inst.arg1Reg,printFlags);
-    fprintf(file,"\n");
-    printExpr(file,"\t\t",inst.expr,printFlags);
-    break;
-  case DW_CFA_def_cfa_expression:
-    fprintf(file,"DW_CFA_def_cfa_expression ");
-    printExpr(file,"\t\t",inst.expr,printFlags);
-    break;
-  case DW_CFA_val_expression:
-    fprintf(file,"DW_CFA_val_expression ");
-    printReg(file,inst.arg1Reg,printFlags);
-    fprintf(file,"\n");
-    printExpr(file,"\t\t",inst.expr,printFlags);
-    break;
-  case DW_CFA_GNU_args_size:
-    fprintf(file,"DW_CFA_GNU_args_size %zi\n",inst.arg1);
-    break;
-  default:
-    death("unsupported DWARF instruction 0x%x in printInstruction",inst.type);
+    opcode&=OPCODE_MASK;
   }
+  const InstructionFormat* format=getInstructionFormat(formats,opcode);
+  ZERO(*instr);
+  instr->type=opcode;
+  //an operand in the opcode always comes first, right after the opcode
+  for(int i=0;i<MAX_DWARF_OPERANDS && format->operands[i];i++)
+  {
+    bytes=readOperand(format->operands[i],bytes,end,instr,i);
+  }
+  return bytes;
 }
 
-
-DwarfInstruction regInstructionToRawDwarfInstruction(RegInstruction* inst)
+static DwarfExpr parseDwarfExpression(byte* bytes,byte* end)
 {
-  //this information is encoded following the table in section 7.23 of
-  //the Dwarf v4 standard.
-  DwarfInstruction result;
-  memset(&result,0,sizeof(DwarfInstruction));
-  result.opcode=inst->type;
-  switch(inst->type)
+  DwarfExpr expr;
+  ZERO(expr);
+  //every instruction takes at least a byte
+  expr.instructions=zmalloc(sizeof(DwarfInstruction)*(end-bytes));
+  while(bytes<end)
   {
-  case DW_CFA_set_loc:
-    result.arg1=inst->arg1;
-    break;
-  case DW_CFA_advance_loc:
-  case DW_CFA_advance_loc1:
-  case DW_CFA_advance_loc2:
-  case DW_CFA_advance_loc4:
-    //the specifics of the length of the address will be taken care of
-    //in addInstruction later
-    result.arg1=inst->arg1;
-    break;
-  case DW_CFA_offset:
-    //the specifics of encoding the first argument with the operand
-    //will be taken care of in addInstruction later
-
-    //todo: I don't think this LEB value is actually used, not sure we need it
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    if(inst->arg1Reg.type==ERT_BASIC)
-    {
-      result.arg1=inst->arg1Reg.u.index;
-    }
-    else
-    {
-      death("Cannot use a non-basic register as an operation to DW_CFA_offset\n");
-    }
-    
-    assert(result.arg1NumBytes==1);//since it's being encoded with the operand
-    result.arg2=inst->arg2;
-    result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),false,&result.arg2NumBytes);
-    break;
-  case DW_CFA_register:
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    result.arg2Bytes=encodeRegAsLEB128(inst->arg2Reg,false,&result.arg2NumBytes);
-    break;
-  case DW_CFA_offset_extended:
-  case DW_CFA_val_offset:
-  case DW_CFA_def_cfa:
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),false,&result.arg2NumBytes);
-    break;
-  case DW_CFA_offset_extended_sf:
-  case DW_CFA_val_offset_sf:
-  case DW_CFA_def_cfa_sf:
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),true,&result.arg2NumBytes);
-    break;
-  case DW_CFA_def_cfa_register:
-  case DW_CFA_restore_extended:
-  case DW_CFA_undefined:
-  case DW_CFA_same_value:
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    break;
-  case DW_CFA_def_cfa_offset:
-  case DW_CFA_GNU_args_size:
-    result.arg1Bytes=encodeAsLEB128((byte*)&inst->arg1,sizeof(inst->arg1),false,&result.arg1NumBytes);
-    break;
-  case DW_CFA_def_cfa_offset_sf:
-    result.arg1Bytes=encodeAsLEB128((byte*)&inst->arg1,sizeof(inst->arg1),true,&result.arg1NumBytes);
-    break;
-  case DW_CFA_restore:
-    result.arg1=inst->arg1;
-  case DW_CFA_remember_state:
-  case DW_CFA_restore_state:
-  case DW_CFA_nop:
-    //don't need any operands to these
-    break;
-  case DW_CFA_def_cfa_expression:
-    //todo: technically this should be encoded as an exprloc rather than
-    //DW_FORM_block but looking at the standard I can't actually see
-    //any difference.... Both are an unsigned LEB length followed by length
-    //data bytes.
-    result.arg1Bytes=encodeDwarfExprAsFormBlock(inst->expr,&result.arg1NumBytes);
-    break;
-  case DW_CFA_expression:
-  case DW_CFA_val_expression:
-    result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
-    result.arg2Bytes=encodeDwarfExprAsFormBlock(inst->expr,&result.arg2NumBytes);
-    break;
-  default:
-    death("unsupported DWARF instruction 0x%x",inst->type);
+    bytes=readInstruction(opFormats,bytes,end,&expr.instructions[expr.numInstructions++]);
   }
-  return result;
-}
-
-void encodeDwarfExprInstr(DwarfExprInstr* instr,GrowingBuffer* buf)
-{
-  //all expression instructions start with a 1-byte opcode
-  addToGrowingBuffer(buf,&instr->type,1);
-  switch(instr->type)
-  {
-    //all of the instructions for which we don't need to do anything else
-  case DW_OP_lit0:
-  case DW_OP_lit1:
-  case DW_OP_lit2:
-  case DW_OP_lit3:
-  case DW_OP_lit4:
-  case DW_OP_lit5:
-  case DW_OP_lit6:
-  case DW_OP_lit7:
-  case DW_OP_lit8:
-  case DW_OP_lit9:
-  case DW_OP_lit10:
-  case DW_OP_lit11:
-  case DW_OP_lit12:
-  case DW_OP_lit13:
-  case DW_OP_lit14:
-  case DW_OP_lit15:
-  case DW_OP_lit16:
-  case DW_OP_lit17:
-  case DW_OP_lit18:
-  case DW_OP_lit19:
-  case DW_OP_lit20:
-  case DW_OP_lit21:
-  case DW_OP_lit22:
-  case DW_OP_lit23:
-  case DW_OP_lit24:
-  case DW_OP_lit25:
-  case DW_OP_lit26:
-  case DW_OP_lit27:
-  case DW_OP_lit28:
-  case DW_OP_lit29:
-  case DW_OP_lit30:
-  case DW_OP_lit31:
-  case DW_OP_reg0:
-  case DW_OP_reg1:
-  case DW_OP_reg2:
-  case DW_OP_reg3:
-  case DW_OP_reg4:
-  case DW_OP_reg5:
-  case DW_OP_reg6:
-  case DW_OP_reg7:
-  case DW_OP_reg8:
-  case DW_OP_reg9:
-  case DW_OP_reg10:
-  case DW_OP_reg11:
-  case DW_OP_reg12:
-  case DW_OP_reg13:
-  case DW_OP_reg14:
-  case DW_OP_reg15:
-  case DW_OP_reg16:
-  case DW_OP_reg17:
-  case DW_OP_reg18:
-  case DW_OP_reg19:
-  case DW_OP_reg20:
-  case DW_OP_reg21:
-  case DW_OP_reg22:
-  case DW_OP_reg23:
-  case DW_OP_reg24:
-  case DW_OP_reg25:
-  case DW_OP_reg26:
-  case DW_OP_reg27:
-  case DW_OP_reg28:
-  case DW_OP_reg29:
-  case DW_OP_reg30:
-  case DW_OP_reg31:
-  case DW_OP_dup:
-  case DW_OP_drop:
-  case DW_OP_over:
-  case DW_OP_swap:
-  case DW_OP_rot:
-  case DW_OP_deref:
-  case DW_OP_xderef:
-  case DW_OP_push_object_address:
-  case DW_OP_form_tls_address:
-  case DW_OP_call_frame_cfa:
-  case DW_OP_abs:
-  case DW_OP_and:
-  case DW_OP_div:
-  case DW_OP_minus:
-  case DW_OP_mod:
-  case DW_OP_mul:
-  case DW_OP_neg:
-  case DW_OP_not:
-  case DW_OP_or:
-  case DW_OP_plus:
-  case DW_OP_shl:
-  case DW_OP_shr:
-  case DW_OP_shra:
-  case DW_OP_xor:
-  case DW_OP_le:
-  case DW_OP_ge:
-  case DW_OP_eq:
-  case DW_OP_lt:
-  case DW_OP_gt:
-  case DW_OP_ne:
-  case DW_OP_nop:
-  case DW_OP_stack_value:
-    //don't need to do anything for these opcodes
-    break;
-    //handle all the opcodes which take a 1-byte argument
-  case DW_OP_const1u:
-  case DW_OP_const1s:
-  case DW_OP_pick:
-  case DW_OP_deref_size:
-  case DW_OP_xderef_size:
-    addToGrowingBuffer(buf,&instr->arg1,1);
-    break;
-    //handle all the opcodes which take a 2-byte argument
-  case DW_OP_const2u:
-  case DW_OP_const2s:
-  case DW_OP_skip:
-  case DW_OP_bra:
-    addToGrowingBuffer(buf,&instr->arg1,2);
-    break;
-    //handle all the opcodes which take a 4-byte argument
-  case DW_OP_const4u:
-  case DW_OP_const4s:
-    addToGrowingBuffer(buf,&instr->arg1,4);
-    break;
-    //handle all the opcodes which take an 8-byte arugment
-  case DW_OP_const8u:
-  case DW_OP_const8s:
-    if(sizeof(instr->arg1)<8)
-    {
-      death("DW_OP_const8u and DW_OP_const8s are not supported on 32-bit\n");
-    }
-    addToGrowingBuffer(buf,&instr->arg1,8);
-    break;
-    //handle all the opcodes which take a target machine address
-    //sized argument
-  case DW_OP_addr:
-    addToGrowingBuffer(buf,&instr->arg1,sizeof(addr_t));
-    break;
-    //handle all the opcodes which take an unsigned LEB argument
-  case DW_OP_constu:
-  case DW_OP_plus_uconst:
-  case DW_OP_regx:
-  case DW_OP_piece:
-    {
-      usint numBytes;
-      byte* data=encodeAsLEB128((byte*)&instr->arg1,sizeof(instr->arg1),false,&numBytes);
-      addToGrowingBuffer(buf,data,numBytes);
-      free(data);
-    }
-    break;
-    //handle all the opcodes which take a signed LEB argument
-  case DW_OP_consts:
-  case DW_OP_fbreg:
-  case DW_OP_breg0:
-  case DW_OP_breg1:
-  case DW_OP_breg2:
-  case DW_OP_breg3:
-  case DW_OP_breg4:
-  case DW_OP_breg5:
-  case DW_OP_breg6:
-  case DW_OP_breg7:
-  case DW_OP_breg8:
-  case DW_OP_breg9:
-  case DW_OP_breg10:
-  case DW_OP_breg11:
-  case DW_OP_breg12:
-  case DW_OP_breg13:
-  case DW_OP_breg14:
-  case DW_OP_breg15:
-  case DW_OP_breg16:
-  case DW_OP_breg17:
-  case DW_OP_breg18:
-  case DW_OP_breg19:
-  case DW_OP_breg20:
-  case DW_OP_breg21:
-  case DW_OP_breg22:
-  case DW_OP_breg23:
-  case DW_OP_breg24:
-  case DW_OP_breg25:
-  case DW_OP_breg26:
-  case DW_OP_breg27:
-  case DW_OP_breg28:
-  case DW_OP_breg29:
-  case DW_OP_breg30:
-  case DW_OP_breg31:
-    {
-      usint numBytes;
-      byte* data=encodeAsLEB128((byte*)&instr->arg1,sizeof(instr->arg1),true,&numBytes);
-      addToGrowingBuffer(buf,data,numBytes);
-      free(data);
-    }
-    break;
-    //instructions with more than one argument
-  case DW_OP_bregx:
-    {
-      usint numBytes;
-      byte* data=encodeAsLEB128((byte*)&instr->arg1,sizeof(instr->arg1),false,&numBytes);
-      addToGrowingBuffer(buf,data,numBytes);
-      free(data);
-      data=encodeAsLEB128((byte*)&instr->arg2,sizeof(instr->arg2),true,&numBytes);
-      addToGrowingBuffer(buf,data,numBytes);
-      free(data);
-    }
-    break;
-  default:
-    death("While encoding DWARF expression, unsupported DW_OP with code 0x%x\n",instr->type);
-  }
-}
-
-//encodes a Dwarf Expression as a LEB-encoded length followed
-//by length bytes of Dwarf expression
-//the returned pointer should be freed
-byte* encodeDwarfExprAsFormBlock(DwarfExpr expr,usint* numBytesOut)
-{
-  GrowingBuffer blockData;
-  memset(&blockData,0,sizeof(blockData));
-  for(int i=0;i<expr.numInstructions;i++)
-  {
-    DwarfExprInstr* instr=expr.instructions+i;
-    encodeDwarfExprInstr(instr,&blockData);
-  }
-  //unfortunately we have to do a bunch of memory copying because we
-  //need to put at the start of the buffer the length of the rest of the buffer
-  usint lengthDataNumBytes;
-  byte* lengthData=uintToLEB128(blockData.len,&lengthDataNumBytes);
-  byte* result=malloc(lengthDataNumBytes+blockData.len);
-  MALLOC_CHECK(result);
-  memcpy(result,lengthData,lengthDataNumBytes);
-  memcpy(result+lengthDataNumBytes,blockData.data,blockData.len);
-  *numBytesOut=lengthDataNumBytes+blockData.len;
-  
-  return result;
-}
-
-//convert the higher-level RegInstruction format into the raw string
-//of binary bytes that is the DwarfInstructions structure
-//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
-DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs,
-                                                byte addrEncoding)
-{
-  DwarfInstructions result;
-  memset(&result,0,sizeof(result));
-  for(int i=0;i<numRegInstrs;i++)
-  {
-    if(DW_CFA_set_loc==regInstrs[i].type)
-    {
-      checkSetLocEncoding(addrEncoding);
-    }
-    DwarfInstruction instr=regInstructionToRawDwarfInstruction(regInstrs+i);
-    addInstruction(&result,&instr);
-  }
-  return result;
+  expr.instructions=realloc(expr.instructions,sizeof(DwarfInstruction)*expr.numInstructions);
+  return expr;
 }
 
 //DW_CFA_set_loc encodes its address like the FDEs do. Dies unless that
 //is as a plain address, the only encoding supported for it
-void checkSetLocEncoding(byte addrEncoding)
+static void checkSetLocEncoding(byte addrEncoding)
 {
   if(addrEncoding!=DW_EH_PE_absptr)
   {
@@ -771,288 +368,216 @@ void checkSetLocEncoding(byte addrEncoding)
   }
 }
 
-void destroyRawInstructions(DwarfInstructions instrs)
+DwarfInstruction* parseFDEInstructions(byte* bytes,int len,
+                                       byte addrEncoding,int* numInstrs)
 {
-  free(instrs.instrs);
+  byte* end=bytes+len;
+  //every instruction takes at least a byte
+  DwarfInstruction* instrs=zmalloc(sizeof(DwarfInstruction)*len);
+  *numInstrs=0;
+  while(bytes<end)
+  {
+    if(DW_CFA_set_loc==*bytes)
+    {
+      checkSetLocEncoding(addrEncoding);
+    }
+    bytes=readInstruction(cfaFormats,bytes,end,&instrs[*numInstrs]);
+    if(DW_CFA_nop!=instrs[*numInstrs].type)
+    {
+      (*numInstrs)++;
+    }
+  }
+  return realloc(instrs,sizeof(DwarfInstruction)*(*numInstrs));
 }
 
-//returns the index of the instruction that's been added
-int addToDwarfExpression(DwarfExpr* expr,DwarfExprInstr instr)
+////////////////////////////////////////////////////////////
+//writing
+
+static void writeInstruction(GrowingBuffer* buf,const InstructionFormat* formats,
+                             DwarfInstruction* instr);
+
+static int getBasicRegisterNumber(PoReg reg)
 {
-  expr->instructions=realloc(expr->instructions,(expr->numInstructions+1)*sizeof(DwarfExprInstr));
+  if(ERT_BASIC!=reg.type)
+  {
+    death("Only patches can use register type 0x%x\n",reg.type);
+  }
+  return reg.u.index;
+}
+
+static void checkFits(bool fits,const InstructionFormat* format,word_t operand)
+{
+  if(!fits)
+  {
+    death("Operand 0x%zx does not fit in the space %s has for it\n",operand,format->name);
+  }
+}
+
+static byte getOperandForOpcode(const InstructionFormat* format,DwarfInstruction* instr)
+{
+  word_t operand=OPERAND_IN_OPCODE==format->operands[0]?instr->args[0]:
+    getBasicRegisterNumber(instr->regs[0]);
+  checkFits(operand<=OPCODE_OPERAND_MASK,format,operand);
+  return operand;
+}
+
+static void writeExpression(GrowingBuffer* buf,DwarfExpr* expr)
+{
+  //the length comes first but its size is only known afterwards
+  GrowingBuffer block;
+  ZERO(block);
+  for(int i=0;i<expr->numInstructions;i++)
+  {
+    writeInstruction(&block,opFormats,&expr->instructions[i]);
+  }
+  addUlebToGrowingBuffer(buf,block.len);
+  addToGrowingBuffer(buf,block.data,block.len);
+  free(block.data);
+}
+
+static void writeOperand(GrowingBuffer* buf,const InstructionFormat* format,
+                         DwarfInstruction* instr,int idx)
+{
+  OperandKind kind=format->operands[idx];
+  word_t operand=instr->args[idx];
+  switch(kind)
+  {
+  case OPERAND_REG:
+    addUlebToGrowingBuffer(buf,getBasicRegisterNumber(instr->regs[idx]));
+    break;
+  case OPERAND_SLEB:
+    addSlebToGrowingBuffer(buf,operand);
+    break;
+  case OPERAND_ULEB:
+  case OPERAND_FDE:
+    addUlebToGrowingBuffer(buf,operand);
+    break;
+  case OPERAND_EXPR:
+    writeExpression(buf,&instr->expr);
+    break;
+  default:
+    {
+      int size=operandInfo[kind].size;
+      needWordSize(size);
+      word_t written=0;
+      memcpy(&written,&operand,size);
+      if(operandInfo[kind].isSigned)
+      {
+        written=sextend(written,size);
+      }
+      checkFits(written==operand,format,operand);
+      addToGrowingBuffer(buf,&operand,size);
+    }
+  }
+}
+
+static void writeInstruction(GrowingBuffer* buf,const InstructionFormat* formats,
+                             DwarfInstruction* instr)
+{
+  const InstructionFormat* format=getInstructionFormat(formats,instr->type);
+  bool inOpcode=isInOpcode(format->operands[0]);
+  byte opcode=instr->type | (inOpcode?getOperandForOpcode(format,instr):0);
+  addToGrowingBuffer(buf,&opcode,1);
+  for(int i=inOpcode?1:0;i<MAX_DWARF_OPERANDS && format->operands[i];i++)
+  {
+    writeOperand(buf,format,instr,i);
+  }
+}
+
+void serializeFDEInstructions(GrowingBuffer* buf,DwarfInstruction* instrs,int numInstrs,
+                              byte addrEncoding)
+{
+  for(int i=0;i<numInstrs;i++)
+  {
+    if(DW_CFA_set_loc==instrs[i].type)
+    {
+      checkSetLocEncoding(addrEncoding);
+    }
+    writeInstruction(buf,cfaFormats,&instrs[i]);
+  }
+}
+
+int addToDwarfExpression(DwarfExpr* expr,DwarfInstruction instr)
+{
+  expr->instructions=realloc(expr->instructions,(expr->numInstructions+1)*sizeof(instr));
+  MALLOC_CHECK(expr->instructions);
   expr->instructions[expr->numInstructions]=instr;
-  //encode this instruction in its binary form so we can figure out
-  //how long it is
+  //the binary form tells how long the instruction is
   GrowingBuffer buf;
   ZERO(buf);
-  encodeDwarfExprInstr(&instr,&buf);
+  writeInstruction(&buf,opFormats,&instr);
   expr->byteLength+=buf.len;
+  free(buf.data);
   return expr->numInstructions++;
 }
 
-void initDwarfExpressionNames()
-{
-  if(dwarfExpressionNames)
-  {
-    return;
-  }
-  dwarfExpressionNames=zmalloc(sizeof(char*)*DW_OP_hi_user);
-  dwarfExpressionNames[DW_OP_addr]="DW_OP_addr";
-  dwarfExpressionNames[DW_OP_deref]="DW_OP_deref";
-  dwarfExpressionNames[DW_OP_const1u]="DW_OP_const1u";
-  dwarfExpressionNames[DW_OP_const1s]="DW_OP_const1s";
-  dwarfExpressionNames[DW_OP_const2u]="DW_OP_const2u";
-  dwarfExpressionNames[DW_OP_const2s]="DW_OP_const2s";
-  dwarfExpressionNames[DW_OP_const4u]="DW_OP_const4u";
-  dwarfExpressionNames[DW_OP_const4s]="DW_OP_const4s";
-  dwarfExpressionNames[DW_OP_const8u]="DW_OP_const8u";
-  dwarfExpressionNames[DW_OP_const8s]="DW_OP_const8s";
-  dwarfExpressionNames[DW_OP_constu]="DW_OP_constu";
-  dwarfExpressionNames[DW_OP_consts]="DW_OP_consts";
-  dwarfExpressionNames[DW_OP_dup]="DW_OP_dup";
-  dwarfExpressionNames[DW_OP_drop]="DW_OP_drop";
-  dwarfExpressionNames[DW_OP_over]="DW_OP_over";
-  dwarfExpressionNames[DW_OP_pick]="DW_OP_pick";
-  dwarfExpressionNames[DW_OP_swap]="DW_OP_swap";
-  dwarfExpressionNames[DW_OP_rot]="DW_OP_rot";
-  dwarfExpressionNames[DW_OP_xderef]="DW_OP_xderef";
-  dwarfExpressionNames[DW_OP_abs]="DW_OP_abs";
-  dwarfExpressionNames[DW_OP_and]="DW_OP_and";
-  dwarfExpressionNames[DW_OP_div]="DW_OP_div";
-  dwarfExpressionNames[DW_OP_minus]="DW_OP_minus";
-  dwarfExpressionNames[DW_OP_mod]="DW_OP_mod";
-  dwarfExpressionNames[DW_OP_mul]="DW_OP_mul";
-  dwarfExpressionNames[DW_OP_neg]="DW_OP_neg";
-  dwarfExpressionNames[DW_OP_not]="DW_OP_not";
-  dwarfExpressionNames[DW_OP_or]="DW_OP_or";
-  dwarfExpressionNames[DW_OP_plus]="DW_OP_plus";
-  dwarfExpressionNames[DW_OP_plus_uconst]="DW_OP_plus_uconst";
-  dwarfExpressionNames[DW_OP_shl]="DW_OP_shl";
-  dwarfExpressionNames[DW_OP_shr]="DW_OP_shr";
-  dwarfExpressionNames[DW_OP_shra]="DW_OP_shra";
-  dwarfExpressionNames[DW_OP_xor]="DW_OP_xor";
-  dwarfExpressionNames[DW_OP_bra]="DW_OP_bra";
-  dwarfExpressionNames[DW_OP_eq]="DW_OP_eq";
-  dwarfExpressionNames[DW_OP_ge]="DW_OP_ge";
-  dwarfExpressionNames[DW_OP_gt]="DW_OP_gt";
-  dwarfExpressionNames[DW_OP_le]="DW_OP_le";
-  dwarfExpressionNames[DW_OP_lt]="DW_OP_lt";
-  dwarfExpressionNames[DW_OP_ne]="DW_OP_ne";
-  dwarfExpressionNames[DW_OP_skip]="DW_OP_skip";
-  dwarfExpressionNames[DW_OP_lit0]="DW_OP_lit0";
-  dwarfExpressionNames[DW_OP_lit1]="DW_OP_lit1";
-  dwarfExpressionNames[DW_OP_lit2]="DW_OP_lit2";
-  dwarfExpressionNames[DW_OP_lit3]="DW_OP_lit3";
-  dwarfExpressionNames[DW_OP_lit4]="DW_OP_lit4";
-  dwarfExpressionNames[DW_OP_lit5]="DW_OP_lit5";
-  dwarfExpressionNames[DW_OP_lit6]="DW_OP_lit6";
-  dwarfExpressionNames[DW_OP_lit7]="DW_OP_lit7";
-  dwarfExpressionNames[DW_OP_lit8]="DW_OP_lit8";
-  dwarfExpressionNames[DW_OP_lit9]="DW_OP_lit9";
-  dwarfExpressionNames[DW_OP_lit10]="DW_OP_lit10";
-  dwarfExpressionNames[DW_OP_lit11]="DW_OP_lit11";
-  dwarfExpressionNames[DW_OP_lit12]="DW_OP_lit12";
-  dwarfExpressionNames[DW_OP_lit13]="DW_OP_lit13";
-  dwarfExpressionNames[DW_OP_lit14]="DW_OP_lit14";
-  dwarfExpressionNames[DW_OP_lit15]="DW_OP_lit15";
-  dwarfExpressionNames[DW_OP_lit16]="DW_OP_lit16";
-  dwarfExpressionNames[DW_OP_lit17]="DW_OP_lit17";
-  dwarfExpressionNames[DW_OP_lit18]="DW_OP_lit18";
-  dwarfExpressionNames[DW_OP_lit19]="DW_OP_lit19";
-  dwarfExpressionNames[DW_OP_lit20]="DW_OP_lit20";
-  dwarfExpressionNames[DW_OP_lit21]="DW_OP_lit21";
-  dwarfExpressionNames[DW_OP_lit22]="DW_OP_lit22";
-  dwarfExpressionNames[DW_OP_lit23]="DW_OP_lit23";
-  dwarfExpressionNames[DW_OP_lit24]="DW_OP_lit24";
-  dwarfExpressionNames[DW_OP_lit25]="DW_OP_lit25";
-  dwarfExpressionNames[DW_OP_lit26]="DW_OP_lit26";
-  dwarfExpressionNames[DW_OP_lit27]="DW_OP_lit27";
-  dwarfExpressionNames[DW_OP_lit28]="DW_OP_lit28";
-  dwarfExpressionNames[DW_OP_lit29]="DW_OP_lit29";
-  dwarfExpressionNames[DW_OP_lit30]="DW_OP_lit30";
-  dwarfExpressionNames[DW_OP_lit31]="DW_OP_lit31";
-  dwarfExpressionNames[DW_OP_reg0]="DW_OP_reg0";
-  dwarfExpressionNames[DW_OP_reg1]="DW_OP_reg1";
-  dwarfExpressionNames[DW_OP_reg2]="DW_OP_reg2";
-  dwarfExpressionNames[DW_OP_reg3]="DW_OP_reg3";
-  dwarfExpressionNames[DW_OP_reg4]="DW_OP_reg4";
-  dwarfExpressionNames[DW_OP_reg5]="DW_OP_reg5";
-  dwarfExpressionNames[DW_OP_reg6]="DW_OP_reg6";
-  dwarfExpressionNames[DW_OP_reg7]="DW_OP_reg7";
-  dwarfExpressionNames[DW_OP_reg8]="DW_OP_reg8";
-  dwarfExpressionNames[DW_OP_reg9]="DW_OP_reg9";
-  dwarfExpressionNames[DW_OP_reg10]="DW_OP_reg10";
-  dwarfExpressionNames[DW_OP_reg11]="DW_OP_reg11";
-  dwarfExpressionNames[DW_OP_reg12]="DW_OP_reg12";
-  dwarfExpressionNames[DW_OP_reg13]="DW_OP_reg13";
-  dwarfExpressionNames[DW_OP_reg14]="DW_OP_reg14";
-  dwarfExpressionNames[DW_OP_reg15]="DW_OP_reg15";
-  dwarfExpressionNames[DW_OP_reg16]="DW_OP_reg16";
-  dwarfExpressionNames[DW_OP_reg17]="DW_OP_reg17";
-  dwarfExpressionNames[DW_OP_reg18]="DW_OP_reg18";
-  dwarfExpressionNames[DW_OP_reg19]="DW_OP_reg19";
-  dwarfExpressionNames[DW_OP_reg20]="DW_OP_reg20";
-  dwarfExpressionNames[DW_OP_reg21]="DW_OP_reg21";
-  dwarfExpressionNames[DW_OP_reg22]="DW_OP_reg22";
-  dwarfExpressionNames[DW_OP_reg23]="DW_OP_reg23";
-  dwarfExpressionNames[DW_OP_reg24]="DW_OP_reg24";
-  dwarfExpressionNames[DW_OP_reg25]="DW_OP_reg25";
-  dwarfExpressionNames[DW_OP_reg26]="DW_OP_reg26";
-  dwarfExpressionNames[DW_OP_reg27]="DW_OP_reg27";
-  dwarfExpressionNames[DW_OP_reg28]="DW_OP_reg28";
-  dwarfExpressionNames[DW_OP_reg29]="DW_OP_reg29";
-  dwarfExpressionNames[DW_OP_reg30]="DW_OP_reg30";
-  dwarfExpressionNames[DW_OP_reg31]="DW_OP_reg31";
-  dwarfExpressionNames[DW_OP_breg0]="DW_OP_breg0";
-  dwarfExpressionNames[DW_OP_breg1]="DW_OP_breg1";
-  dwarfExpressionNames[DW_OP_breg2]="DW_OP_breg2";
-  dwarfExpressionNames[DW_OP_breg3]="DW_OP_breg3";
-  dwarfExpressionNames[DW_OP_breg4]="DW_OP_breg4";
-  dwarfExpressionNames[DW_OP_breg5]="DW_OP_breg5";
-  dwarfExpressionNames[DW_OP_breg6]="DW_OP_breg6";
-  dwarfExpressionNames[DW_OP_breg7]="DW_OP_breg7";
-  dwarfExpressionNames[DW_OP_breg8]="DW_OP_breg8";
-  dwarfExpressionNames[DW_OP_breg9]="DW_OP_breg9";
-  dwarfExpressionNames[DW_OP_breg10]="DW_OP_breg10";
-  dwarfExpressionNames[DW_OP_breg11]="DW_OP_breg11";
-  dwarfExpressionNames[DW_OP_breg12]="DW_OP_breg12";
-  dwarfExpressionNames[DW_OP_breg13]="DW_OP_breg13";
-  dwarfExpressionNames[DW_OP_breg14]="DW_OP_breg14";
-  dwarfExpressionNames[DW_OP_breg15]="DW_OP_breg15";
-  dwarfExpressionNames[DW_OP_breg16]="DW_OP_breg16";
-  dwarfExpressionNames[DW_OP_breg17]="DW_OP_breg17";
-  dwarfExpressionNames[DW_OP_breg18]="DW_OP_breg18";
-  dwarfExpressionNames[DW_OP_breg19]="DW_OP_breg19";
-  dwarfExpressionNames[DW_OP_breg20]="DW_OP_breg20";
-  dwarfExpressionNames[DW_OP_breg21]="DW_OP_breg21";
-  dwarfExpressionNames[DW_OP_breg22]="DW_OP_breg22";
-  dwarfExpressionNames[DW_OP_breg23]="DW_OP_breg23";
-  dwarfExpressionNames[DW_OP_breg24]="DW_OP_breg24";
-  dwarfExpressionNames[DW_OP_breg25]="DW_OP_breg25";
-  dwarfExpressionNames[DW_OP_breg26]="DW_OP_breg26";
-  dwarfExpressionNames[DW_OP_breg27]="DW_OP_breg27";
-  dwarfExpressionNames[DW_OP_breg28]="DW_OP_breg28";
-  dwarfExpressionNames[DW_OP_breg29]="DW_OP_breg29";
-  dwarfExpressionNames[DW_OP_breg30]="DW_OP_breg30";
-  dwarfExpressionNames[DW_OP_breg31]="DW_OP_breg31";
-  dwarfExpressionNames[DW_OP_regx]="DW_OP_regx";
-  dwarfExpressionNames[DW_OP_fbreg]="DW_OP_fbreg";
-  dwarfExpressionNames[DW_OP_bregx]="DW_OP_bregx";
-  dwarfExpressionNames[DW_OP_piece]="DW_OP_piece";
-  dwarfExpressionNames[DW_OP_deref_size]="DW_OP_deref_size";
-  dwarfExpressionNames[DW_OP_xderef_size]="DW_OP_xderef_size";
-  dwarfExpressionNames[DW_OP_nop]="DW_OP_nop";
-  dwarfExpressionNames[DW_OP_push_object_address]="DW_OP_push_object_address";
-  dwarfExpressionNames[DW_OP_call2]="DW_OP_call2";
-  dwarfExpressionNames[DW_OP_call4]="DW_OP_call4";
-  dwarfExpressionNames[DW_OP_call_ref]="DW_OP_call_ref";
-  dwarfExpressionNames[DW_OP_form_tls_address]="DW_OP_form_tls_address";
-  dwarfExpressionNames[DW_OP_call_frame_cfa]="DW_OP_call_frame_cfa";
-  dwarfExpressionNames[DW_OP_bit_piece]="DW_OP_bit_piece";
-  dwarfExpressionNames[DW_OP_implicit_value]="DW_OP_implicit_value";
-  dwarfExpressionNames[DW_OP_stack_value]="DW_OP_stack_value";
+////////////////////////////////////////////////////////////
+//printing
 
-}
+static void printOneInstruction(FILE* file,const InstructionFormat* formats,
+                                DwarfInstruction* instr,int printFlags);
 
-
-//printFlags should be OR'd DwarfInstructionPrintFlags
-void printExprInstruction(FILE* file,char* prefix,DwarfExprInstr instr,int printFlags)
-{
-  if(!dwarfExpressionNames)
-  {
-    initDwarfExpressionNames();
-  }
-  assert(instr.type<DW_OP_hi_user);
-  if(prefix)
-  {
-    fprintf(file,"%s",prefix);
-  }
-  fprintf(file,"%s",dwarfExpressionNames[instr.type]);
-  
-  //a lot of Dwarf Expression instructions don't have any operands
-  //for the ones that do, however, we need to print out those operands
-  switch(instr.type)
-  {
-    //first deal with the unsigned ones
-  case DW_OP_const1u:
-  case DW_OP_pick:
-  case DW_OP_deref_size:
-  case DW_OP_xderef_size:
-  case DW_OP_const2u:
-  case DW_OP_skip:
-  case DW_OP_bra:
-  case DW_OP_const4u:
-  case DW_OP_const8u:
-  case DW_OP_addr:
-  case DW_OP_constu:
-  case DW_OP_plus_uconst:
-  case DW_OP_regx:
-  case DW_OP_piece:
-    fprintf(file," 0x%zx",instr.arg1);
-    break;
-    //then deal with the signed ones
-  case DW_OP_const1s:
-  case DW_OP_const2s:
-  case DW_OP_const4s:
-  case DW_OP_const8s:
-  case DW_OP_consts:
-  case DW_OP_breg0:
-  case DW_OP_breg1:
-  case DW_OP_breg2:
-  case DW_OP_breg3:
-  case DW_OP_breg4:
-  case DW_OP_breg5:
-  case DW_OP_breg6:
-  case DW_OP_breg7:
-  case DW_OP_breg8:
-  case DW_OP_breg9:
-  case DW_OP_breg10:
-  case DW_OP_breg11:
-  case DW_OP_breg12:
-  case DW_OP_breg13:
-  case DW_OP_breg14:
-  case DW_OP_breg15:
-  case DW_OP_breg16:
-  case DW_OP_breg17:
-  case DW_OP_breg18:
-  case DW_OP_breg19:
-  case DW_OP_breg20:
-  case DW_OP_breg21:
-  case DW_OP_breg22:
-  case DW_OP_breg23:
-  case DW_OP_breg24:
-  case DW_OP_breg25:
-  case DW_OP_breg26:
-  case DW_OP_breg27:
-  case DW_OP_breg28:
-  case DW_OP_breg29:
-  case DW_OP_breg30:
-  case DW_OP_breg31:
-  case DW_OP_fbreg:
-    fprintf(file," %zi",(sword_t)instr.arg1);
-    break;
-  //instructions with more than one argument
-  case DW_OP_bregx:
-    fprintf(file," 0x%zx",instr.arg1);
-    fprintf(file," %zi",(sword_t)instr.arg2);
-    break;
-  }
-  fprintf(file,"\n");
-}
-
-
-void printExpr(FILE* file,char* prefix,DwarfExpr expr,int printFlags)
+static void printExpression(FILE* file,DwarfExpr* expr,int printFlags)
 {
   if(printFlags & DWIPF_DWARFSCRIPT)
   {
     fprintf(file,"begin EXPRESSION\n");
   }
-  for(int i=0;i<expr.numInstructions;i++)
+  for(int i=0;i<expr->numInstructions;i++)
   {
-    printExprInstruction(file,prefix,expr.instructions[i],printFlags);
+    fprintf(file,"\t\t");
+    printOneInstruction(file,opFormats,&expr->instructions[i],printFlags);
   }
   if(printFlags & DWIPF_DWARFSCRIPT)
   {
     fprintf(file,"end EXPRESSION\n");
   }
+}
+
+static void printOneInstruction(FILE* file,const InstructionFormat* formats,
+                                DwarfInstruction* instr,int printFlags)
+{
+  const InstructionFormat* format=getInstructionFormat(formats,instr->type);
+  fprintf(file,"%s",format->name);
+  if(format->familySize)
+  {
+    fprintf(file,"%i",instr->type-format->opcode);
+  }
+  for(int i=0;i<MAX_DWARF_OPERANDS && format->operands[i];i++)
+  {
+    fprintf(file," ");
+    switch(format->operands[i])
+    {
+    case OPERAND_REG:
+    case OPERAND_REG_IN_OPCODE:
+      printReg(file,instr->regs[i],printFlags);
+      break;
+    case OPERAND_FDE:
+      fprintf(file,"fde#%zu",instr->args[i]);
+      break;
+    case OPERAND_EXPR:
+      //always the last operand
+      if(!(printFlags & DWIPF_DWARFSCRIPT))
+      {
+        fprintf(file,"\n");
+      }
+      printExpression(file,&instr->expr,printFlags);
+      return;
+    default:
+      if(operandInfo[format->operands[i]].isSigned)
+      {
+        fprintf(file,"%zi",(sword_t)instr->args[i]);
+      }
+      else
+      {
+        fprintf(file,cfaFormats==formats?"%zu":"0x%zx",instr->args[i]);
+      }
+    }
+  }
+  fprintf(file,"\n");
+}
+
+void printInstruction(FILE* file,DwarfInstruction* instr,int printFlags)
+{
+  printOneInstruction(file,cfaFormats,instr,printFlags);
 }

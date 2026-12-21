@@ -22,22 +22,23 @@ int dwLineNumber=1;
 char* savedString;
 int savedRegisterNumber;
 word_t savedInt;
-double savedDouble;
-int savedDataLen;
-byte* savedData;
+PartialInstruction savedInstruction;
 
 //labels keyed by name
 Dictionary* labels;
 
+//how many branches wait for their label
+int numOpenReferences;
+
 int yyerror(char *s);
-void makeBasicRegister1(ParseNode* node,ParseNode* intvalNode);
-void makeBasicRegister2(ParseNode* node,ParseNode* intvalNode);
-void flowControlLabelReference(ParseNode* node);
- void fillInReference(DwarfExprInstr* opInstr,int labelByteLocation,int opInstrByteLocation);
+Label* getLabel(char* name);
+void deleteLabel(Label* lbl);
+word_t getBranchOffset(int branchByteLocation,int labelByteLocation);
+word_t referenceLabel(char* name);
+bool addOperand(PartialInstruction* instruction,Operand* operand);
+bool isComplete(PartialInstruction* instruction);
 
  %}
-
-%expect 1
 
 //different prefix to avoid conflicting with our other parser
 %name-prefix "yydw"
@@ -46,8 +47,8 @@ void flowControlLabelReference(ParseNode* node);
 //token definitions
 
 //literals
-%token T_BOOL_TRUE T_BOOL_FALSE T_STRING_LITERAL T_HEXDATA
-%token T_POS_INT T_NONNEG_INT T_INT T_FLOAT T_REGISTER
+%token T_BOOL_TRUE T_BOOL_FALSE T_STRING_LITERAL
+%token T_POS_INT T_NONNEG_INT T_INT T_REGISTER
 %token T_DW_PTR_ENCODING T_NONE
 %token T_IDENTIFIER
 
@@ -67,32 +68,8 @@ void flowControlLabelReference(ParseNode* node);
 %token T_EH_HDR_TABLE_ENC
 //special values
 %token T_MATCH_ALL
-//CFA instructions
-%token T_DW_CFA_offset T_DW_CFA_advance_loc T_DW_CFA_restore T_DW_CFA_extended
-%token T_DW_CFA_nop T_DW_CFA_set_loc T_DW_CFA_advance_loc1 T_DW_CFA_advance_loc2
-%token T_DW_CFA_advance_loc4 T_DW_CFA_offset_extended T_DW_CFA_restore_extended
-%token T_DW_CFA_undefined T_DW_CFA_same_value T_DW_CFA_register
-%token T_DW_CFA_remember_state T_DW_CFA_restore_state T_DW_CFA_def_cfa
-%token T_DW_CFA_def_cfa_register T_DW_CFA_def_cfa_offset
-%token T_DW_CFA_def_cfa_expression T_DW_CFA_expression T_DW_CFA_offset_extended_sf
-%token T_DW_CFA_def_cfa_sf  T_DW_CFA_def_cfa_offset_sf T_DW_CFA_val_offset
-%token T_DW_CFA_val_offset_sf T_DW_CFA_val_expression T_DW_CFA_GNU_args_size
-// DWARF expression instructions
-%token T_DWARF_EXPR
-%token T_DW_OP_addr T_DW_OP_deref T_DW_OP_const1u T_DW_OP_const1s T_DW_OP_const2u
-%token T_DW_OP_const2s T_DW_OP_const4u T_DW_OP_const4s T_DW_OP_const8u
-%token T_DW_OP_const8s T_DW_OP_constu T_DW_OP_consts T_DW_OP_dup T_DW_OP_drop
-%token T_DW_OP_over T_DW_OP_pick T_DW_OP_swap T_DW_OP_rot T_DW_OP_xderef
-%token T_DW_OP_abs T_DW_OP_and T_DW_OP_div T_DW_OP_minus T_DW_OP_mod T_DW_OP_mul
-%token T_DW_OP_neg T_DW_OP_not T_DW_OP_or T_DW_OP_plus T_DW_OP_plus_uconst
-%token T_DW_OP_shl T_DW_OP_shr T_DW_OP_shra T_DW_OP_xor T_DW_OP_skip T_DW_OP_bra
-%token T_DW_OP_eq T_DW_OP_ge T_DW_OP_gt T_DW_OP_le T_DW_OP_lt
-%token T_DW_OP_ne T_DW_OP_litn
-%token T_DW_OP_regn T_DW_OP_bregn T_DW_OP_regx T_DW_OP_fbreg T_DW_OP_bregx
-%token T_DW_OP_piece T_DW_OP_deref_size T_DW_OP_xderef_size T_DW_OP_nop
-%token T_DW_OP_push_object_address T_DW_OP_call2 T_DW_OP_call4
-%token T_DW_OP_call_ref T_DW_OP_form_tls_address T_DW_OP_call_frame_cfa
-%token T_DW_OP_bit_piece T_DW_OP_implicit_value T_DW_OP_stack_value
+// DWARF instructions
+%token T_DW_CFA T_DW_OP T_DW_BRANCH T_DWARF_EXPR
 %%
 
 
@@ -121,13 +98,18 @@ expr_begin_stmt : T_BEGIN T_DWARF_EXPR
   memset(&currentExpr,0,sizeof(currentExpr));
   //todo: don't use arbitrary dictionary size
   labels=dictCreate(100);
+  numOpenReferences=0;
 }
 
 expression_section : expr_begin_stmt expr_stmt_list T_END T_DWARF_EXPR
 {
-  $$.u.expr=currentExpr;
+  $$.expr=currentExpr;
   dictDelete(labels,(DictDataDelete)deleteLabel);
-
+  if(numOpenReferences)
+  {
+    fprintf(stderr,"Expression that ends at line %i branches to a label it does not have\n",dwLineNumber);
+    YYERROR;
+  }
 }
 
 fde_begin_stmt : T_BEGIN T_FDE
@@ -233,9 +215,13 @@ cie_property_stmt_list : cie_property_stmt_list cie_property_stmt
 {}
 | /*empty*/ {}
 
-instruction_stmt_list : instruction_stmt_list instruction_stmt
+instruction_stmt_list : instruction_stmt_list cfa_instruction
 {
-  RegInstruction** instructions;
+  if(!isComplete(&$2.instruction))
+  {
+    YYERROR;
+  }
+  DwarfInstruction** instructions;
   int* numInstrs;
   if(currentCIE)
   {
@@ -248,19 +234,21 @@ instruction_stmt_list : instruction_stmt_list instruction_stmt
     instructions=&currentFDE->instructions;
     numInstrs=&currentFDE->numInstructions;
   }
-  *instructions=realloc(*instructions,((*numInstrs) + 1)*sizeof(RegInstruction));
-  memcpy((*instructions)+(*numInstrs),&$2.u.regInstr,sizeof(RegInstruction));
+  *instructions=realloc(*instructions,((*numInstrs) + 1)*sizeof(DwarfInstruction));
+  memcpy((*instructions)+(*numInstrs),&$2.instruction.instr,sizeof(DwarfInstruction));
   (*numInstrs)++;
 }
 | /*empty*/ {}
 
-expr_stmt_list : expr_stmt_list expr_stmt
+expr_stmt_list : expr_stmt_list op_instruction
 {
-  addToDwarfExpression(&currentExpr,$2.u.opInstr);
+  if(!isComplete(&$2.instruction))
+  {
+    YYERROR;
+  }
+  addToDwarfExpression(&currentExpr,$2.instruction.instr);
 }
-expr_stmt_list : expr_stmt_list label
-{
-}
+| expr_stmt_list label {}
 | /*empty*/
 {}
 
@@ -335,7 +323,7 @@ index_prop : T_INDEX ':' nonneg_int_lit
 {
   if(currentCIE)
   {
-    if($3.u.intval!=currentCIE->idx)
+    if($3.intval!=currentCIE->idx)
     {
       fprintf(stderr,"CIEs in dwarfscript must be listed in order of their indices\n");
       YYERROR;
@@ -344,9 +332,9 @@ index_prop : T_INDEX ':' nonneg_int_lit
   else
   {
     assert(currentFDE);
-    if($3.u.intval!=currentFDE->idx)
+    if($3.intval!=currentFDE->idx)
     {
-      fprintf(stderr,"FDEs in dwarfscript must be listed in order of their indices. Found index %zu when expecting %i\n",$3.u.intval,currentFDE->idx);
+      fprintf(stderr,"FDEs in dwarfscript must be listed in order of their indices. Found index %zu when expecting %i\n",$3.intval,currentFDE->idx);
       YYERROR;
     }
   }
@@ -356,7 +344,7 @@ length_prop : T_LENGTH ':' nonneg_int_lit
 {
   if(currentCallSite)
   {
-    currentCallSite->length=$3.u.intval;
+    currentCallSite->length=$3.intval;
   }
   else if(currentCIE)
   {
@@ -373,7 +361,7 @@ length_prop : T_LENGTH ':' nonneg_int_lit
 cie_index_prop : T_CIE_INDEX ':' nonneg_int_lit
 {
   assert(currentFDE);
-  word_t idx=$3.u.intval;
+  word_t idx=$3.intval;
   if(idx < cfi.numCIEs)
   {
     currentFDE->cie=&cfi.cies[idx];
@@ -388,33 +376,32 @@ cie_index_prop : T_CIE_INDEX ':' nonneg_int_lit
 initial_location_prop : T_INITIAL_LOCATION ':' nonneg_int_lit
 {
   assert(currentFDE);
-  currentFDE->lowpc=$3.u.intval;
-  //in case address range was encountered first
-  //todo: this doesn't work is user is idiotic and has an initial location or
-  //statement twice within the same FDE
-  currentFDE->highpc=currentFDE->lowpc+currentFDE->highpc;
+  //the address range may have come first
+  int addressRange=currentFDE->highpc-currentFDE->lowpc;
+  currentFDE->lowpc=$3.intval;
+  currentFDE->highpc=currentFDE->lowpc+addressRange;
 }
 
 address_range_prop : T_ADDRESS_RANGE ':' nonneg_int_lit
 {
   assert(currentFDE);
-  currentFDE->highpc=currentFDE->lowpc+$3.u.intval;
+  currentFDE->highpc=currentFDE->lowpc+$3.intval;
 }
 
 version_prop : T_VERSION ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->version=$3.u.intval;
+  currentCIE->version=$3.intval;
 }
 augmentation_prop : T_AUGMENTATION ':' string_lit
 {
   assert(currentCIE);
   //the other letters follow from the properties of their data
-  if(strchr($3.u.stringval,'S'))
+  if(strchr($3.stringval,'S'))
   {
     currentCIE->augmentationFlags|=CAF_SIGNAL_FRAME | CAF_DATA_PRESENT;
   }
-  free($3.u.stringval);
+  free($3.stringval);
 }
 | T_AUGMENTATION ':' error
 {
@@ -425,55 +412,55 @@ augmentation_prop : T_AUGMENTATION ':' string_lit
 fde_ptr_enc_prop : T_FDE_PTR_ENC ':' dw_pe_lit
 {
   assert(currentCIE);
-  currentCIE->fdePointerEncoding=$3.u.intval;
+  currentCIE->fdePointerEncoding=$3.intval;
   currentCIE->augmentationFlags|=CAF_FDE_ENC | CAF_DATA_PRESENT;
 }
 
 fde_lsda_ptr_enc_prop : T_FDE_LSDA_PTR_ENC ':' dw_pe_lit
 {
   assert(currentCIE);
-  currentCIE->fdeLSDAPointerEncoding=$3.u.intval;
+  currentCIE->fdeLSDAPointerEncoding=$3.intval;
   currentCIE->augmentationFlags|=CAF_FDE_LSDA | CAF_DATA_PRESENT;
 }
 
 personality_ptr_enc_prop : T_PERSONALITY_PTR_ENC ':' dw_pe_lit
 {
   assert(currentCIE);
-  currentCIE->personalityPointerEncoding=$3.u.intval;
+  currentCIE->personalityPointerEncoding=$3.intval;
   currentCIE->augmentationFlags|=CAF_PERSONALITY | CAF_DATA_PRESENT;
 }
 
 personality_prop : T_PERSONALITY ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->personalityFunction=$3.u.intval;
+  currentCIE->personalityFunction=$3.intval;
   currentCIE->augmentationFlags|=CAF_PERSONALITY | CAF_DATA_PRESENT;
 }
 
 address_size_prop : T_ADDRESS_SIZE ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->addressSize=$3.u.intval;
+  currentCIE->addressSize=$3.intval;
 }
 segment_size_prop : T_SEGMENT_SIZE ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->segmentSize=$3.u.intval;
+  currentCIE->segmentSize=$3.intval;
 }
 data_align_prop : T_DATA_ALIGN ':' int_lit
 {
   assert(currentCIE);
-  currentCIE->dataAlign=$3.u.intval;
+  currentCIE->dataAlign=$3.intval;
 }
 code_align_prop : T_CODE_ALIGN ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->codeAlign=$3.u.intval;
+  currentCIE->codeAlign=$3.intval;
 }
 return_addr_rule_prop : T_RET_ADDR_RULE ':' nonneg_int_lit
 {
   assert(currentCIE);
-  currentCIE->returnAddrRuleNum=$3.u.intval;
+  currentCIE->returnAddrRuleNum=$3.intval;
 }
 | T_RET_ADDR_RULE ':' error
 {
@@ -483,11 +470,11 @@ return_addr_rule_prop : T_RET_ADDR_RULE ':' nonneg_int_lit
 
 section_type_prop : T_SECTION_TYPE ':' string_lit
 {
-  if(!strcmp($3.u.stringval,".eh_frame") || !strcmp($3.u.stringval,"eh_frame"))
+  if(!strcmp($3.stringval,".eh_frame") || !strcmp($3.stringval,"eh_frame"))
   {
     cfi.isEHFrame=true;
   }
-  else if(!strcmp($3.u.stringval,".debug_frame") || !strcmp($3.u.stringval,"debug_frame"))
+  else if(!strcmp($3.stringval,".debug_frame") || !strcmp($3.stringval,"debug_frame"))
   {
     cfi.isEHFrame=false;
   }
@@ -496,27 +483,27 @@ section_type_prop : T_SECTION_TYPE ':' string_lit
     fprintf(stderr,"Unexpected section type for dwarfscript, expected \".eh_frame\" or \".debug_frame\"\n");
     YYERROR;
   }
-  free($3.u.stringval);
+  free($3.stringval);
 }
 
 section_location_prop : T_SECTION_LOC ':' nonneg_int_lit
 {
-  cfi.ehAddress=$3.u.intval;
+  cfi.ehAddress=$3.intval;
 }
 
 eh_hdr_location_prop : T_EH_HDR_LOC ':' nonneg_int_lit
 {
-  cfi.ehHdrAddress=$3.u.intval;
+  cfi.ehHdrAddress=$3.intval;
 }
 
 eh_hdr_table_enc_prop :  T_EH_HDR_TABLE_ENC ':' dw_pe_lit
 {
-  cfi.hdrTableEncoding=$3.u.intval;
+  cfi.hdrTableEncoding=$3.intval;
 }
 
 except_table_addr_prop : T_EXCEPT_TABLE_ADDR ':' nonneg_int_lit
 {
-  cfi.exceptTableAddress=$3.u.intval;
+  cfi.exceptTableAddress=$3.intval;
 }
 
 lpstart_prop : T_LPSTART ':' nonneg_int_lit
@@ -526,7 +513,7 @@ lpstart_prop : T_LPSTART ':' nonneg_int_lit
     fprintf(stderr,"lpstart property only applicable in LSDA section\n");
     YYERROR;
   }
-  currentLSDA->lpStart=$3.u.intval;
+  currentLSDA->lpStart=$3.intval;
 }
 
 typeinfo_enc_prop : T_TYPEINFO_ENC ':' dw_pe_lit
@@ -536,7 +523,7 @@ typeinfo_enc_prop : T_TYPEINFO_ENC ':' dw_pe_lit
     fprintf(stderr,"typeinfo_enc property only applicable in LSDA section\n");
     YYERROR;
   }
-  currentLSDA->ttEncoding=$3.u.intval;
+  currentLSDA->ttEncoding=$3.intval;
 }
 
 typeinfo_prop : T_TYPEINFO ':' nonneg_int_lit
@@ -548,7 +535,7 @@ typeinfo_prop : T_TYPEINFO ':' nonneg_int_lit
   }
   currentLSDA->numTypeEntries++;
   currentLSDA->typeTable=realloc(currentLSDA->typeTable,currentLSDA->numTypeEntries*sizeof(word_t));
-  currentLSDA->typeTable[currentLSDA->numTypeEntries-1]=$3.u.intval;
+  currentLSDA->typeTable[currentLSDA->numTypeEntries-1]=$3.intval;
 }
 
 position_prop : T_POSITION ':' nonneg_int_lit
@@ -558,7 +545,7 @@ position_prop : T_POSITION ':' nonneg_int_lit
     fprintf(stderr,"position property only applicable in CALL_SITE section\n");
     YYERROR;
   }
-  currentCallSite->position=$3.u.intval;
+  currentCallSite->position=$3.intval;
 }
 
 landing_pad_prop : T_LANDING_PAD ':' nonneg_int_lit
@@ -568,7 +555,7 @@ landing_pad_prop : T_LANDING_PAD ':' nonneg_int_lit
     fprintf(stderr,"landing_pad property only applicable in CALL_SITE section\n");
     YYERROR;
   }
-  currentCallSite->landingPadPosition=$3.u.intval;
+  currentCallSite->landingPadPosition=$3.intval;
 }
 
 has_action_prop : T_HAS_ACTION ':' bool_lit
@@ -578,7 +565,7 @@ has_action_prop : T_HAS_ACTION ':' bool_lit
     fprintf(stderr,"has_action property only applicable in CALL_SITE section\n");
     YYERROR;
   }
-  currentCallSite->hasAction=$3.u.boolval;
+  currentCallSite->hasAction=$3.boolval;
 }
 
 
@@ -589,7 +576,7 @@ first_action_prop : T_FIRST_ACTION ':' nonneg_int_lit
     fprintf(stderr,"first_action property only applicable in CALL_SITE section\n");
     YYERROR;
   }
-  currentCallSite->firstAction=$3.u.intval;
+  currentCallSite->firstAction=$3.intval;
 }
 
 type_idx_prop : T_TYPE_IDX ':' nonneg_int_lit
@@ -599,7 +586,7 @@ type_idx_prop : T_TYPE_IDX ':' nonneg_int_lit
     fprintf(stderr,"type_idx property only applicable in ACTION section\n");
     YYERROR;
   }
-  currentAction->typeFilterIndex=$3.u.intval;
+  currentAction->typeFilterIndex=$3.intval;
 }
 | T_TYPE_IDX ':' T_MATCH_ALL
 {
@@ -618,7 +605,7 @@ next_prop : T_NEXT ':' nonneg_int_lit
     fprintf(stderr,"'next' property only applicable in ACTION section\n");
     YYERROR;
   }
-  currentAction->nextAction=$3.u.intval;
+  currentAction->nextAction=$3.intval;
   currentAction->hasNextAction=true;
 }
 | T_NEXT ':' T_NONE
@@ -635,7 +622,7 @@ lsda_idx_prop : T_LSDA_IDX ':' nonneg_int_lit
 {
   assert(currentFDE);
   currentFDE->hasLSDAPointer=true;
-  currentFDE->lsdaIdx=$3.u.intval;
+  currentFDE->lsdaIdx=$3.intval;
 }
 
 
@@ -645,752 +632,221 @@ lsda_idx_prop : T_LSDA_IDX ':' nonneg_int_lit
 
 int_lit : T_INT
 {
-  $$.u.intval=savedInt;
+  $$.intval=savedInt;
 }
-| T_POS_INT
+| nonneg_int_lit
 {
-  $$.u.intval=savedInt;
-}
-| T_NONNEG_INT
-{
-  $$.u.intval=savedInt;
-}
-
-register_lit : T_REGISTER
-{
-  $$.u.intval=savedRegisterNumber;
+  $$=$1;
 }
 
 nonneg_int_lit : T_NONNEG_INT
 {
-  $$.u.intval=savedInt;
+  $$.intval=savedInt;
 }
 | T_POS_INT
 {
-  $$.u.intval=savedInt;
+  $$.intval=savedInt;
 }
 
 string_lit : T_STRING_LITERAL
 {
-  $$.u.stringval=savedString;
+  $$.stringval=savedString;
 }
 
 
-
-/*hexdata lit no longer used now that we don't allow direct hex setting of augmentation data
-  data_lit : T_HEXDATA
-{
-  $$.u.dataval.data=savedData;
-  $$.u.dataval.len=savedDataLen;
-}
-*/
 
 bool_lit : T_BOOL_TRUE
 {
-  $$.u.boolval=true;
+  $$.boolval=true;
 }
 | T_BOOL_FALSE
 {
-  $$.u.boolval=false;
+  $$.boolval=false;
 }
 
 dw_pe_lit : T_DW_PTR_ENCODING
 {
-  $$.u.intval=savedInt;
+  $$.intval=savedInt;
 }
-| dw_pe_lit ',' dw_pe_lit
+| dw_pe_lit ',' T_DW_PTR_ENCODING
 {
-  $$.u.intval=$1.u.intval | $3.u.intval;
+  $$.intval=$1.intval | savedInt;
 }
 
 
 
 
-//OK, here come the DWARF instructions. There are a lot of them
+////////////////////////////////
+//DWARF instructions. The lexer looks them up by name, their operands
+//are checked against the format it found
+///////////////////////////////
 
-instruction_stmt : dw_cfa_set_loc {$$=$1;}
-|dw_cfa_advance_loc {$$=$1;}
-|dw_cfa_advance_loc1 {$$=$1;}
-|dw_cfa_advance_loc2 {$$=$1;}
-|dw_cfa_advance_loc4 {$$=$1;}
-|dw_cfa_offset {$$=$1;}
-|dw_cfa_offset_extended {$$=$1;}
-|dw_cfa_offset_extended_sf {$$=$1;}
-|dw_cfa_restore {$$=$1;}
-|dw_cfa_restore_extended {$$=$1;}
-|dw_cfa_nop {$$=$1;}
-|dw_cfa_undefined {$$=$1;}
-|dw_cfa_same_value {$$=$1;}
-|dw_cfa_register {$$=$1;}
-|dw_cfa_remember_state {$$=$1;}
-|dw_cfa_restore_state {$$=$1;}
-|dw_cfa_def_cfa {$$=$1;}
-|dw_cfa_def_cfa_sf {$$=$1;}
-|dw_cfa_def_cfa_register {$$=$1;}
-|dw_cfa_def_cfa_offset {$$=$1;}
-|dw_cfa_def_cfa_offset_sf {$$=$1;}
-|dw_cfa_def_cfa_expression {$$=$1;}
-|dw_cfa_expression {$$=$1;}
-|dw_cfa_val_offset {$$=$1;}
-|dw_cfa_val_offset_sf {$$=$1;}
-|dw_cfa_val_expression {$$=$1;}
-|dw_cfa_gnu_args_size {$$=$1;}
-
-
-dw_cfa_set_loc : T_DW_CFA_set_loc nonneg_int_lit
+cfa_instruction : T_DW_CFA
 {
-  $$.u.regInstr.type=DW_CFA_set_loc;
-  $$.u.regInstr.arg1=$2.u.intval;
+  $$.instruction=savedInstruction;
 }
-dw_cfa_advance_loc : T_DW_CFA_advance_loc nonneg_int_lit
+| cfa_instruction operand
 {
-  $$.u.regInstr.type=DW_CFA_advance_loc;
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_advance_loc1 : T_DW_CFA_advance_loc1 nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_advance_loc1;
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_advance_loc2 : T_DW_CFA_advance_loc2 nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_advance_loc2;
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_advance_loc4 : T_DW_CFA_advance_loc4 nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_advance_loc4;
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_offset : T_DW_CFA_offset register_lit nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_offset;
-  makeBasicRegister1(&$$,&$2);
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_offset_extended : T_DW_CFA_offset_extended register_lit nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_offset_extended;
-  makeBasicRegister1(&$$,&$2);
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_offset_extended_sf : T_DW_CFA_offset_extended_sf register_lit int_lit
-{
-  $$.u.regInstr.type=DW_CFA_offset_extended_sf;
-  makeBasicRegister1(&$$,&$2);
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_val_offset : T_DW_CFA_val_offset register_lit nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_val_offset;
-  makeBasicRegister1(&$$,&$2);
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_val_offset_sf : T_DW_CFA_val_offset_sf register_lit int_lit
-{
-  $$.u.regInstr.type=DW_CFA_val_offset_sf;
-  makeBasicRegister1(&$$,&$2);
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_restore : T_DW_CFA_restore register_lit
-{
-  $$.u.regInstr.type=DW_CFA_restore;
-  makeBasicRegister1(&$$,&$2);
-}
-dw_cfa_restore_extended : T_DW_CFA_restore_extended register_lit
-{
-  $$.u.regInstr.type=DW_CFA_restore_extended;
-  makeBasicRegister1(&$$,&$2);
-}
-dw_cfa_nop : T_DW_CFA_nop
-{
-  $$.u.regInstr.type=DW_CFA_nop;
-}
-dw_cfa_undefined : T_DW_CFA_undefined register_lit
-{
-  $$.u.regInstr.type=DW_CFA_undefined;
-  makeBasicRegister1(&$$,&$2);
-}
-dw_cfa_same_value : T_DW_CFA_same_value register_lit
-{
-  $$.u.regInstr.type=DW_CFA_same_value;
-  makeBasicRegister1(&$$,&$2);
-}
-dw_cfa_register : T_DW_CFA_register register_lit register_lit
-{
-  $$.u.regInstr.type=DW_CFA_register;
-  makeBasicRegister1(&$$,&$2);
-  makeBasicRegister2(&$$,&$3);
-}
-dw_cfa_remember_state : T_DW_CFA_remember_state
-{
-  $$.u.regInstr.type=DW_CFA_remember_state;
-}
-dw_cfa_restore_state : T_DW_CFA_restore_state
-{
-  $$.u.regInstr.type=DW_CFA_restore_state;
-}
-dw_cfa_def_cfa : T_DW_CFA_def_cfa register_lit nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa;
-  makeBasicRegister1(&$$,&$2);
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_def_cfa_sf : T_DW_CFA_def_cfa_sf register_lit int_lit
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa_sf;
-  makeBasicRegister1(&$$,&$2);
-  
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg2=$3.u.intval;
-}
-dw_cfa_def_cfa_register : T_DW_CFA_def_cfa_register register_lit
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa_register;
-  makeBasicRegister1(&$$,&$2);
-}
-dw_cfa_def_cfa_offset : T_DW_CFA_def_cfa_offset nonneg_int_lit
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa_offset;
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_def_cfa_offset_sf : T_DW_CFA_def_cfa_offset_sf  int_lit
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa_offset_sf;
-  //todo: include dataAlign from CIE here or not? parseFDEInstructions
-  //currently does. The problem is that's harder to do here. The
-  //problem then becomes that we are doing different things here than
-  //in parseFDEInstructions and one of them must be wrong with regard
-  //to how we're printing things out and emitting them. I need to
-  //think about which one actually makes more sense
-  $$.u.regInstr.arg1=$2.u.intval;
-}
-dw_cfa_def_cfa_expression : T_DW_CFA_def_cfa_expression  expression_section
-{
-  $$.u.regInstr.type=DW_CFA_def_cfa_expression;
-  $$.u.regInstr.expr=$2.u.expr;
-}
-dw_cfa_expression : T_DW_CFA_expression register_lit expression_section
-{
-  $$.u.regInstr.type=DW_CFA_expression;
-  makeBasicRegister1(&$$,&$2);
-  $$.u.regInstr.expr=$3.u.expr;
-}
-dw_cfa_val_expression : T_DW_CFA_val_expression register_lit expression_section
-{
-  $$.u.regInstr.type=DW_CFA_val_expression;
-  makeBasicRegister1(&$$,&$2);
-  $$.u.regInstr.expr=$3.u.expr;
+  $$=$1;
+  if(!addOperand(&$$.instruction,&$2.operand))
+  {
+    YYERROR;
+  }
 }
 
-dw_cfa_gnu_args_size : T_DW_CFA_GNU_args_size nonneg_int_lit
+op_instruction : T_DW_OP
 {
-  $$.u.regInstr.type=DW_CFA_GNU_args_size;
-  $$.u.regInstr.arg1=$2.u.intval;
+  $$.instruction=savedInstruction;
+}
+| op_instruction operand
+{
+  $$=$1;
+  if(!addOperand(&$$.instruction,&$2.operand))
+  {
+    YYERROR;
+  }
+}
+| branch operand
+{
+  $$=$1;
+  if(!addOperand(&$$.instruction,&$2.operand))
+  {
+    YYERROR;
+  }
+}
+| branch T_IDENTIFIER
+{
+  $$=$1;
+  Operand offset={.kind=VALUE_LABEL,.number=referenceLabel(savedString)};
+  addOperand(&$$.instruction,&offset);
 }
 
-
-//DWARF expression instructions
+//apart from the others because its operand can be a label, which would
+//be taken for the start of a label statement
+branch : T_DW_BRANCH
+{
+  $$.instruction=savedInstruction;
+}
 
-
-
-
-expr_stmt :
-dw_op_addr {$$=$1;}
-|dw_op_deref {$$=$1;}
-|dw_op_const1u {$$=$1;}
-|dw_op_const1s {$$=$1;}
-|dw_op_const2u {$$=$1;}
-|dw_op_const2s {$$=$1;}
-|dw_op_const4u {$$=$1;}
-|dw_op_const4s {$$=$1;}
-|dw_op_const8u {$$=$1;}
-|dw_op_const8s {$$=$1;}
-|dw_op_constu {$$=$1;}
-|dw_op_consts {$$=$1;}
-|dw_op_dup {$$=$1;}
-|dw_op_drop {$$=$1;}
-|dw_op_over {$$=$1;}
-|dw_op_pick {$$=$1;}
-|dw_op_swap {$$=$1;}
-|dw_op_rot {$$=$1;}
-|dw_op_xderef {$$=$1;}
-|dw_op_abs {$$=$1;}
-|dw_op_and {$$=$1;}
-|dw_op_div {$$=$1;}
-|dw_op_minus {$$=$1;}
-|dw_op_mod {$$=$1;}
-|dw_op_mul {$$=$1;}
-|dw_op_neg {$$=$1;}
-|dw_op_not {$$=$1;}
-|dw_op_or {$$=$1;}
-|dw_op_plus {$$=$1;}
-|dw_op_plus_uconst {$$=$1;}
-|dw_op_shl {$$=$1;}
-|dw_op_shr {$$=$1;}
-|dw_op_shra {$$=$1;}
-|dw_op_xor {$$=$1;}
-|dw_op_skip {$$=$1;}
-|dw_op_bra {$$=$1;}
-|dw_op_eq {$$=$1;}
-|dw_op_ge {$$=$1;}
-|dw_op_gt {$$=$1;}
-|dw_op_le {$$=$1;}
-|dw_op_lt {$$=$1;}
-|dw_op_ne {$$=$1;}
-|dw_op_litn {$$=$1;}
-|dw_op_regn {$$=$1;}
-|dw_op_bregn {$$=$1;}
-|dw_op_regx {$$=$1;}
-|dw_op_fbreg {$$=$1;}
-|dw_op_bregx {$$=$1;}
-|dw_op_piece {$$=$1;}
-|dw_op_deref_size {$$=$1;}
-|dw_op_xderef_size {$$=$1;}
-|dw_op_nop {$$=$1;}
-|dw_op_push_object_address {$$=$1;}
-|dw_op_call2 {$$=$1;}
-|dw_op_call4 {$$=$1;}
-|dw_op_call_ref {$$=$1;}
-|dw_op_form_tls_address {$$=$1;}
-|dw_op_call_frame_cfa {$$=$1;}
-|dw_op_bit_piece {$$=$1;}
-|dw_op_implicit_value {$$=$1;}
-|dw_op_stack_value {$$=$1;}
+operand : nonneg_int_lit
+{
+  $$.operand=(Operand){.kind=VALUE_UNSIGNED,.number=$1.intval};
+}
+| T_INT
+{
+  $$.operand=(Operand){.kind=VALUE_NEGATIVE,.number=savedInt};
+}
+| T_REGISTER
+{
+  $$.operand=(Operand){.kind=VALUE_REGISTER,.number=savedRegisterNumber};
+}
+| expression_section
+{
+  $$.operand=(Operand){.kind=VALUE_EXPR,.expr=$1.expr};
+}
 
 //labels are used for jumps/branches
 label : T_IDENTIFIER ':'
 {
-  Label* lbl=dictGet(labels,savedString);
-  $$.label=lbl;
-  if(!lbl)
-  {
-    lbl=zmalloc(sizeof(Label));
-    dictInsert(labels,savedString,lbl);
-  }
+  Label* lbl=getLabel(savedString);
   if(lbl->locationKnown)
   {
     fprintf(stderr,"Cannot redefine label '%s'\n",savedString);
-    free(savedString);
     YYERROR;
   }
   free(savedString);
-
   lbl->byteLocation=currentExpr.byteLength;
   lbl->locationKnown=true;
   for(int i=0;i<lbl->numReferences;i++)
   {
-    int idx=lbl->references[i];
-    //we previously stored the byte location of the given instruction
-    //in its first argument. This is kind of hackish.
-    fillInReference(&currentExpr.instructions[idx],lbl->byteLocation,currentExpr.instructions[idx].arg1);
-
+    LabelReference* reference=&lbl->references[i];
+    currentExpr.instructions[reference->instruction].args[0]=
+      getBranchOffset(reference->byteLocation,lbl->byteLocation);
   }
-  lbl->numReferences=0;
-}
-
-dw_op_addr : T_DW_OP_addr nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_addr;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-
-dw_op_deref : T_DW_OP_deref
-{
-  $$.u.opInstr.type=DW_OP_deref;
-}
-
-dw_op_const1u : T_DW_OP_const1u nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_const1u;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-
-dw_op_const1s : T_DW_OP_const1s int_lit
-{
-  $$.u.opInstr.type=DW_OP_const1s;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const2u : T_DW_OP_const2u nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_const2u;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const2s : T_DW_OP_const2s int_lit
-{
-  $$.u.opInstr.type=DW_OP_const2s;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const4u : T_DW_OP_const4u nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_const4u;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const4s : T_DW_OP_const4s int_lit
-{
-  $$.u.opInstr.type=DW_OP_const4s;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const8u : T_DW_OP_const8u nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_const8u;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_const8s : T_DW_OP_const8s int_lit
-{
-  $$.u.opInstr.type=DW_OP_const8s;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_constu : T_DW_OP_constu nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_constu;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-| T_DW_OP_constu
-{
-  fprintf(stderr,"expected integer constant after DW_OP_constu\n");
-  YYERROR;
-}
-
-dw_op_consts : T_DW_OP_consts int_lit
-{
-  $$.u.opInstr.type=DW_OP_consts;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-
-dw_op_dup : T_DW_OP_dup
-{
-  $$.u.opInstr.type=DW_OP_dup;
-}
-dw_op_drop : T_DW_OP_drop
-{
-  $$.u.opInstr.type=DW_OP_drop;
-}
-dw_op_over : T_DW_OP_over
-{
-  $$.u.opInstr.type=DW_OP_over;
-}
-dw_op_pick : T_DW_OP_pick nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_pick;
-  $$.u.opInstr.arg1=savedInt;
-}
-dw_op_swap : T_DW_OP_swap
-{
-  $$.u.opInstr.type=DW_OP_swap;
-}
-dw_op_rot : T_DW_OP_rot
-{
-  $$.u.opInstr.type=DW_OP_rot;
-}
-dw_op_xderef : T_DW_OP_xderef
-{
-  $$.u.opInstr.type=DW_OP_xderef;
-}
-dw_op_abs : T_DW_OP_abs
-{
-  $$.u.opInstr.type=DW_OP_abs;
-}
-dw_op_and : T_DW_OP_and
-{
-  $$.u.opInstr.type=DW_OP_and;
-}
-dw_op_div : T_DW_OP_div
-{
-  $$.u.opInstr.type=DW_OP_div;
-}
-dw_op_minus : T_DW_OP_minus
-{
-  $$.u.opInstr.type=DW_OP_minus;
-}
-dw_op_mod : T_DW_OP_mod
-{
-  $$.u.opInstr.type=DW_OP_mod;
-}
-dw_op_mul : T_DW_OP_mul
-{
-  $$.u.opInstr.type=DW_OP_mul;
-}
-dw_op_neg : T_DW_OP_neg
-{
-  $$.u.opInstr.type=DW_OP_neg;
-}
-dw_op_not : T_DW_OP_not
-{
-  $$.u.opInstr.type=DW_OP_not;
-}
-dw_op_or : T_DW_OP_or
-{
-  $$.u.opInstr.type=DW_OP_or;
-}
-dw_op_plus : T_DW_OP_plus
-{
-  $$.u.opInstr.type=DW_OP_plus;
-}
-dw_op_plus_uconst : T_DW_OP_plus_uconst nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_plus_uconst;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_shl : T_DW_OP_shl
-{
-  $$.u.opInstr.type=DW_OP_shl;
-}
-dw_op_shr : T_DW_OP_shr
-{
-  $$.u.opInstr.type=DW_OP_shr;
-}
-dw_op_shra : T_DW_OP_shra
-{
-  $$.u.opInstr.type=DW_OP_shra;
-}
-dw_op_xor : T_DW_OP_xor
-{
-  $$.u.opInstr.type=DW_OP_xor;
-}
-dw_op_skip : T_DW_OP_skip int_lit
-{
-  $$.u.opInstr.type=DW_OP_skip;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-| T_DW_OP_skip T_IDENTIFIER
-{
-  printf("reading op skip with identifier\n");
-  $$.u.opInstr.type=DW_OP_skip;
-  flowControlLabelReference(&$$);
-}
-dw_op_bra : T_DW_OP_bra int_lit
-{
-  $$.u.opInstr.type=DW_OP_bra;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-| T_DW_OP_bra T_IDENTIFIER
-{
-  $$.u.opInstr.type=DW_OP_bra;
-  flowControlLabelReference(&$$);
-}
-dw_op_eq : T_DW_OP_eq
-{
-  $$.u.opInstr.type=DW_OP_eq;
-}
-dw_op_ge : T_DW_OP_ge
-{
-  $$.u.opInstr.type=DW_OP_ge;
-}
-dw_op_gt : T_DW_OP_gt
-{
-  $$.u.opInstr.type=DW_OP_gt;
-}
-dw_op_le : T_DW_OP_le
-{
-  $$.u.opInstr.type=DW_OP_le;
-}
-dw_op_lt : T_DW_OP_lt
-{
-  $$.u.opInstr.type=DW_OP_lt;
-}
-dw_op_ne : T_DW_OP_ne
-{
-  $$.u.opInstr.type=DW_OP_ne;
-}
-dw_op_litn : T_DW_OP_litn
-{
-  if(savedInt > 31)
-  {
-    logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_lit cannot take value greater than 31\n");
-    YYERROR;
-  }
-  $$.u.opInstr.type=DW_OP_lit0+savedInt;
-}
-dw_op_regn : T_DW_OP_regn
-{
-  $$.u.opInstr.type=DW_OP_reg0+savedInt;
-}
-
-//stage because we have to get savedInt here while it's valid
-stage_dw_op_bregn : T_DW_OP_bregn
-{
-  $$.u.opInstr.type=DW_OP_breg0+savedInt;
-}
-
-dw_op_bregn : stage_dw_op_bregn int_lit
-{
-  $$.u.opInstr.type=$1.u.opInstr.type;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_regx : T_DW_OP_regx nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_regx;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_fbreg : T_DW_OP_fbreg int_lit
-{
-  $$.u.opInstr.type=DW_OP_fbreg;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_bregx : T_DW_OP_bregx nonneg_int_lit int_lit
-{
-  $$.u.opInstr.type=DW_OP_bregx;
-  $$.u.opInstr.arg1=$2.u.intval;
-  $$.u.opInstr.arg2=$3.u.intval;
-}
-dw_op_piece : T_DW_OP_piece nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_piece;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_deref_size : T_DW_OP_deref_size nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_deref_size;
-  $$.u.opInstr.arg1=$2.u.intval;
-  if($$.u.opInstr.arg1 > 255)
-  {
-    logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_deref_size operand out of range\n");
-    YYERROR;
-  }
-}
-
-dw_op_xderef_size : T_DW_OP_xderef_size nonneg_int_lit
-{
-  $$.u.opInstr.type=DW_OP_xderef_size;
-  $$.u.opInstr.arg1=$2.u.intval;
-}
-dw_op_nop : T_DW_OP_nop
-{
-  $$.u.opInstr.type=DW_OP_nop;
-}
-dw_op_push_object_address : T_DW_OP_push_object_address
-{
-  $$.u.opInstr.type=DW_OP_push_object_address;
-}
-dw_op_call2 : T_DW_OP_call2
-{
-  logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_call2 not implemented yet\n");
-  YYERROR;
-}
-dw_op_call4 : T_DW_OP_call4
-{
-  logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_call4 not implemented yet\n");
-  YYERROR;
-}
-dw_op_call_ref : T_DW_OP_call_ref
-{
-  logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_call_ref not implemented yet\n");
-  YYERROR;
-}
-dw_op_form_tls_address : T_DW_OP_form_tls_address
-{
-  $$.u.opInstr.type=DW_OP_form_tls_address;
-}
-dw_op_call_frame_cfa : T_DW_OP_call_frame_cfa
-{
-  $$.u.opInstr.type=DW_OP_call_frame_cfa;
-}
-dw_op_bit_piece : T_DW_OP_bit_piece
-{
-  $$.u.opInstr.type=DW_OP_bit_piece;
-}
-dw_op_implicit_value : T_DW_OP_implicit_value
-{
-  $$.u.opInstr.type=DW_OP_implicit_value;
-}
-dw_op_stack_value : T_DW_OP_stack_value
-{
-  $$.u.opInstr.type=DW_OP_stack_value;
+  numOpenReferences-=lbl->numReferences;
 }
 
 %%
 
-void makeBasicRegister1(ParseNode* node,ParseNode* intvalNode)
+static bool wrongOperands(PartialInstruction* instruction)
 {
-  node->u.regInstr.arg1=intvalNode->u.intval;
-  node->u.regInstr.arg1Reg.type=ERT_BASIC;
-  node->u.regInstr.arg1Reg.u.index=intvalNode->u.intval;
-}
-void makeBasicRegister2(ParseNode* node,ParseNode* intvalNode)
-{
-  node->u.regInstr.arg2=intvalNode->u.intval;
-  node->u.regInstr.arg2Reg.type=ERT_BASIC;
-  node->u.regInstr.arg2Reg.u.index=intvalNode->u.intval;
+  fprintf(stderr,"Wrong operands at line %i, expected '",instruction->lineNumber);
+  printInstructionUsage(stderr,instruction->format);
+  fprintf(stderr,"'\n");
+  return false;
 }
 
-void fillInReference(DwarfExprInstr* opInstr,int labelByteLocation,int opInstrByteLocation)
+//returns false if the instruction does not take the operand
+bool addOperand(PartialInstruction* instruction,Operand* operand)
 {
-  switch(opInstr->type)
+  int idx=instruction->numOperands++;
+  if(!operandAccepts(instruction->format,idx,operand->kind))
   {
-  case DW_OP_skip:
-  case DW_OP_bra:
-    //reference is relative. -3 because of the length of these instructions
-    opInstr->arg1=labelByteLocation-opInstrByteLocation-3;
-    printf("Filling in label to value %zi\n",opInstr->arg1);
+    return wrongOperands(instruction);
+  }
+  DwarfInstruction* instr=&instruction->instr;
+  switch(operand->kind)
+  {
+  case VALUE_REGISTER:
+    instr->regs[idx].type=ERT_BASIC;
+    instr->regs[idx].u.index=operand->number;
+    break;
+  case VALUE_EXPR:
+    instr->expr=operand->expr;
     break;
   default:
-    death("Unexepected use of label reference, instruction not expected\n");
+    instr->args[idx]=operand->number;
   }
+  return true;
 }
 
-void flowControlLabelReference(ParseNode* node)
+bool isComplete(PartialInstruction* instruction)
 {
-  //ah, we have a label
-  Label* lbl=dictGet(labels,savedString);
-  node->label=lbl;
+  int numOperands=instruction->numOperands;
+  return MAX_DWARF_OPERANDS==numOperands ||
+    OPERAND_NONE==instruction->format->operands[numOperands] ||
+    wrongOperands(instruction);
+}
+
+Label* getLabel(char* name)
+{
+  Label* lbl=dictGet(labels,name);
   if(!lbl)
   {
     lbl=zmalloc(sizeof(Label));
-    dictInsert(labels,savedString,lbl);
+    dictInsert(labels,name,lbl);
   }
-  free(savedString);
-  int currentInstructionLocation=currentExpr.byteLength;
+  return lbl;
+}
+
+void deleteLabel(Label* lbl)
+{
+  free(lbl->references);
+  free(lbl);
+}
+
+//branches are relative to the end of the branch, which takes 3 bytes
+word_t getBranchOffset(int branchByteLocation,int labelByteLocation)
+{
+  return labelByteLocation-(branchByteLocation+3);
+}
+
+//returns the offset for a branch at the end of the current expression
+word_t referenceLabel(char* name)
+{
+  Label* lbl=getLabel(name);
+  free(name);
   if(lbl->locationKnown)
   {
-    fillInReference(&node->u.opInstr,lbl->byteLocation,currentInstructionLocation);
+    return getBranchOffset(currentExpr.byteLength,lbl->byteLocation);
   }
-  else
-  {
-    node->u.opInstr.arg1=currentInstructionLocation;//we just save
-                                                    //this value here
-                                                    //because we may
-                                                    //need it later
-    //create a reference so we know to fill this in later
-    lbl->numReferences++;
-    lbl->references=realloc(lbl->references,sizeof(int)*lbl->numReferences);
-    lbl->references[lbl->numReferences-1]=currentExpr.numInstructions;
-  }
+  //filled in once the label is reached
+  lbl->references=realloc(lbl->references,sizeof(LabelReference)*(lbl->numReferences+1));
+  MALLOC_CHECK(lbl->references);
+  lbl->references[lbl->numReferences++]=(LabelReference){
+    .instruction=currentExpr.numInstructions,.byteLocation=currentExpr.byteLength};
+  numOpenReferences++;
+  return 0;
 }
 
 int yyerror(char *s)

@@ -32,6 +32,14 @@
 
 	Put every file needed to build and test in the make dist archive
 
+	Describe every DW_CFA and DW_OP instruction in one table
+
+	Report the operands a Dwarfscript instruction expects
+
+	Refuse unknown characters and labels in Dwarfscript
+
+	Build without LIBS=-lm
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin

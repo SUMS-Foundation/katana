@@ -72,6 +72,7 @@
 #include <stdio.h>
 #include "types.h"   
 #include "shell/dwarfscript/dwarfscript.tab.h"
+#include "shell/dwarfscript/parse_helper.h"
 #include "eh_pe.h"
    
 extern int dwLineNumber;
@@ -79,25 +80,17 @@ extern int dwLineNumber;
 extern char* savedString;
 extern int savedRegisterNumber;
 extern word_t savedInt;
-extern double savedDouble;
-extern byte* savedData;
-extern int savedDataLen;
+extern PartialInstruction savedInstruction;
+int lookUpInstruction(char* name);
 void accumulateText(char* text);
 char* finishAccumulateText();
-void getDataFromHexdata(char* hexdataStr);
 }
 
 POS_INT [1-9][0-9]*
 NONNEG_INT [0-9]+
 INT       -?[0-9]+
 HEX        0[Xx][0-9a-fA-F]+
-HEXDATA    hex;[0-9a-fA-F]*
-FLOAT     -?(([0-9]*\.[0-9]+)|([0-9]+\.[0-9]*))
 REGISTER  r[0-9]+
-BAD_DW_OP DW_OP_[^ \n\r\t]*
-DW_OP_lit DW_OP_lit[0-9]+
-DW_OP_bregn DW_OP_breg[0-9]+
-DW_OP_regn DW_OP_reg[0-9]+
 IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
 %%
 
@@ -149,99 +142,8 @@ IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
 "CALL_SITE"|"call_site" return T_CALL_SITE;
 "ACTION"|"action" return T_ACTION;
 
-  /*all of the DWARF instructions*/
-"DW_CFA_advance_loc"        return T_DW_CFA_advance_loc;
-"DW_CFA_offset"             return T_DW_CFA_offset;
-"DW_CFA_restore"            return T_DW_CFA_restore;
-"DW_CFA_nop"                return T_DW_CFA_nop;
-"DW_CFA_set_loc"            return T_DW_CFA_set_loc;
-"DW_CFA_advance_loc1"       return T_DW_CFA_advance_loc1;
-"DW_CFA_advance_loc2"       return T_DW_CFA_advance_loc2;
-"DW_CFA_advance_loc4"       return T_DW_CFA_advance_loc4;
-"DW_CFA_offset_extended"    return T_DW_CFA_offset_extended;
-"DW_CFA_restore_extended"   return T_DW_CFA_restore_extended;
-"DW_CFA_undefined"          return T_DW_CFA_undefined;
-"DW_CFA_same_value"         return T_DW_CFA_same_value;
-"DW_CFA_register"           return T_DW_CFA_register;
-"DW_CFA_remember_state"     return T_DW_CFA_remember_state;
-"DW_CFA_restore_state"      return T_DW_CFA_restore_state;
-"DW_CFA_def_cfa"            return T_DW_CFA_def_cfa;
-"DW_CFA_def_cfa_register"   return T_DW_CFA_def_cfa_register;
-"DW_CFA_def_cfa_offset"     return T_DW_CFA_def_cfa_offset;
-"DW_CFA_def_cfa_expression" return T_DW_CFA_def_cfa_expression;
-"DW_CFA_expression"         return T_DW_CFA_expression;
-"DW_CFA_offset_extended_sf" return T_DW_CFA_offset_extended_sf;
-"DW_CFA_def_cfa_sf"         return T_DW_CFA_def_cfa_sf;
-"DW_CFA_def_cfa_offset_sf"  return T_DW_CFA_def_cfa_offset_sf;
-"DW_CFA_val_offset"         return T_DW_CFA_val_offset;
-"DW_CFA_val_offset_sf"      return T_DW_CFA_val_offset_sf;
-"DW_CFA_val_expression"     return T_DW_CFA_val_expression;
-"DW_CFA_GNU_args_size"     return T_DW_CFA_GNU_args_size;
-
- /*dwarf expression stuff*/
 "EXPRESSION" return T_DWARF_EXPR;
-"DW_OP_addr" return T_DW_OP_addr;
-"DW_OP_deref" return T_DW_OP_deref;
-"DW_OP_const1u" return T_DW_OP_const1u;
-"DW_OP_const1s" return T_DW_OP_const1s;
-"DW_OP_const2u" return T_DW_OP_const2u;
-"DW_OP_const2s" return T_DW_OP_const2s;
-"DW_OP_const4u" return T_DW_OP_const4u;
-"DW_OP_const4s" return T_DW_OP_const4s;
-"DW_OP_const8u" return T_DW_OP_const8u;
-"DW_OP_const8s" return T_DW_OP_const8s;
-"DW_OP_constu" return T_DW_OP_constu;
-"DW_OP_consts" return T_DW_OP_consts;
-"DW_OP_dup" return T_DW_OP_dup;
-"DW_OP_drop" return T_DW_OP_drop;
-"DW_OP_over" return T_DW_OP_over;
-"DW_OP_pick" return T_DW_OP_pick;
-"DW_OP_swap" return T_DW_OP_swap;
-"DW_OP_rot" return T_DW_OP_rot;
-"DW_OP_xderef" return T_DW_OP_xderef;
-"DW_OP_abs" return T_DW_OP_abs;
-"DW_OP_and" return T_DW_OP_and;
-"DW_OP_div" return T_DW_OP_div;
-"DW_OP_minus" return T_DW_OP_minus;
-"DW_OP_mod" return T_DW_OP_mod;
-"DW_OP_mul" return T_DW_OP_mul;
-"DW_OP_neg" return T_DW_OP_neg;
-"DW_OP_not" return T_DW_OP_not;
-"DW_OP_or" return T_DW_OP_or;
-"DW_OP_plus" return T_DW_OP_plus;
-"DW_OP_plus_uconst" return T_DW_OP_plus_uconst;
-"DW_OP_shl" return T_DW_OP_shl;
-"DW_OP_shr" return T_DW_OP_shr;
-"DW_OP_shra" return T_DW_OP_shra;
-"DW_OP_xor" return T_DW_OP_xor;
-"DW_OP_skip" return T_DW_OP_skip;
-"DW_OP_bra" return T_DW_OP_bra;
-"DW_OP_eq" return T_DW_OP_eq;
-"DW_OP_ge" return T_DW_OP_ge;
-"DW_OP_gt" return T_DW_OP_gt;
-"DW_OP_le" return T_DW_OP_le;
-"DW_OP_lt" return T_DW_OP_lt;
-"DW_OP_ne" return T_DW_OP_ne;
-{DW_OP_lit} savedInt=atoi(yydwtext+9); return T_DW_OP_litn;
-{DW_OP_bregn} savedInt=atoi(yydwtext+10);return T_DW_OP_bregn;
-{DW_OP_regn} savedInt=atoi(yydwtext+9);return T_DW_OP_regn;
-"DW_OP_regx" return T_DW_OP_regx;
-"DW_OP_fbreg" return T_DW_OP_fbreg;
-"DW_OP_bregx" return T_DW_OP_bregx;
-"DW_OP_piece" return T_DW_OP_piece;
-"DW_OP_deref_size" return T_DW_OP_deref_size;
-"DW_OP_xderef_size" return T_DW_OP_xderef_size;
-"DW_OP_nop" return T_DW_OP_nop;
-"DW_OP_push_object_address" return T_DW_OP_push_object_address;
-"DW_OP_call2" return T_DW_OP_call2;
-"DW_OP_call4" return T_DW_OP_call4;
-"DW_OP_call_ref" return T_DW_OP_call_ref;
-"DW_OP_form_tls_address" return T_DW_OP_form_tls_address;
-"DW_OP_call_frame_cfa" return T_DW_OP_call_frame_cfa;
-"DW_OP_bit_piece" return T_DW_OP_bit_piece;
-"DW_OP_implicit_value" return T_DW_OP_implicit_value;
-"DW_OP_stack_value" return T_DW_OP_stack_value;
-{BAD_DW_OP} fprintf(stderr,"Encountered unknown DW_OP  '%s' at line %i\n",yytext,dwLineNumber);return T_INVALID_TOKEN;
+DW_(CFA|OP)_[a-zA-Z0-9_]+ return lookUpInstruction(yytext);
 
   /*pointer encodings*/
 "DW_EH_PE_absptr" savedInt=DW_EH_PE_absptr; return T_DW_PTR_ENCODING;
@@ -268,8 +170,6 @@ IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
 {NONNEG_INT}   savedInt=strtoul(yydwtext,NULL,10); return T_NONNEG_INT;
 {INT}   savedInt=strtoul(yydwtext,NULL,10); return T_INT;
 {HEX}   savedInt=strtoul(yydwtext,NULL,16); return T_NONNEG_INT;
-{HEXDATA}   getDataFromHexdata(yytext+4); return T_HEXDATA;
-{FLOAT}   savedDouble=strtod(yydwtext,NULL); return T_FLOAT;
 "true"|"yes" return T_BOOL_TRUE;
 "false"|"no"   return T_BOOL_FALSE;
 
@@ -288,28 +188,29 @@ IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
   \\\"        accumulateText(yydwtext);
   \\          accumulateText(yydwtext);
  }
-[ \t]+  //eat whitespace
+[ \t\r]+  //eat whitespace
 
 \n  dwLineNumber++;
-[a-zA-Z0-9_]+   fprintf(stderr,"Encountered invalid token '%s' at line %i\n",yytext,dwLineNumber);return T_INVALID_TOKEN;
+[a-zA-Z0-9_]+|.   fprintf(stderr,"Encountered invalid token '%s' at line %i\n",yytext,dwLineNumber);return T_INVALID_TOKEN;
 
 %%
 
-void getDataFromHexdata(char* hexdataStr)
+//returns the token
+int lookUpInstruction(char* name)
 {
-  int len=strlen(hexdataStr);
-  if(len%2==1)
+  ZERO(savedInstruction);
+  savedInstruction.lineNumber=dwLineNumber;
+  savedInstruction.format=getInstructionFormatByName(name,&savedInstruction.instr.type);
+  if(!savedInstruction.format)
   {
-    fprintf(stderr,"hexdata string '%s' does not specify an even number of bytes. Results will be undefined\n",hexdataStr);
+    fprintf(stderr,"Encountered unknown or unsupported instruction '%s' at line %i\n",name,dwLineNumber);
+    return T_INVALID_TOKEN;
   }
-  savedDataLen=len/2;
-  savedData=zmalloc(savedDataLen);
-  for(int i=0;i<savedDataLen;i++)
+  if(operandAccepts(savedInstruction.format,0,VALUE_LABEL))
   {
-    char byteStr[3]={hexdataStr[i*2],hexdataStr[i*2+1],'\0'};
-    int dataByteInt=strtol(byteStr,NULL,16);
-    memcpy(savedData+i,&dataByteInt,1);
+    return T_DW_BRANCH;
   }
+  return strncmp(name,"DW_OP_",6)?T_DW_CFA:T_DW_OP;
 }
 
 static char* textAccumulator=NULL;

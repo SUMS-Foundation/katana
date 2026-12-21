@@ -65,10 +65,8 @@
 PoReg readRegFromLEB128(byte* leb,usint* bytesRead)
 {
   PoReg result;
-  usint numBytes;
-  usint numSeptets;
-  byte* bytes=decodeLEB128(leb,false,&numBytes,&numSeptets);
-  *bytesRead=numSeptets;
+  int numBytes;
+  byte* bytes=decodeLEB128AsBytes(leb,&numBytes,bytesRead);
   assert(numBytes>0);
   if(bytes[0] < ERT_PO_START)
   {
@@ -110,97 +108,19 @@ PoReg readRegFromLEB128(byte* leb,usint* bytesRead)
   return result;
 }
 
-//return value should be freed when caller is finished with it
-byte* encodeRegAsLEB128(PoReg reg,bool signed_,usint* numBytesOut)
+//returns NULL if the number is the name of the register
+static const char* getArchRegNameFromDwarfRegNum(int num)
 {
-  switch(reg.type)
-  {
-  case ERT_BASIC:
-    return uintToLEB128(reg.u.index,numBytesOut);
-    break;
-  case ERT_CURR_TARG_NEW:
-  case ERT_CURR_TARG_OLD:
-  case ERT_NEW_SYM_VAL:
-  case ERT_OLD_SYM_VAL:
-    //this function is primarily of use for writing out non-patch
-    //DWARF information when using Katana as a general binary
-    //manipulation tool, therefore there is no need to support this
-    //information at present. Some time in the future it may become
-    //valuable
-    death("Patch-specific register types not supported in encodeRegAsLEB128 yet\n");
-    break;
-  case ERT_NONE:
-    death("Attempt to encode a NONE (i.e. unused) register to LEB128\n");
-    break;
-  default:
-    death("Unsupported register type in encodeRegAsLEB128\n");
-  }
-  return NULL;
-}
-
-char* getX86RegNameFromDwarfRegNum(int num)
-{
-  switch(num)
-  {
-  case 0:
-    return "eax";
-  case 1:
-    return "ecx";
-  case 2:
-    return "edx";
-  case 3:
-    return "ebx";
-  case 4:
-    return "esp";
-  case 5:
-    return "ebp";
-  case 6:
-    return "esi";
-  case 7:
-    return "edi";
-  case 8:
-    return "eip";
-  default:
-    fprintf(stderr,"unknown register number %i, cannot get reg name\n",num);
-    death(NULL);
-  }
-  return "error";
-}
-
-char* getX86_64RegNameFromDwarfRegNum(int num)
-{
-  switch(num)
-  {
-  case 0:
-    return "rax";
-  case 1:
-    return "rdx";
-  case 2:
-    return "rcx";
-  case 3:
-    return "rbx";
-  case 4:
-    return "rsi";
-  case 5:
-    return "rdi";
-  case 6:
-    return "rbp";
-  case 7:
-    return "rsp";
-  default:
-    return NULL;
-  }
-}
-
-char* getArchRegNameFromDwarfRegNum(int num)
-{
+  static const char* const names[]={
   #ifdef KATANA_X86_ARCH
-  return getX86RegNameFromDwarfRegNum(num);
+    "eax","ecx","edx","ebx","esp","ebp","esi","edi","eip"
   #elif defined(KATANA_X86_64_ARCH)
-  return getX86_64RegNameFromDwarfRegNum(num);
+    "rax","rdx","rcx","rbx","rsi","rdi","rbp","rsp"
   #else
   #error "Unsupported architecture"
   #endif
+  };
+  return num>=0 && num<sizeof(names)/sizeof(names[0])?names[num]:NULL;
 }
 
 //printFlags should be OR'd DwarfInstructionPrintFlag
@@ -240,7 +160,7 @@ char* strForReg(PoReg reg,int printFlags)
       }
       else
       {
-        char* regName=getArchRegNameFromDwarfRegNum(reg.u.index);
+        const char* regName=getArchRegNameFromDwarfRegNum(reg.u.index);
         if(regName)
         {
           snprintf(buf,128,"r%i/%s",reg.u.index,regName);
@@ -292,7 +212,7 @@ int resolveRegisterValue(PoReg* reg,SpecialRegsState* state,byte** result,int fl
     break;
   case ERT_EXPR:
     //todo: implement expression registers
-    death("expressions not supported yet. Poke the developer\n");
+    death("Register rules with expressions are not supported yet\n");
     break;
   case ERT_OLD_SYM_VAL:
     if(flags&ERRF_ASSIGN)
@@ -306,11 +226,11 @@ int resolveRegisterValue(PoReg* reg,SpecialRegsState* state,byte** result,int fl
     break;
   case ERT_NEW_SYM_VAL:
     //todo: implement NEW_SYM_VAL
-    death("ERT_NEW_SYM_VAL not supported yet. Poke the developer\n");
+    death("Symbol values in the new version of the target are not supported yet\n");
     break;
   case ERT_CFA:
-    //todo: implement NEW_SYM_VAL
-    death("ERT_CFA not supported yet. Poke the developer\n");
+    //todo: implement CFA
+    death("Using the CFA as a register is not supported yet\n");
     break;
   default:
     death("unknown register type\n");

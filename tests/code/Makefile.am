@@ -8,7 +8,6 @@ configtest_CFLAGS=$(COMMON_CFLAGS)
 listsort_SOURCES=listsort.c ../../src/util/list.c
 
 lebtest_SOURCES=lebtest.c ../../src/leb.c ../../src/util/util.c
-lebtest_LDADD=-lm
 
 configtest_SOURCES=configtest.c ../../src/katana_config.c ../../src/util/util.c ../../src/util/logging.c
 

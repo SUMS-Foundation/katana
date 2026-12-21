@@ -84,7 +84,6 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
     (*lsdaPointers)[i]=cfi->exceptTableAddress+buf->len;
     
     //now get on with actually building the binary data
-    addr_t lsdaStartOffset=buf->len;
     //gcc hasn't been writing lpstart (other than DW_PE_omit for the
     //encoding) so I'm guessing at proper behaviour here.
     if(lsda->lpStart!=0)
@@ -102,15 +101,7 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
     addToGrowingBuffer(buf,&lsda->ttEncoding,1);
 
 
-    //unfortunately we now run into a problem. We need to write out
-    //the TType base offset as a uleb128. LEB values vary in length,
-    //but we don't yet know what the offset is so we can't tell how
-    //long it will be. We solve this with the inefficient solution of
-    //creating a second buffer which we will copy into the first
-    //later. We also don't know how long the call site table will be
-
-    //in order to properly create parts of the call-site table,
-    //however, we need the action table. 
+    //the call site table comes first but refers to the action table
     GrowingBuffer actionBuf;
     ZERO(actionBuf);
     addr_t* actionIdxToOffset=zmalloc(sizeof(addr_t)*lsda->numActionEntries);
@@ -130,6 +121,10 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
         addSlebToGrowingBuffer(&actionBuf,action->typeFilterIndex+1);
         if(action->hasNextAction)
         {
+          if(action->nextAction >= lsda->numActionEntries)
+          {
+            death("Invalid next action, index is too high\n");
+          }
           if(actionIdxToOffset[action->nextAction] || action->nextAction==0)
           {
             //the next action is an action we've already written out. Construct a self-relative offset.
@@ -187,115 +182,56 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
     }
 
 
-    //defer writing out the type table for now so we can write out
-    //pc-relative type table stuff more easily
-    int ttEntrySize=getPointerSizeFromEHPointerEncoding(lsda->ttEncoding);
-    int ttSize=ttEntrySize*lsda->numTypeEntries;
-
-    /////////////////////////////////////
-    //ok, now we have the messy problem of calculating the offset of
-    //the end of the type table from the location at which we write
-    //the offset of the type table. This is icky because it depends on
-    //the alignment of the type table, which must be 4-byte aligned
-    //and that alignment depends on how many bytes are taken up by
-    //writing the offset. We kludgily solve this by always making sure
-    //we have extra space to move things around by a few bytes.
-    //todo: can avoid this calculation if we're not actually going to
-    //write the type table
-
-
-    usint callSiteLengthLEBNumBytes;
-    byte* callSiteLengthLEB=encodeAsLEB128((byte*)&callSiteBuf.len,sizeof(callSiteBuf.len),false,&callSiteLengthLEBNumBytes);
-
-    addr_t ttBaseOffsetGuess=1+callSiteLengthLEBNumBytes+callSiteBuf.len+actionBuf.len+ttSize;
-    usint ttBaseOffsetNumBytes;
-    byte* ttBaseOffsetLEB=encodeAsLEB128((byte*)&ttBaseOffsetGuess,sizeof(ttBaseOffsetGuess),false,&ttBaseOffsetNumBytes);
-    //see if there's some wiggle room at the bottom
-    bool foundRoom=false;
-    for(int idx=ttBaseOffsetNumBytes-1;idx>=0;idx--)
-    {
-      if(((ttBaseOffsetLEB[idx] & 0x7f)!=0x7f && idx>0) ||
-         ((ttBaseOffsetLEB[idx] & 0x70)!=0x70))
-      {
-        foundRoom=true;
-        break;
-      }
-    }
-    if(!foundRoom)
-    {
-      //add another byte to the LEB for wiggle room
-      ttBaseOffsetLEB=realloc(ttBaseOffsetLEB,ttBaseOffsetNumBytes+1);
-      ttBaseOffsetLEB[ttBaseOffsetNumBytes-1] |= 0x80;//to show that it is no
-      //longer the MSB
-      ttBaseOffsetLEB[ttBaseOffsetNumBytes]=0;
-      ttBaseOffsetNumBytes++;
-    }
-
-
-    //this is the offset from the beginning of the section to the
-    //beginning of the type table
-    addr_t offsetStartToTTTop=buf->len-lsdaStartOffset+ttBaseOffsetNumBytes
-      +1 //for call site format
-      +callSiteLengthLEBNumBytes+callSiteBuf.len
-      +actionBuf.len;
-    misalignment=(offsetStartToTTTop%4)?(4-(offsetStartToTTTop%4)):0;
-    //type table must be 4-byte aligned
-    offsetStartToTTTop+=misalignment;
-    //to get ttBase, add the length of the type table buf and subtract
-    //the number of bytes before the location we write the offset to
-    //get a self-relative offset
-    addr_t ttBaseOffset=offsetStartToTTTop+ttSize-
-      (buf->len-lsdaStartOffset)-ttBaseOffsetNumBytes;
-    usint ttBaseOffsetNumBytesNew;
-    ttBaseOffsetLEB=encodeAsLEB128((byte*)&ttBaseOffset,sizeof(ttBaseOffset),false,
-                                   &ttBaseOffsetNumBytesNew);
-    if(ttBaseOffsetNumBytesNew < ttBaseOffsetNumBytes)
-    {
-      //we added in wiggle room but didn't actually have to use
-      //it. We'll just waste a byte
-      assert(ttBaseOffsetNumBytes-ttBaseOffsetNumBytesNew==1);
-      ttBaseOffsetLEB=realloc(ttBaseOffsetLEB,ttBaseOffsetNumBytes);
-      ttBaseOffsetLEB[ttBaseOffsetNumBytes-2] |= 0x80;//to show that it is no
-      //longer the MSB
-      ttBaseOffsetLEB[ttBaseOffsetNumBytes-1]=0;
-    }
-
-    if(lsda->ttEncoding!=DW_EH_PE_omit)
-    {
-      //now we can actually write everything in
-      addToGrowingBuffer(buf,ttBaseOffsetLEB,ttBaseOffsetNumBytes);
-    }
+    //all that lies between the offset of the type table and the type table
+    GrowingBuffer tables;
+    ZERO(tables);
     byte callSiteFormat=DW_EH_PE_uleb128;
-    addToGrowingBuffer(buf,&callSiteFormat,1);
-    addToGrowingBuffer(buf,callSiteLengthLEB,callSiteLengthLEBNumBytes);
-    addToGrowingBuffer(buf,callSiteBuf.data,callSiteBuf.len);
+    addToGrowingBuffer(&tables,&callSiteFormat,1);
+    addUlebToGrowingBuffer(&tables,callSiteBuf.len);
+    addToGrowingBuffer(&tables,callSiteBuf.data,callSiteBuf.len);
+    addToGrowingBuffer(&tables,actionBuf.data,actionBuf.len);
     free(callSiteBuf.data);
-    addToGrowingBuffer(buf,actionBuf.data,actionBuf.len);
     free(actionBuf.data);
-    if(lsda->ttEncoding!=DW_EH_PE_omit)
+
+    if(lsda->ttEncoding==DW_EH_PE_omit)
     {
-      if(misalignment)
+      addToGrowingBuffer(buf,tables.data,tables.len);
+    }
+    else
+    {
+      int ttEntrySize=getPointerSizeFromEHPointerEncoding(lsda->ttEncoding);
+      //the offset goes from its own end to the end of the type table,
+      //which is aligned. So the offset depends on its own length. Take
+      //the shortest that is long enough
+      byte offset[MAX_LEB_LEN];
+      usint offsetLen=0;
+      usint neededLen;
+      int padding;
+      do
       {
-        word_t zero=0;
-        addToGrowingBuffer(buf,&zero,misalignment);
+        offsetLen++;
+        padding=-(buf->len+offsetLen+tables.len) & 3;
+        neededLen=encodeUlebAt(offset,tables.len+padding+ttEntrySize*lsda->numTypeEntries);
+      } while(neededLen>offsetLen);
+      for(;neededLen<offsetLen;neededLen++)
+      {
+        offset[neededLen-1]|=0x80;
+        offset[neededLen]=0;
       }
-      //////////////////////////////
-      //write out the type table
+      addToGrowingBuffer(buf,offset,offsetLen);
+      addToGrowingBuffer(buf,tables.data,tables.len);
+      uint32 zero=0;
+      addToGrowingBuffer(buf,&zero,padding);
+
+      //it appears empirically that the type table is written from the
+      //last entry to the first. Not really governed by any standard.
       for(int j=lsda->numTypeEntries-1;j>=0;j--)
       {
-        //it appears empirically that this is the format the type table
-        //takes. Not really governed by any standard.
-        addr_t pointerLocation=cfi->exceptTableAddress+buf->len;
-        int numBytesOut;
-        addr_t typeinfo=encodeEHPointerFromEncoding(lsda->typeTable[j],
-                                                    lsda->ttEncoding,
-                                                    pointerLocation,
-                                                    &numBytesOut);
-        assert(numBytesOut==ttEntrySize);
-        addToGrowingBuffer(buf,&typeinfo,ttEntrySize);
-      
+        addEHPointerToGrowingBuffer(buf,lsda->typeTable[j],lsda->ttEncoding,cfi->exceptTableAddress);
       }
-    } //end if(lsda->ttEncoding!=DW_EH_PE_omit)
+    }
+    free(tables.data);
+    free(actionIdxToOffset);
     //todo: do we need more alignment at the end
   }//end loop over lsdas for writing
   
@@ -553,20 +489,16 @@ ExceptTable parseExceptFrame(Elf_Scn* scn,addr_t* lsdaPointers,int numLSDAPointe
     lsda->ttEncoding=bytes[0];
     bytes++;
     offset++;
-    usint numSeptets;
     addr_t ttBase=0;
     if(lsda->ttEncoding!=DW_EH_PE_omit)
     {
-      byte* ttBaseBytes=decodeLEB128(bytes,false,&numBytesOut,&numSeptets);
-      assert(sizeof(ttBase) >= numBytesOut);
-      memcpy(&ttBase,ttBaseBytes,numBytesOut);
-      free(ttBaseBytes);
+      ttBase=leb128ToUWord(bytes,&numBytesOut);
       //remember ttBase is a self-relative offset to the end of the type
       //table. For our purposes it's helpful if it is instead relative
       //to the beginning of this section (instead of self-relative)
-      ttBase+=offset+numSeptets;
-      bytes+=numSeptets;
-      offset+=numSeptets;
+      ttBase+=offset+numBytesOut;
+      bytes+=numBytesOut;
+      offset+=numBytesOut;
     }
     byte callSiteFormat=bytes[0];
     bytes++;

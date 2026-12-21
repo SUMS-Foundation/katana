@@ -12,7 +12,7 @@
   not apply to code taken from this file.
   Project:  katana
   Date: January 2011
-  Description: Utility methods that need to be implemented in C++
+  Description: a buffer that grows as data is added to it
 */
 
 #ifndef growing_buffer_h

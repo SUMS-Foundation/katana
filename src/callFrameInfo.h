@@ -103,7 +103,7 @@ typedef enum
 
 typedef struct CIE
 {
-  RegInstruction* initialInstructions;
+  DwarfInstruction* initialInstructions;
   int numInitialInstructions;
   Dictionary* initialRules; //dictionary mapping the stringified
                             //version of a register to the rule (of
@@ -135,7 +135,7 @@ typedef struct CIE
 typedef struct FDE
 {
   CIE* cie;
-  RegInstruction* instructions;
+  DwarfInstruction* instructions;
   int numInstructions;
   int memSize;//size of memory area the FDE describes. Used when
               //fixing up pointers to know how much mem to

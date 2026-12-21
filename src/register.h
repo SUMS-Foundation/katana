@@ -78,11 +78,6 @@ typedef enum
   ERT_PO_END
 } E_REG_TYPE;
 
-static inline bool isPoRegType(byte b)
-{
-  return b>ERT_PO_START && b<ERT_PO_END;
-}
-
 typedef struct
 {
   E_REG_TYPE type;
@@ -95,9 +90,6 @@ typedef struct
 } PoReg;
 
 PoReg readRegFromLEB128(byte* leb,usint* bytesRead);
-
-//return value should be freed when caller is finished with it
-byte* encodeRegAsLEB128(PoReg reg,bool signed_,usint* numBytesOut);
 
 //printFlags should be OR'd DwarfInstructionPrintFlag
 //the returned string should be freed
@@ -156,8 +148,6 @@ typedef enum
 //some values behave differently if they're being assigned than evaluated
 //flags determines this behaviour (should be OR'd E_REG_RESOLVE_FLAGS
 int resolveRegisterValue(PoReg* reg,SpecialRegsState* state,byte** result,int flags);
-
-char* getArchRegNameFromDwarfRegNum(int num);
 
 PoRegRule* duplicatePoRegRule(PoRegRule* rule);
 

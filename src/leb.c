@@ -55,349 +55,98 @@
 
 
 
-#include "types.h"
 #include "leb.h"
-#include <math.h>
-#include "util/logging.h"
+#include "util/util.h"
 
-//encode bytes (presumably representing a number)
-//as LEB128. The returned pointer should
-//be freed when the user is finished with it
-//todo: clean this function up. It is not well-written
-byte* encodeAsLEB128(byte* bytes,int numBytes,bool signed_,usint* numBytesOut)
+usint encodeUlebAt(byte* out,word_t value)
 {
-  usint numBytesOutInternal;
-  byte* result=encodeAsLEB128NoOptimization(bytes,numBytes,signed_,&numBytesOutInternal);
-  if((!signed_))
+  usint len=0;
+  do
   {
-    //clear out zero bytes we don't need
-    while((numBytesOutInternal)>1 &&
-          ((result[(numBytesOutInternal)-1]&0x7f) == 0))
-    {
-      numBytesOutInternal-=1;
-    }
-    result[numBytesOutInternal-1]&=0x7f;//clear the MSB of the new last septet
-  }
-  else
-  {
-    byte lower7Bits=0x7f;
-    byte signExtensionBits=0x7f;
-    byte signExtension6thBit=0x40;
-    if(!(bytes[numBytes-1] & 0x80))
-    {
-      //number is positive, not negative
-      signExtension6thBit=0;
-      signExtensionBits=0;
-    }
-    byte sixthBitMask=0x40;//0b01000000
-    //now we need to chop off all the bytes we don't need
-    for(int i=numBytesOutInternal-1;i>0;i--)
-    {
-      if((result[i]&lower7Bits)==signExtensionBits &&
-         (result[i-1]&sixthBitMask)==signExtension6thBit)
-      {
-        //this byte is all sign extension bits and there's still one
-        //sign extension bit left in the last bit
-        numBytesOutInternal--;
-      }
-      else
-      {
-        break;
-      }
-    }
-    //since we may have removed bytes make sure the last one has its
-    //continuation bit cleared properly
-    result[numBytesOutInternal-1]&=lower7Bits;
-    
-  }
-  if(numBytesOut)
-  {
-    *numBytesOut=numBytesOutInternal;
-  }
-  return result;
+    out[len++]=(value&0x7f)|0x80;
+    value>>=7;
+  } while(value);
+  out[len-1]&=0x7f;
+  return len;
 }
 
-//like encodeAsLEB128 except doesn't attempt to do any optimization
-byte* encodeAsLEB128NoOptimization(byte* bytes,int numBytes,bool signed_,usint* numBytesOut)
+usint encodeSlebAt(byte* out,sword_t value)
 {
-  int numSeptets=ceil((float)numBytes*8.0/7.0);
-  byte* result=zmalloc(numSeptets);
-  int byteOffset=0;
-  int bitOffset=0;//offset into the current byte
-  for(int i=0;i<numSeptets;i++)
+  usint len=0;
+  bool signBit;
+  do
   {
-    //logprintf(ELL_INFO_V4,ELS_MISC,"byte offset is %i and bitOffset is %i\n",byteOffset,bitOffset);
-    //shift down to the bits we actually want, then shift up to
-    //the position we want them in
-    int bitsRetrieved=min(7,8-bitOffset);
-    int shift=bitOffset;
-    int mask=0;
-    for(int j=0;j<bitsRetrieved;j++)
-    {
-      mask|=1<<(bitOffset+j);
-    }
-    //logprintf(ELL_INFO_V4,ELS_MISC,"mask is %i and shift is %i\n",mask,shift);
-    byte val=(mask&bytes[byteOffset])>>shift;
-    //logprintf(ELL_INFO_V4,ELS_MISC,"bits retrieved is %i and that value is %i\n",bitsRetrieved,(int)val);
-    if(bitsRetrieved<7 && byteOffset+1<numBytes) //didn't get a full 7 bits before
-                                                 //and have room to get more
-    {
-      int bitsToGet=7-bitsRetrieved;
-      int mask=0;
-      //we always get bits first from the LSB of a byte
-      for(int j=0;j<bitsToGet;j++)
-      {
-        mask|=1<<j;
-      }
-      //logprintf(ELL_INFO_V4,ELS_MISC,"getting %i more bits. previously val was %i\n",bitsToGet,(int)val);
-      //logprintf(ELL_INFO_V4,ELS_MISC,"next byte is %i, masking it with %i\n",(int)bytes[byteOffset+1],mask);
-      //here we're putting them in the MSB of the septet
-      val|=(mask&bytes[byteOffset+1])<<(bitsRetrieved);
-    }
-    bitOffset+=7;
-    if(bitOffset>=8)
-    {
-      bitOffset-=8;
-      byteOffset++;
-    }
-    if(i+1<numSeptets)
-    {
-      val|=1<<7;//more bytes to come
-    }
-    else
-    {
-      if(signed_ && bytes[numBytes-1] & 0x80)
-      {
-        //number is signed and negative, so extend with 1's
-        int signExtendBits=7-(numBytes*8)%7;
-        signExtendBits=(7==signExtendBits)?0:signExtendBits;
-        int mask=0;
-        for(int j=0;j<signExtendBits;j++)
-        {
-          mask|=1<<(7-j-1);//-1 because the MSB has a special purpose
-        }
-        if(val&1<<6)
-        {
-          //negative number
-          val&= ~mask;
-        }
-        else
-        {
-          //positive number
-          val|=mask;
-        }
-      }
-      val&=0x7F;//end of the LEB
-    }
-    result[i]=val;
-  }
-
-  if(numBytesOut)
-  {
-    *numBytesOut=numSeptets;
-  }
-
-  #ifdef DEBUG
-  logprintf(ELL_INFO_V4,ELS_LEB,"encoded into LEB as follows:\n");
-  logprintf(ELL_INFO_V4,ELS_LEB,"bytes : {");
-  for(int i=0;i<numBytes;i++)
-  {
-    logprintf(ELL_INFO_V4,ELS_LEB,"%i%s ",(int)bytes[i],i+1<numBytes?",":"");
-  }
-  logprintf(ELL_INFO_V4,ELS_LEB,"}\n become: {");
-  for(int i=0;i<numSeptets;i++)
-  {
-    logprintf(ELL_INFO_V4,ELS_LEB,"%i(%i)%s ",(int)result[i],(int)result[i]&0x7F,i+1<numSeptets?",":"");
-  }
-  logprintf(ELL_INFO_V4,ELS_LEB,"}\n");
-  #endif
-  return result;
+    signBit=value&0x40;
+    out[len++]=(value&0x7f)|0x80;
+    value>>=7;
+  } while(value!=(signBit?-1:0));
+  out[len-1]&=0x7f;
+  return len;
 }
 
-//the returned memory should be freed
-byte* decodeLEB128(byte* bytes,bool signed_,usint* numBytesOut,usint* numSeptetsRead)
+//puts the septets together and gives their number. Bits that do not fit
+//in a word are dropped
+static word_t readSeptets(byte* bytes,usint* numSeptets)
 {
-  //do a first pass to determine the number of septets
-  int numSeptets=0;
-  while(bytes[numSeptets++]&(1<<7))
+  word_t value=0;
+  usint len=0;
+  do
+  {
+    if(len==MAX_LEB_LEN)
+    {
+      death("LEB128 number is longer than %i bytes\n",(int)MAX_LEB_LEN);
+    }
+    value|=(word_t)(bytes[len]&0x7f)<<(7*len);
+  } while(bytes[len++]&0x80);
+  *numSeptets=len;
+  return value;
+}
+
+word_t leb128ToUWord(byte* bytes,usint* numBytesRead)
+{
+  return readSeptets(bytes,numBytesRead);
+}
+
+sword_t leb128ToSWord(byte* bytes,usint* numBytesRead)
+{
+  word_t value=readSeptets(bytes,numBytesRead);
+  int numBits=7**numBytesRead;
+  if((bytes[*numBytesRead-1]&0x40) && numBits<8*sizeof(value))
+  {
+    value|=~(word_t)0<<numBits;
+  }
+  return value;
+}
+
+usint encodeBytesAsLEB128At(byte* out,byte* bytes,int numBytes)
+{
+  usint len=(numBytes*8+6)/7;
+  memset(out,0x80,len);
+  out[len-1]=0;
+  for(int bit=0;bit<numBytes*8;bit++)
+  {
+    out[bit/7]|=((bytes[bit/8]>>(bit%8))&1)<<(bit%7);
+  }
+  return len;
+}
+
+byte* decodeLEB128AsBytes(byte* leb,int* numBytes,usint* numBytesRead)
+{
+  usint len=0;
+  while(leb[len++]&0x80)
   {}
-  
-  //calculate the most possible number of bytes in the result so that
-  //we can allocate memory
-  int numBytesMax=(int)ceil(((float)numSeptets)*7.0/8.0);
-  byte* result=zmalloc(numBytesMax);
-
-  //track the index of the byte in the result array we're currently
-  //filling
-  int byteIdx=0;
-
-  //track the number of bits left to fill in the current result byte
-  int bitsLeftInByte=8;
-  for(int i=0;i<numSeptets;i++)
+  int numBits=7*len;
+  byte* bytes=zmalloc((numBits+7)/8);
+  for(int bit=0;bit<numBits;bit++)
   {
-    byte septetBits = bytes[i] & 0x7F;
-    int shift = 8-bitsLeftInByte;
-    byte val = septetBits<<shift;
-    result[byteIdx] |= val;
-    if(bitsLeftInByte == 8)
-    {
-      //then there's still one more bit in this byte
-      bitsLeftInByte=1;
-    }
-    else if(bitsLeftInByte==7)
-    {
-      //then we exactly filled the byte
-      byteIdx++;
-      bitsLeftInByte = 8;
-    }
-    else
-    {
-      //we filled up the byte but there's still more to write
-      byteIdx++;
-      //shift the other way to get the bits that were at the top of the septet
-      //8-shift is same as bitsLeftInByte, but this is clearer
-      val = septetBits>>(8-shift);
-      result[byteIdx]=val;
-      bitsLeftInByte++; //we use up 7 bits total and get 8 more from
-                        //the new byte, so +1
-    }
+    bytes[bit/8]|=((leb[bit/7]>>(bit%7))&1)<<(bit%8);
   }
-  if(signed_)
+  //a last byte that is only partly filled may be padding
+  *numBytes=numBits/8;
+  if(0==*numBytes || (numBits%8 && bytes[*numBytes]))
   {
-    //we might have to sign-extend. By default we're extended with
-    //0's. See if we need to extend with 1's.
-    if(bitsLeftInByte < 8 &&
-       result[byteIdx] & (1<<(7-bitsLeftInByte)))
-    {
-      for(int i=8-bitsLeftInByte;i<=7;i++)
-      {
-        result[byteIdx] |= (1 << i);
-      }
-    }
+    (*numBytes)++;
   }
-  else
-  {
-    if(bitsLeftInByte!=8 && result[byteIdx]==0 && byteIdx>0)
-    {
-      //unsigned so a 0 byte is meaningless.  Decrease byteIdx to our
-      //numBytes calculation will be correct note this makes
-      //bitsLeftInByte invalid, but we don't care about it any more
-      byteIdx--;
-    }
-  }
-  //now calculate the actual number of bytes
-  int numBytes = bitsLeftInByte==8 ? byteIdx : byteIdx+1;
-  if(numBytes < numBytesMax)
-  {
-    result=realloc(result,numBytes);
-    MALLOC_CHECK(result);
-  }
-  if(numSeptetsRead)
-  {
-    *numSeptetsRead=numSeptets;
-  }
-  if(numBytesOut)
-  {
-    *numBytesOut=numBytes;
-  }
-  return result;
-}
-
-byte* uintToLEB128(uint value,usint* numBytesOut)
-{
-  int bytesNeeded=1;
-  if(value & 0xFF000000)
-  {
-    //we need all four bytes
-    bytesNeeded=4;
-  }
-  else if(value & 0xFFFF0000)
-  {
-    bytesNeeded=3;
-  }
-  else if(value & 0xFFFFFF00)
-  {
-    bytesNeeded=2;
-  }
-  return encodeAsLEB128((byte*)&value,bytesNeeded,false,numBytesOut);
-}
-
-byte* intToLEB128(int value,usint* numBytesOut)
-{
-  if(value >= 0)
-  {
-    return uintToLEB128(value,numBytesOut);
-  }
-  
-  usint numBytes;
-  byte* result=encodeAsLEB128((byte*)&value,sizeof(int),true,&numBytes);
-  if(numBytesOut)
-  {
-    *numBytesOut=numBytes;
-  }
-  return result;
-}
-
-uint leb128ToUInt(byte* bytes,usint* outLEBBytesRead)
-{
-  usint resultBytes;
-  //valgrind gives this as a mem leak, but I can't figure out why,
-  //as I free the result below. . .
-  byte* result=decodeLEB128(bytes,false,&resultBytes,outLEBBytesRead);
-  //printf("result bytes is %i\n",resultBytes);
-  assert(resultBytes <= sizeof(uint));
-  uint val=0;
-  memcpy(&val,result,resultBytes);
-  free(result);
-  return val;
-}
-
-int leb128ToInt(byte* bytes,usint* outLEBBytesRead)
-{
-  usint resultBytes;
-  //valgrind gives this as a mem leak, but I can't figure out why,
-  //as I free the result below. . .
-  byte* result=decodeLEB128(bytes,true,&resultBytes,outLEBBytesRead);
-  //printf("result bytes is %i\n",resultBytes);
-  assert(resultBytes <= sizeof(int));
-  int val=0;
-  memcpy(&val,result,resultBytes);
-  if(resultBytes < sizeof(val))
-  {
-    val=sextend(val,resultBytes);
-  }
-  free(result);
-  return val;
-}
-
-word_t leb128ToUWord(byte* bytes,usint* outLEBBytesRead)
-{
-
-  usint resultBytes;
-  //valgrind gives this as a mem leak, but I can't figure out why,
-  //as I free the result below. . .
-  byte* result=decodeLEB128(bytes,false,&resultBytes,outLEBBytesRead);
-  //printf("result bytes is %i\n",resultBytes);
-  assert(resultBytes <= sizeof(word_t));
-  word_t val=0;
-  memcpy(&val,result,resultBytes);
-  free(result);
-  return val;
-}
-
-sword_t leb128ToSWord(byte* bytes,usint* outLEBBytesRead)
-{
-  usint resultBytes;
-  //valgrind gives this as a mem leak, but I can't figure out why,
-  //as I free the result below. . .
-  byte* result=decodeLEB128(bytes,true,&resultBytes,outLEBBytesRead);
-  assert(resultBytes <= sizeof(word_t));
-  sword_t val=0;
-  memcpy(&val,result,resultBytes);
-  if(resultBytes < sizeof(val))
-  {
-    val=sextend(val,resultBytes);
-  }
-  free(result);
-  return val;
+  *numBytesRead=len;
+  return bytes;
 }

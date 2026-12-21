@@ -199,6 +199,14 @@ addr_t encodeEHPointerFromEncoding(addr_t pointer,byte encoding,
   return 0;
 }
 
+void addEHPointerToGrowingBuffer(GrowingBuffer* buf,addr_t pointer,byte encoding,
+                                 addr_t bufAddress)
+{
+  int numBytes;
+  addr_t encoded=encodeEHPointerFromEncoding(pointer,encoding,bufAddress+buf->len,&numBytes);
+  addToGrowingBuffer(buf,&encoded,numBytes);
+}
+
 //decode an eh_frame pointer from the given data. The data pointer
 //must point to an area of data at least len bytes long. The pointer
 //will not necessarily occupy all of these len bytes.

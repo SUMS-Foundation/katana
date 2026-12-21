@@ -56,40 +56,87 @@
 
 #include "../../src/leb.h"
 
-int slebTests[]={0,1,-1,2,-2,4093,-4093};
-uint ulebTests[]={0,1,2,3,4,5,6,7,8,254,256,257,258,510,512,550,66000};
-
-
-void testULEB(uint val)
+typedef struct
 {
-  byte* data=uintToLEB128(val,NULL);
-  uint roundTrippedVal=leb128ToUInt(data,NULL);
-  if(roundTrippedVal!=val)
+  word_t value;
+  byte leb[4];
+  int length;
+} Example;
+
+//from the tables in the DWARF 4 standard, section 7.6
+Example ulebExamples[]={{2,{0x02},1},{127,{0x7f},1},{128,{0x80,0x01},2},
+                        {129,{0x81,0x01},2},{130,{0x82,0x01},2},{12857,{0xb9,0x64},2}};
+Example slebExamples[]={{2,{0x02},1},{-2,{0x7e},1},{127,{0xff,0x00},2},{-127,{0x81,0x7f},2},
+                        {128,{0x80,0x01},2},{-128,{0x80,0x7f},2},{129,{0x81,0x01},2},
+                        {-129,{0xff,0x7e},2}};
+//the values around every power of two are tried as well
+word_t values[]={0,1,-1,4093,-4093,66000};
+
+#define COUNT(array) (sizeof(array)/sizeof(array[0]))
+
+void check(bool ok,char* what,word_t value)
+{
+  if(!ok)
   {
-    fprintf(stderr,"Passing through ULEB %u became %u",val,roundTrippedVal);
+    fprintf(stderr,"%s failed for %zi\n",what,(sword_t)value);
     abort();
   }
 }
 
-void testSLEB(int val)
+void testRoundTrip(word_t value)
 {
-  byte* data=intToLEB128(val,NULL);
-  int roundTrippedVal=leb128ToInt(data,NULL);
-  if(roundTrippedVal!=val)
+  byte leb[MAX_LEB_LEN];
+  usint length,numBytesRead;
+  length=encodeUlebAt(leb,value);
+  check(value==leb128ToUWord(leb,&numBytesRead) && length==numBytesRead,"ULEB",value);
+  length=encodeSlebAt(leb,value);
+  check(value==(word_t)leb128ToSWord(leb,&numBytesRead) && length==numBytesRead,"SLEB",value);
+}
+
+void testBytes(int numBytes)
+{
+  byte bytes[16];
+  byte leb[32];
+  for(int i=0;i<numBytes;i++)
   {
-    fprintf(stderr,"Passing through SLEB %i became %i",val,roundTrippedVal);
-    abort();
+    bytes[i]=0xf1+i;
   }
+  usint length=encodeBytesAsLEB128At(leb,bytes,numBytes);
+  int numBytesOut;
+  usint numBytesRead;
+  byte* decoded=decodeLEB128AsBytes(leb,&numBytesOut,&numBytesRead);
+  check(numBytes==numBytesOut && length==numBytesRead && !memcmp(bytes,decoded,numBytes),
+        "Bytes",numBytes);
+  free(decoded);
 }
 
 int main(int argc,char** argv)
 {
-  for(int i=0;i<sizeof(ulebTests)/sizeof(int);i++)
+  byte leb[MAX_LEB_LEN];
+  for(int i=0;i<COUNT(ulebExamples);i++)
   {
-    testULEB(ulebTests[i]);
+    Example* e=&ulebExamples[i];
+    check(e->length==encodeUlebAt(leb,e->value) && !memcmp(leb,e->leb,e->length),"ULEB example",e->value);
   }
-  for(int i=0;i<sizeof(slebTests)/sizeof(int);i++)
+  for(int i=0;i<COUNT(slebExamples);i++)
   {
-    testSLEB(slebTests[i]);
+    Example* e=&slebExamples[i];
+    check(e->length==encodeSlebAt(leb,e->value) && !memcmp(leb,e->leb,e->length),"SLEB example",e->value);
+  }
+  for(int i=0;i<COUNT(values);i++)
+  {
+    testRoundTrip(values[i]);
+  }
+  for(int bit=0;bit<8*sizeof(word_t);bit++)
+  {
+    word_t power=(word_t)1<<bit;
+    testRoundTrip(power-1);
+    testRoundTrip(power);
+    testRoundTrip(-power);
+    testRoundTrip(-power-1);
+  }
+  for(int numBytes=1;numBytes<=16;numBytes++)
+  {
+    testBytes(numBytes);
   }
 }

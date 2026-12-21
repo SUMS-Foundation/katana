@@ -62,7 +62,6 @@ extern "C"
 #include "elfutil.h"
 #include "eh_pe.h"
   
-extern int yydwdebug;
 extern FILE *yydwin;
 extern int yydwparse();
 extern CallFrameInfo* parsedCallFrameInfo;
@@ -146,7 +145,7 @@ void DwarfscriptCommand::printCIEInfo(FILE* file,CIE* cie)
   fprintf(file,"begin INSTRUCTIONS\n");
   for(int i=0;i<cie->numInitialInstructions;i++)
   {
-    printInstruction(file,cie->initialInstructions[i],DWIPF_NO_REG_NAMES|DWIPF_DWARFSCRIPT);
+    printInstruction(file,&cie->initialInstructions[i],DWIPF_NO_REG_NAMES|DWIPF_DWARFSCRIPT);
   }
   fprintf(file,"end INSTRUCTIONS\n");
   fprintf(file,"end CIE\n");
@@ -167,7 +166,7 @@ void DwarfscriptCommand::printFDEInfo(FILE* file,ElfInfo* elf,FDE* fde)
   fprintf(file,"begin INSTRUCTIONS\n");
   for(int i=0;i<fde->numInstructions;i++)
   {
-    printInstruction(file,fde->instructions[i],DWIPF_NO_REG_NAMES|DWIPF_DWARFSCRIPT);
+    printInstruction(file,&fde->instructions[i],DWIPF_NO_REG_NAMES|DWIPF_DWARFSCRIPT);
   }
   fprintf(file,"end INSTRUCTIONS\n");
   fprintf(file,"end FDE\n");
@@ -320,7 +319,6 @@ void DwarfscriptCommand::compileDwarfscript()
     throw "Unable to compile dwarfscript";
     return;
   }
-  //yydwdebug=1;
   yydwin=infile;
   memset(parsedCallFrameInfo,0,sizeof(CallFrameInfo));
   //set up defaults

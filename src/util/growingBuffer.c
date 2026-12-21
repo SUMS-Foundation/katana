@@ -12,7 +12,7 @@
   not apply to code taken from this file.
   Project:  katana
   Date: January 2011
-  Description: Utility methods that need to be implemented in C++
+  Description: a buffer that grows as data is added to it
 */
 
 #include "growingBuffer.h"
@@ -35,17 +35,12 @@ void addToGrowingBuffer(GrowingBuffer* buf,void* data,int dataLen)
 
 void addUlebToGrowingBuffer(GrowingBuffer* buf,word_t data)
 {
-  usint numBytesOut;
-  byte* leb=encodeAsLEB128((byte*)&data,sizeof(data),false,&numBytesOut);
-  addToGrowingBuffer(buf,leb,numBytesOut);
-  free(leb);
+  byte leb[MAX_LEB_LEN];
+  addToGrowingBuffer(buf,leb,encodeUlebAt(leb,data));
 }
 
 void addSlebToGrowingBuffer(GrowingBuffer* buf,sword_t data)
 {
-  usint numBytesOut;
-  byte* leb=encodeAsLEB128((byte*)&data,sizeof(data),true,&numBytesOut);
-  addToGrowingBuffer(buf,leb,numBytesOut);
-  free(leb);
+  byte leb[MAX_LEB_LEN];
+  addToGrowingBuffer(buf,leb,encodeSlebAt(leb,data));
 }
-

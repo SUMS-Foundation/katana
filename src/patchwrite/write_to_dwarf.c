@@ -54,10 +54,12 @@
 */
 
 #include "types.h"
+#include "write_to_dwarf.h"
 #include <dwarf.h>
 #include "dwarf_instr.h"
 #include "util/logging.h"
 #include "leb.h"
+#include "util/growingBuffer.h"
 #include "dwarftypes.h"
 
 //todo: using externs is poor form, fix this
@@ -277,138 +279,102 @@ void writeVarToDwarf(Dwarf_P_Debug dbg,VarInfo* var,CompilationUnit* cu,bool new
   cu->lastDie=die;
 }
 
+//writes a register that stands for size bytes at offset in the variable
+//being patched: the type, the size and the offset, as one number
+static void addTargetRegister(GrowingBuffer* buf,E_REG_TYPE type,int size,int offset)
+{
+  struct
+  {
+    byte type;
+    int size;
+    int offset;
+  } __attribute__((__packed__)) reg={type,size,offset};
+  byte leb[sizeof(reg)*2];
+  addToGrowingBuffer(buf,leb,encodeBytesAsLEB128At(leb,(byte*)&reg,sizeof(reg)));
+}
+
+//writes an instruction that says how to get size bytes at newOffset from
+//those at oldOffset. The fixup instructions need the FDE that says how the
+//type found there has changed
+static void addTargetInstruction(GrowingBuffer* buf,byte opcode,int newSize,int newOffset,
+                                 int oldSize,int oldOffset,idx_t fdeIdx)
+{
+  addToGrowingBuffer(buf,&opcode,1);
+  addTargetRegister(buf,ERT_CURR_TARG_NEW,newSize,newOffset);
+  addTargetRegister(buf,ERT_CURR_TARG_OLD,oldSize,oldOffset);
+  if(DW_CFA_register!=opcode)
+  {
+    addUlebToGrowingBuffer(buf,fdeIdx);
+  }
+}
+
+//returns the index of the FDE that has the transformation
+static idx_t writeTransformationOfType(Dwarf_P_Debug dbg,TypeInfo* type)
+{
+  assert(type && type->transformer);
+  if(!type->transformer->onDisk)
+  {
+    writeTransformationToDwarf(dbg,type->transformer);
+  }
+  return type->transformer->fdeIdx;
+}
+
 void writeTransformationToDwarf(Dwarf_P_Debug dbg,TypeTransform* trans)
 {
   if(trans->onDisk)
   {
-    printf("transformation already on disk %i,%i\n",trans->onDisk,true);
     return;
   }
   trans->onDisk=true;
-  if(TT_CONST==trans->from->type && !trans->straightCopy)
+  TypeInfo* from=trans->from;
+  TypeInfo* to=trans->to;
+  if(TT_CONST==from->type && !trans->straightCopy)
   {
-    TypeTransform* transformer=trans->from->pointedType->transformer;
-    assert(transformer);
-    writeTransformationToDwarf(dbg,transformer);
-    trans->fdeIdx=transformer->fdeIdx;
+    trans->fdeIdx=writeTransformationOfType(dbg,from->pointedType);
     return;
   }
   Dwarf_Error err=NULL;
   Dwarf_P_Fde fde=dwarf_new_fde(dbg,&err);
-  assert(trans->to->die);
-  trans->fdeIdx=dwarf_add_frame_fde(dbg,fde,trans->to->die,cie,0,trans->to->length,0,&err);
-  DwarfInstructions instrs;
-  memset(&instrs,0,sizeof(DwarfInstructions));
+  assert(to->die);
+  trans->fdeIdx=dwarf_add_frame_fde(dbg,fde,to->die,cie,0,to->length,0,&err);
+  GrowingBuffer instrs;
+  ZERO(instrs);
   if(trans->straightCopy)
   {
-    DwarfInstruction inst;
-    inst.opcode=DW_CFA_register;
-    byte bytes[1+sizeof(int)];
-    bytes[0]=ERT_CURR_TARG_NEW;
-    assert(trans->from->length<=trans->to->length);
-    memcpy(bytes+1,&trans->to->length,sizeof(int));
-    //offset on the register is always 0, doing a complete copy of everything
-    inst.arg1Bytes=encodeAsLEB128NoOptimization(bytes,1+sizeof(int),false,&inst.arg1NumBytes);
-    bytes[0]=ERT_CURR_TARG_OLD;
-    //todo: should we just use the from length for everything, since it's the
-    //shorter of the two
-    memcpy(bytes+1,&trans->from->length,sizeof(int));
-    inst.arg2Bytes=encodeAsLEB128NoOptimization(bytes,1+sizeof(int),false,&inst.arg2NumBytes);
-    addInstruction(&instrs,&inst);
-    free(inst.arg1Bytes);
-    free(inst.arg2Bytes);
-  }
-  else if(TT_POINTER==trans->from->type)
-  {
-    //then we're going to want one instruction, a recursive fixup
-    DwarfInstruction inst;
-    logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"adding pointer fixup fde\n");
-    inst.opcode=DW_CFA_KATANA_fixups_pointer;
-    assert(trans->from->pointedType);
-    TypeTransform* transformer=trans->from->pointedType->transformer;
-    assert(transformer);
-    if(!transformer->onDisk)
+    if(from->length>to->length)
     {
-      writeTransformationToDwarf(dbg,transformer);
+      death("Cannot patch variables of type %s, which got shorter\n",from->name);
     }
-    idx_t fdeIdx=transformer->fdeIdx;
-    byte bytes[1+sizeof(int)];
-    bytes[0]=ERT_CURR_TARG_NEW;
-    int size=sizeof(addr_t);
-    memcpy(bytes+1,&size,sizeof(int));
-    //offset on the register is always 0
-    inst.arg1Bytes=encodeAsLEB128NoOptimization(bytes,1+sizeof(int),false,&inst.arg1NumBytes);
-    bytes[0]=ERT_CURR_TARG_OLD;
-    inst.arg2Bytes=encodeAsLEB128NoOptimization(bytes,1+sizeof(int),false,&inst.arg2NumBytes);
-    inst.arg3=fdeIdx;//might as well make both valid
-    inst.arg3Bytes=encodeAsLEB128NoOptimization((byte*)&fdeIdx,sizeof(int),false,&inst.arg3NumBytes);
-    addInstruction(&instrs,&inst);
-    free(inst.arg1Bytes);
-    free(inst.arg2Bytes);
-    free(inst.arg3Bytes);
+    addTargetInstruction(&instrs,DW_CFA_register,to->length,0,from->length,0,0);
   }
-  else if(TT_STRUCT==trans->from->type) //look at structure, not just straight copy
+  else if(TT_POINTER==from->type)
   {
-    for(int i=0;i<trans->from->numFields;i++)
+    logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"adding pointer fixup fde\n");
+    idx_t fdeIdx=writeTransformationOfType(dbg,from->pointedType);
+    addTargetInstruction(&instrs,DW_CFA_KATANA_fixups_pointer,
+                         sizeof(addr_t),0,sizeof(addr_t),0,fdeIdx);
+  }
+  else if(TT_STRUCT==from->type) //look at structure, not just straight copy
+  {
+    for(int i=0;i<from->numFields;i++)
     {
-      DwarfInstruction inst;
-      int off=trans->fieldOffsets[i];
-      int size=trans->from->fieldTypes[i]->length;
-      E_FIELD_TRANSFORM_TYPE transformType=trans->fieldTransformTypes[i];
-
-      if(EFTT_DELETE==transformType)
+      if(EFTT_DELETE==trans->fieldTransformTypes[i])
       {
-        logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"not addingfield to fde\n");
+        logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"not adding field %i to fde\n",i);
         continue;
       }
-      #define NUM_BYTES 1+2*sizeof(int)
-      byte bytes[NUM_BYTES];
-      bytes[0]=ERT_CURR_TARG_NEW;
-      memcpy(bytes+1,&size,sizeof(int));
-      //todo: waste of space, whole point of LEB128, could put this in one
-      //byte instead of 4 most of the time
-      logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"field offset for field %i is %i\n",i,off);
-      memcpy(bytes+1+sizeof(int),&off,sizeof(int));
-      inst.arg1Bytes=encodeAsLEB128NoOptimization(bytes,NUM_BYTES,false,&inst.arg1NumBytes);
-      bytes[0]=ERT_CURR_TARG_OLD;
-      memcpy(bytes+1+sizeof(int),&trans->from->fieldOffsets[i],sizeof(int));
-      inst.arg2Bytes=encodeAsLEB128NoOptimization(bytes,NUM_BYTES,false,&inst.arg2NumBytes);
-      if(EFTT_RECURSE==transformType)
+      TypeInfo* fieldType=from->fieldTypes[i];
+      byte opcode=DW_CFA_register;
+      idx_t fdeIdx=0;
+      if(EFTT_RECURSE==trans->fieldTransformTypes[i])
       {
-        logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"adding recurse field to fde\n");
-        TypeInfo* fieldTypeFrom=trans->from->fieldTypes[i];
-        TypeTransform* transformer=NULL;
-        if(TT_POINTER==fieldTypeFrom->type)
-        {
-          inst.opcode=DW_CFA_KATANA_fixups_pointer;
-          assert(fieldTypeFrom->pointedType);
-          transformer=fieldTypeFrom->pointedType->transformer;
-        }
-        else
-        {
-          inst.opcode=DW_CFA_KATANA_fixups;
-          transformer=fieldTypeFrom->transformer;
-        }
-        assert(transformer);
-        if(!transformer->onDisk)
-        {
-          writeTransformationToDwarf(dbg,transformer);
-        }
-        idx_t fdeIdx=transformer->fdeIdx;
-        inst.arg3=fdeIdx;//might as well make both valid
-        inst.arg3Bytes=encodeAsLEB128((byte*)&fdeIdx,sizeof(int),false,&inst.arg3NumBytes);
-        addInstruction(&instrs,&inst);
-        free(inst.arg1Bytes);
-        free(inst.arg2Bytes);
-        free(inst.arg3Bytes);
-        continue;
+        bool isPointer=TT_POINTER==fieldType->type;
+        opcode=isPointer?DW_CFA_KATANA_fixups_pointer:DW_CFA_KATANA_fixups;
+        fdeIdx=writeTransformationOfType(dbg,isPointer?fieldType->pointedType:fieldType);
       }
-      logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"adding normal field to fde\n");
-      //transforming a struct with fields that are base types, nice and easy
-      inst.opcode=DW_CFA_register;
-      addInstruction(&instrs,&inst);
-      free(inst.arg1Bytes);
-      free(inst.arg2Bytes);
+      logprintf(ELL_INFO_V3,ELS_DWARF_FRAME,"adding field %i to fde with instruction 0x%x\n",i,opcode);
+      addTargetInstruction(&instrs,opcode,fieldType->length,trans->fieldOffsets[i],
+                           fieldType->length,from->fieldOffsets[i],fdeIdx);
     }
   }
   else
@@ -416,9 +382,9 @@ void writeTransformationToDwarf(Dwarf_P_Debug dbg,TypeTransform* trans)
     death("unsupported TypeInfo type in writeTransformationToDwarf\n");
   }
 
-  if(DW_DLV_OK != dwarf_insert_fde_inst_bytes(dbg,fde,instrs.numBytes,instrs.instrs,&err))
+  if(DW_DLV_OK != dwarf_insert_fde_inst_bytes(dbg,fde,instrs.len,instrs.data,&err))
   {
     dwarfErrorHandler(err,NULL);
   }
-  free(instrs.instrs);
+  free(instrs.data);
 }

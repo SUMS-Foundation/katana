@@ -59,7 +59,6 @@
 #include "hotpatch.h"
 #include "relocation.h"
 #include "symbol.h"
-#include <math.h>
 
 addr_t addrFreeSpace;
 addr_t freeSpaceLeft;
@@ -79,10 +78,10 @@ addr_t reserveFreeSpaceInTarget(uint howMuch,addr_t where)
   {
     return addrFreeSpace;
   }
-  uint numPages=(uint)ceil((double)howMuch/(double)sysconf(_SC_PAGE_SIZE));
+  uint pageSize=sysconf(_SC_PAGE_SIZE);
+  freeSpaceLeft=(howMuch+pageSize-1)/pageSize*pageSize;
   //todo: separate out different function/structure for executable code
-  addrFreeSpace=mmapTarget(numPages*sysconf(_SC_PAGE_SIZE),PROT_READ|PROT_WRITE|PROT_EXEC,where);
-  freeSpaceLeft=numPages*sysconf(_SC_PAGE_SIZE);
+  addrFreeSpace=mmapTarget(freeSpaceLeft,PROT_READ|PROT_WRITE|PROT_EXEC,where);
   //todo: if there's a little bit of free space left,
   //we just discard it. This is wasteful
   return addrFreeSpace;
@@ -91,16 +90,8 @@ addr_t reserveFreeSpaceInTarget(uint howMuch,addr_t where)
 
 addr_t getFreeSpaceInTarget(uint howMuch)
 {
-  addr_t retval;
-  if(howMuch<=freeSpaceLeft)
-  {
-    retval=addrFreeSpace;
-  }
-  reserveFreeSpaceInTarget(howMuch,0);
-  retval=addrFreeSpace;
+  addr_t retval=reserveFreeSpaceInTarget(howMuch,0);
   freeSpaceLeft-=howMuch;
   addrFreeSpace+=howMuch;
   return retval;
-  //todo: if there's a little bit of free space left,
-  //we just discard it. This is wasteful
 }

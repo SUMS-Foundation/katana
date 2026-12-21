@@ -13,7 +13,7 @@ katana_CPPFLAGS=$(INCLUDEFLAGS) -g -Wall  $(DEFINEFLAGS)
 
 
 katana_LDFLAGS=-L ../external/
-katana_LDADD= -ldwarf -lelf -lm -lunwind  -lunwind-ptrace -l$(LIBUNWIND) -lreadline
+katana_LDADD= -ldwarf -lelf -lunwind  -lunwind-ptrace -l$(LIBUNWIND) -lreadline
 
 PATCHER_SRC=patcher/hotpatch.c patcher/target.c patcher/patchapply.c patcher/versioning.c patcher/linkmap.c patcher/safety.c patcher/pmap.c
 PATCHWRITE_SRC=patchwrite/patchwrite.c patchwrite/codediff.c patchwrite/typediff.c  patchwrite/sourcetree.c patchwrite/write_to_dwarf.c patchwrite/elfcmp.c

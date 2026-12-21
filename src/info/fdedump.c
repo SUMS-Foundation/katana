@@ -81,13 +81,11 @@ void printCIEInfo(FILE* file,CIE* cie)
   if(flags & CAF_DATA_PRESENT)
   {
     fprintf(file,"\taugmentation: \"z");
-    flags & CAF_PERSONALITY ? fprintf(file,"P"):false/*nop*/;
-    flags & CAF_FDE_LSDA ? fprintf(file,"L"):false/*nop*/;
-    flags & CAF_FDE_ENC ? fprintf(file,"R"):false/*nop*/;
-    fprintf(file,"\"\n");
+    fprintf(file,"%s%s%s%s\"\n",flags & CAF_PERSONALITY?"P":"",flags & CAF_FDE_LSDA?"L":"",
+            flags & CAF_FDE_ENC?"R":"",flags & CAF_SIGNAL_FRAME?"S":"");
     if(flags & CAF_PERSONALITY)
     {
-      fprintf(file,"Personality routine: 0x%zx\n",cie->personalityFunction);
+      fprintf(file,"\tPersonality routine: 0x%zx\n",cie->personalityFunction);
     }
     if(flags & CAF_FDE_ENC)
     {
@@ -104,13 +102,13 @@ void printCIEInfo(FILE* file,CIE* cie)
   }
   else
   {
-    fprintf(file,"\taugmentation: \"\"");
+    fprintf(file,"\taugmentation: \"\"\n");
   }
   fprintf(file,"\tInitial instructions:\n");
   for(int i=0;i<cie->numInitialInstructions;i++)
   {
     fprintf(file,"\t\t");
-    printInstruction(file,cie->initialInstructions[i],0);
+    printInstruction(file,&cie->initialInstructions[i],0);
   }
   fprintf(file,"\tInitial register rules (computed from instructions)\n");
   printRules(file,cie->initialRules,"\t\t");
@@ -125,15 +123,14 @@ void printCIEInfo(FILE* file,CIE* cie)
 void printFDEInfo(FILE* file,FDE* fde,int num,ElfInfo* elf)
 {
   CIE* cie=fde->cie;
-  fprintf(file,"--------FDE #%i (at offset 0x%x----\n",num,fde->offset);
+  fprintf(file,"--------FDE #%i (at offset 0x%x)----\n",num,fde->offset);
   if(elf && !elf->isPO)
   {
     fprintf(file,"\tfunction guess: %s\n",getFunctionNameAtPC(elf,fde->lowpc));
   }
   fprintf(file,"\tlowpc: 0x%x\n",fde->lowpc);
-  fprintf(file,"\thighpc:0x%x\n",fde->highpc);
-  int flags=flags=cie->augmentationFlags;
-  if(flags & CAF_FDE_LSDA)
+  fprintf(file,"\thighpc: 0x%x\n",fde->highpc);
+  if(cie->augmentationFlags & CAF_FDE_LSDA)
   {
     assert(fde->hasLSDAPointer);
     fprintf(file,"\tLSDA index: 0x%zx\n",fde->lsdaIdx);
@@ -142,25 +139,19 @@ void printFDEInfo(FILE* file,FDE* fde,int num,ElfInfo* elf)
   for(int i=0;i<fde->numInstructions;i++)
   {
     fprintf(file,"    ");
-    printInstruction(file,fde->instructions[i],0);
+    printInstruction(file,&fde->instructions[i],0);
   }
   fprintf(file,"    The table would be as follows\n");
   Dictionary* rulesDict=dictDuplicate(cie->initialRules,(DictDataCopy)duplicatePoRegRule);
-  //use this to keep track of which instructions we've read so far so
-  //we don't read the same ones over and over
   int numInstrsReadSoFar=0;
-
-  //todo: figure out what we're actually using highpc for.
-  //at one point I had highpc replaced by 1 in the below check but I'm
-  //not sure what the purpose of that was
+  //todo: figure out what we're actually using highpc for
   for(int i=fde->lowpc;i<fde->highpc || 0==i;i++)
   {
     int instrsRead=0;
     int stopLocation=evaluateInstructionsToRules(fde->cie,fde->instructions+numInstrsReadSoFar,fde->numInstructions,rulesDict,fde->lowpc,i,&instrsRead);
     numInstrsReadSoFar+=instrsRead;
-    if(stopLocation != i) 
-    { 
-      //dictDelete(rulesDict,NULL);
+    if(stopLocation != i)
+    {
       continue;//Don't need to print this because will be dup
     }
     fprintf(file,"    ----Register Rules at text address 0x%x------\n",i);

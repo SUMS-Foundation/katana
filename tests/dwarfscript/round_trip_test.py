@@ -153,8 +153,9 @@ def unwindData(name):
   return frames+run("readelf","-x",".gcc_except_table",name).stdout
 
 #emits the section of the file before, gives the Dwarfscript to edit,
-#compiles the result into the file after and emits that too
-def rewrite(section,edit):
+#compiles the result into the file after and emits that too. That must give
+#the same Dwarfscript, or what expected makes of it
+def rewrite(section,edit,expected=lambda dwarfscript: dwarfscript):
   def katana(script):
     with open("script.ksh","w") as f:
       f.write(script)
@@ -171,7 +172,7 @@ def rewrite(section,edit):
          'replace section $e "%s" $new[0]\n'%section+exceptTable+
          'save $e "after"\n'
          '$a = load "after"\ndwarfscript emit "%s" $a "after.dws"\n'%section)
-  if read("after.dws")!=dwarfscript:
+  if read("after.dws")!=expected(dwarfscript):
     raise Failure("before:\n%s\nafter:\n%s"%(dwarfscript,read("after.dws")))
 
 def roundTrip(assembly,section=".eh_frame"):
@@ -196,6 +197,30 @@ def shorterCallSiteTable():
   rewrite(".eh_frame",lambda dwarfscript: SECOND_CALL_SITE.sub("",dwarfscript))
   if not "typeinfo: 0x0\n" in read("after.dws"):
     raise Failure("the null type is lost:\n"+read("after.dws"))
+
+#a branch forward and one back, written with labels
+def labels():
+  link("before",function("0x10,0x03,8,0x30,0x28,1,0,0x31,0x2f,0xf8,0xff"))
+  original=[]
+  def edit(dwarfscript):
+    original.append(dwarfscript)
+    for branch,label in (("DW_OP_bra 1","DW_OP_bra forward"),("DW_OP_skip -8","forward: DW_OP_skip back"),
+                         ("DW_OP_lit0","back: DW_OP_lit0")):
+      if not branch in dwarfscript:
+        raise Failure("no %s in:\n%s"%(branch,dwarfscript))
+      dwarfscript=dwarfscript.replace(branch,label)
+    return dwarfscript
+  rewrite(".eh_frame",edit,lambda dwarfscript: original[0])
+
+#the properties of an FDE may come in any order, and the last one counts
+def fdePropertyOrder():
+  link("before",function("0"))
+  original=[]
+  def edit(dwarfscript):
+    original.append(dwarfscript)
+    location,addressRange=re.search("(initial_location: .*\n)(address_range: .*\n)",dwarfscript).groups()
+    return dwarfscript.replace(location+addressRange,addressRange+"initial_location: 0x1\n"+location)
+  rewrite(".eh_frame",edit,lambda dwarfscript: original[0])
 
 #katana must stop with the message instead of writing wrong data
 def refused(message,assembly,edit=lambda dwarfscript: dwarfscript):
@@ -224,6 +249,19 @@ def buildCases():
   cases["DW_CFA_set_loc in .eh_frame"]=(refused,"DW_CFA_set_loc is not supported",function(setLoc))
   cases["DW_CFA_offset of r64"]=(refused,"does not fit",function("0x80|6,1"),
     lambda dwarfscript: dwarfscript.replace("DW_CFA_offset r6","DW_CFA_offset r64"))
+  for name,message,written,edited in (
+      ("operand of the wrong kind","expected 'DW_CFA_offset REGISTER UNSIGNED'","r6 1","r6 -1"),
+      ("missing operand","expected 'DW_CFA_offset REGISTER UNSIGNED'","r6 1","r6"),
+      ("too many operands","expected 'DW_CFA_offset REGISTER UNSIGNED'","r6 1","r6 1 2"),
+      ("unknown instruction","unsupported instruction 'DW_CFA_offsets'","offset r6","offsets r6")):
+    cases[name]=(refused,message,function("0x80|6,1"),
+      lambda dwarfscript,written=written,edited=edited: dwarfscript.replace(written,edited))
+  cases["labels"]=(labels,)
+  cases["order of FDE properties"]=(fdePropertyOrder,)
+  cases["branch to a missing label"]=(refused,"a label it does not have",
+    function("0x10,0x03,4,0x2f,0,0,0x30"),
+    lambda dwarfscript: dwarfscript.replace("DW_OP_skip 0","DW_OP_skip nowhere"))
+  cases["DW_CFA_expression cut short"]=(refused,"cut short",function("0x10,0x03,64,0x30"))
   cases["signal frame"]=(roundTrip,function("0").replace("nop","nop\n.cfi_signal_frame"))
   cases["LSDA"]=(pointersBelowThemselves,LSDA_FUNCTION)
   if is64:
@@ -231,6 +269,10 @@ def buildCases():
   cases["shorter call site table"]=(shorterCallSiteTable,)
   cases["table too long for its place"]=(refused,"overlap in the file",LSDA_FUNCTION,
     lambda dwarfscript: SECOND_CALL_SITE.sub(lambda match: match.group()*64,dwarfscript))
+  cases["missing LSDA"]=(refused,"LSDA 1, which does not exist",LSDA_FUNCTION,
+    lambda dwarfscript: dwarfscript.replace("lsda_idx: 0x0","lsda_idx: 0x1"))
+  cases["missing action"]=(refused,"Invalid next action",LSDA_FUNCTION,
+    lambda dwarfscript: dwarfscript.replace("next: none","next: 1"))
   cases["exception specification"]=(refused,"Exception specifications",
     LSDA_FUNCTION.replace(".sleb128 71, 0",".sleb128 -1, 0"))
   return cases
