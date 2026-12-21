@@ -166,37 +166,6 @@ void freeTypeInfo(TypeInfo* t)
   free(t);
 }
 
-TypeInfo* duplicateTypeInfo(const TypeInfo* t)
-{
-  TypeInfo* result=zmalloc(sizeof(TypeInfo));
-  memcpy(result,t,sizeof(TypeInfo));
-  result->rc.refcount=0;
-  result->name=strdup(t->name);
-  result->fields=zmalloc(sizeof(char*)*t->numFields);
-  result->fieldOffsets=zmalloc(sizeof(int)*t->numFields);
-  result->fieldTypes=zmalloc(sizeof(TypeInfo*)*t->numFields);
-  for(int i=0;i<t->numFields;i++)
-  {
-    result->fields[i]=strdup(t->fields[i]);
-    result->fieldOffsets[i]=t->fieldOffsets[i];
-    result->fieldTypes[i]=t->fieldTypes[i];
-    grabRefCounted((RC*)result->fieldTypes[i]);
-  }
-  result->pointedType=t->pointedType;
-  result->depth=t->depth;
-  result->lowerBounds=zmalloc(t->depth*sizeof(int));
-  memcpy(result->lowerBounds,t->lowerBounds,t->depth*sizeof(int));
-  result->upperBounds=zmalloc(t->depth*sizeof(int));
-  memcpy(result->upperBounds,t->upperBounds,t->depth*sizeof(int));
-  return result;
-}
-
-//wrapper
-void freeTypeTransformVoid(void* t)
-{
-  freeTypeTransform((TypeTransform*)t);
-}
-
 void freeTypeTransform(TypeTransform* t)
 {
   //todo: refcount types?

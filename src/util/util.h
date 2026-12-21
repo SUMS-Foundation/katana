@@ -92,7 +92,6 @@ void death(const char* reason,...);
 #define ZERO(a) memset(&a,0,sizeof(a))
 
 
-#define GARBAGE 0xCC //204 decimal
 
 bool strEndsWith(char* str,char* suffix);
 

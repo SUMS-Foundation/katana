@@ -56,9 +56,6 @@
 #ifndef hotpatch_h
 #define hotpatch_h
 #include "types.h"
-#ifdef legacy
-addr_t getFreeSpaceForTransformation(TransformationInfo* trans,uint howMuch);
-#endif
 addr_t getFreeSpaceInTarget(uint howMuch);
 
 //mmap some contiguous space in the target, but don't

@@ -112,16 +112,8 @@ typedef struct SectionHeaderData
   word_t sh_entsize;
 } SectionHeaderData;
 
-////////////////////////////////////////
-//methods for getting pieces of raw data
-void* getTextDataAtAbs(ElfInfo* e,addr_t addr,ELF_STORAGE_TYPE type);
-word_t getTextAtAbs(ElfInfo* e,addr_t addr,ELF_STORAGE_TYPE type);
-void setTextAtAbs(ElfInfo* e,addr_t addr,word_t value,ELF_STORAGE_TYPE type);
-void setWordAtAbs(Elf_Scn* scn,addr_t addr,word_t value,ELF_STORAGE_TYPE type);
 word_t getWordAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type);
 void* getDataAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type);
-void* getTextDataAtRelOffset(ElfInfo* e,int offset);
-word_t getTextAtRelOffset(ElfInfo* e,int offset);
 
 
 ////////////////////////////////////////
@@ -129,7 +121,6 @@ word_t getTextAtRelOffset(ElfInfo* e,int offset);
 //returns NULL if the section does not exist
 Elf_Scn* getSectionByName(ElfInfo* e,char* name);
 Elf_Scn* getSectionByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers);
-Elf_Data* getDataByIdx(ElfInfo* e,idx_t idx);
 Elf_Data* getDataByERS(ElfInfo* e,E_RECOGNIZED_SECTION scn);
 
 
@@ -151,7 +142,6 @@ char* getDynString(ElfInfo* e,int idx);//get a string from the dynamic string ta
 bool hasERS(ElfInfo* e,E_RECOGNIZED_SECTION ers);
 //the returned string should be freed
 char* getFunctionNameAtPC(ElfInfo* elf,addr_t pc);
-void printSymTab(ElfInfo* e);
 
 
 #endif

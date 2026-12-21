@@ -165,46 +165,6 @@ void writeRelocationsInRange(addr_t lowpc,addr_t highpc,Elf_Scn* scn,
     //todo: don't do that
     addr_t newRelOffset=rela.r_offset-lowpc+segmentBase;
 
-    #ifdef legacy
-    addr_t oldRelOffset=rela.r_offset;
-    //now depending on the type we may have to do some additional fixups
-    switch(type)
-    {
-    case R_386_PC32:
-    case R_X86_64_PC32:
-        {
-          word_t addrAccessed=getWordAtAbs(elf_getscn(binary->e,reloc->scnIdx)
-                                           ,oldRelOffset,IN_MEM);
-          //this is a pc-relative relocation but we're changing the
-          //address of the instruction. If we're not accessing
-          //something inside the current function, then we might think
-          //we actually want the type to be absolute, not relative. The problem
-          //with that is often a PC32 relocation deals with a value at r_offset
-          //that is not an address itself but an offset from the current address
-          //and we must keep it that way, for example for relative calls
-          //therefore we try to fix things up as best we can, although
-          //in many cases we'll be dealing with something in the PLT,
-          //and it will get relocated properly for that symbol
-          //and we can ignore most of the relocation entry anyway
-          if(addrAccessed < lowpc || addrAccessed > highpc)
-          {
-            addr_t diff=newRelOffset-oldRelOffset;
-            //that doesn't look right, look into this. Why are we writing it
-            //setWordAtAbs(elf_getscn(binary->e,reloc->scnIdx),oldRelOffset,addrAccessed+diff,IN_MEM);
-          
-            //we're not just accessing something in the current function
-            //tweak the addend so that even with the new value
-            //we can access the same absolute address, which is what
-            //we really want to do. The text segment will never get
-            //relocated on linux x86 so the reasons for making this
-            //relative in the first place are gone
-            //rela.r_addend=addrAccessed-(newRelOffset+1)-sym.st_value;
-          }
-        }
-        break;
-    }
-    #endif
-
     rela.r_info=ELFXX_R_INFO(reindex,type);
     rela.r_addend=reloc->r_addend;
 
@@ -281,8 +241,6 @@ void writeVarTransforms(List* varTrans)
   for(;li;li=li->next)
   {
     VarTransformation* vt=li->value;
-    //note: no longer writing the old type as we don't use it for anything currently
-    //writeOldTypeToDwarf(vt->transform->from,vt->var->type->cu);
     writeVarToDwarf(dbg,vt->var,vt->cu,false);
     writeVarToData(vt->var);
     if(vt->transform) //will be no transformation if just changing the initializer
@@ -656,9 +614,6 @@ void writeTypeAndFuncTransformationInfo(ElfInfo* patchee,ElfInfo* patched)
 {
   DwarfInfo* diPatchee=patchee->dwarfInfo;
   DwarfInfo* diPatched=patched->dwarfInfo;
-  //  List* varTransHead=NULL;
-  //  List* varTransTail=NULL;
-  
       //todo: handle addition of variables and also handle
   //      things moving between compilation units,
   //      perhaps group global objects from all compilation units
@@ -788,9 +743,6 @@ ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinName,ch
   }
 
   //todo: find better way of reording symbols so local ones all first
-  //call this once so the necessary dwarf sections get created
-  //dwarf_transform_to_disk_form(dbg,&err);
-
   //so far there should be only local sections in symtab. Can set sh_info
   //apropriately
   ElfXX_Shdr* shdr=elfxx_getshdr(getSectionByERS(patch,ERS_SYMTAB));

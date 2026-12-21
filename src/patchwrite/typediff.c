@@ -85,18 +85,6 @@ int getIndexForField(TypeInfo* type,char* name)
   return FIELD_DELETED;
 }
 
-//this function may no longer be needed, but it works just fine
-//sets a's transformer field to a transformer
-//which just copies everything over
-void genStraightCopyTransform(TypeInfo* a,TypeInfo* b)
-{
-  assert(!a->transformer);
-  a->transformer=zmalloc(sizeof(TypeTransform));
-  a->transformer->from=a;
-  a->transformer->to=b;
-  a->transformer->straightCopy=true;
-}
-
 //return false if the two types are not
 //identical in all regards
 //if the types are not identical, store in type a

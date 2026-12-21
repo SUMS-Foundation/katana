@@ -101,12 +101,5 @@ typedef enum
 
 int logprintf(E_LOG_LEVEL lvl,E_LOG_SOURCE src,const char* fmt,...);
 
-//all messages at this level or more important than this level (see the ordering in
-//E_LOG_LEVEL definition) will be logged. Others will be dropped
-void setMasterLogLevel(E_LOG_LEVEL lvl);
-
-void enableLogSource(E_LOG_SOURCE src,E_LOG_LEVEL lvl);
-void disableLogSource(E_LOG_SOURCE src);
-
 void loggingDefaults();
 #endif

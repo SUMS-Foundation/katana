@@ -63,8 +63,6 @@ extern "C"
   //in file mode, returns 0 if the file parses and every command
   //succeeds, 1 otherwise. Interactive and pipe mode return 0.
   int doShell(char* inputFile);
-  //returns true on success
-  bool doShellCommand(char* cmdString);
 #ifdef __cplusplus
 }
 #endif

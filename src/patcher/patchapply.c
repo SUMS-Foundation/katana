@@ -87,19 +87,6 @@ addr_t patchDataAddr=0;
 int addStrtabEntryToExisting(ElfInfo* e,char* str,bool header);
 int addSymtabEntryToExisting(ElfInfo* e,ElfXX_Sym* sym);
 
-void allocateMemoryForVarRelocation(VarInfo* var)
-{
-  printf("allocating memory for relocating variabl %s\n",var->name);
-  int length=var->type->length;
-  var->newLocation=getFreeSpaceInTarget(length);
-  byte* zeros=zmalloc(length);
-  printf("zeroing out new memory at 0x%lx with length %i\n",(unsigned long)var->newLocation,length);
-  memcpyToTarget(var->newLocation,zeros,length);
-  free(zeros);
-  //todo: handle errors
-}
-
-
 void transformVarData(VarInfo* var,Map* fdeMap,ElfInfo* patch)
 {
   logprintf(ELL_INFO_V2,ELS_PATCHAPPLY,"transforming var %s\n",var->name);
@@ -208,8 +195,6 @@ void applyVariablePatch(VarInfo* var,Map* fdeMap,ElfInfo* patch)
     getSymbol(targetBin,idx,&sym);
     var->oldLocation=sym.st_value;
     //now always relocating because the contents of .data.new may matter. todo: is this correct
-    //bool relocate=sym.st_size < var->type->length;
-    //printf("need to relocated is %i as st_size is %i and new size is %i\n",relocate,(int)sym.st_size,var->type->length);
     if(!var->newLocation)
     {
       var->newLocation=var->oldLocation;//didn't need to relocate the bar
@@ -249,17 +234,10 @@ void applyVariablePatch(VarInfo* var,Map* fdeMap,ElfInfo* patch)
 void applyFunctionPatch(SubprogramInfo* func,int pid,ElfInfo* targetBin,ElfInfo* patch)
 {
   logprintf(ELL_INFO_V2,ELS_PATCHAPPLY,"patching function %s\n",func->name);
-  //int len=func->highpc-func->lowpc;
-  uint offset=func->lowpc;//-patch->textStart[IN_MEM]
-  //get the function text from the patch file
-  //void* data=getTextDataAtRelOffset(patch,func->lowpc);
-  addr_t addr=patchTextAddr+offset;
+  //the whole text of the patch is already mapped in at patchTextAddr
+  addr_t addr=patchTextAddr+func->lowpc;
   printf("patch text address is 0x%x\n",(uint)patchTextAddr);
 
-  //not doing copy any more, already did that when mapped in
-  //the whole text segment at once
-  //memcpyToTarget(addr,data,len);
-  
   //now look up the symbol in the old binary to discover where to insert
   //the trampoline jump
   int idx=getSymtabIdx(targetBin,func->name,0);
@@ -328,7 +306,6 @@ int addSymtabEntryToExisting(ElfInfo* e,ElfXX_Sym* sym)
   memcpy((char*)data->d_buf+data->d_size,sym,len);
   data->d_size=newSize;
   e->symTabCount=newSize/len;
-  //printf("symtab count is now %i\n",e->symTabCount);
   elf_flagdata(data,ELF_C_SET,ELF_F_DIRTY);
   return e->symTabCount-1;
 }
@@ -399,65 +376,11 @@ addr_t copyInEntireSection(ElfInfo* patch,char* name,char* newName)
 }
 
 
-//this is a horrible function full of hacks that I've been trying to
-//get working and have been failing it. It should be massively
-//revamped before it's any good basically it attempts to fix the
-//program header so the program can run, but doesn't do so
-//successfully
+//write out an ELF file representing the patched process, to find the
+//new symbols and addresses in. It keeps the program headers of the
+//target although sections have moved, so it cannot be run
 void writeOutPatchedBin(bool flushToDisk)
 {
-  //todo: this is all not working
-  #ifdef not_defined
-  //need this if using ELF_F_LAYOUT due to bug(?) in libelf
-  //leading to incorrect program headers if we let libelf
-  //handle the layout
-  GElf_Ehdr ehdr;
-  if(!gelf_getehdr(patchedBin->e,&ehdr))
-  {
-    death("failed to get ehdr in fixupPatchedBinSectionHeaders\n");
-  }
-  int offsetSoFar=0;
-  for(int i=1;i<ehdr.e_shnum;i++)
-  {
-    Elf_Scn* scn=elf_getscn(patchedBin->e,i);
-    assert(scn);
-    GElf_Shdr shdr;
-    if(!gelf_getshdr(scn,&shdr))
-    {
-      death("failed to get shdr in fixupPatchedBinSectionHeaders\n");
-    }
-    //hack here. Assuming we won't be modifying the first section and
-    //can get the likely offset of all the others starting from the
-    //first section (whose offset depends on the headers coming before
-    //it)
-    int alignBytes=offsetSoFar%shdr.sh_addralign;
-    if(alignBytes)
-    {
-      offsetSoFar+=shdr.sh_addralign-alignBytes;//complement it to get
-                                              //what we actually need
-                                              //to increase the offset
-                                              //by
-    }
-    printf("old offset for section %i is %i and offset so far is %u\n",i,(int)shdr.sh_offset,offsetSoFar);
-    if(1==i)
-    {
-      offsetSoFar=shdr.sh_offset;
-    }
-    else
-    {
-      //shdr.sh_offset=offsetSoFar;
-    }
-    
-    Elf_Data* data=elf_getdata(scn,NULL);
-    if(data)
-    {
-      shdr.sh_size=data->d_size;
-    }
-    offsetSoFar+=shdr.sh_size;
-    gelf_update_shdr(scn,&shdr);
-  }
-  #endif
-  
   //just mark everything as dirty, easier than keeping track on low level
   //todo: as optimization could keep track at low level
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_DIRTY);
@@ -488,41 +411,6 @@ void writeOutPatchedBin(bool flushToDisk)
       gelf_update_phdr(patchedBin->e,cnt,&phdr_mem);
     }
   }
-
-  //hackish fix for now, get this more thoroughly in the future
-  GElf_Phdr phdr;
-  gelf_getphdr(patchedBin->e,2,&phdr);
-  GElf_Shdr shdr;
-  Elf_Scn* scn=getSectionByName(patchedBin,".eh_frame");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_filesz=shdr.sh_offset+shdr.sh_size;
-  phdr.p_memsz=0x888;//horrible hack specific to what we're debugging now
-  gelf_update_phdr(patchedBin->e,2,&phdr);
-
-  gelf_getphdr(patchedBin->e,3,&phdr);
-  scn=getSectionByName(patchedBin,".ctors");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_offset=shdr.sh_offset;
-  scn=getSectionByName(patchedBin,".bss");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_filesz=shdr.sh_offset+shdr.sh_size-phdr.p_offset;
-  gelf_update_phdr(patchedBin->e,3,&phdr);
-
-  gelf_getphdr(patchedBin->e,4,&phdr);
-  scn=getSectionByName(patchedBin,".dynamic");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_offset=shdr.sh_offset;
-  phdr.p_filesz=shdr.sh_offset+shdr.sh_size-phdr.p_offset;
-  gelf_update_phdr(patchedBin->e,4,&phdr);
-
-  gelf_getphdr(patchedBin->e,7,&phdr);
-  scn=getSectionByName(patchedBin,".ctors");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_offset=shdr.sh_offset;
-  scn=getSectionByName(patchedBin,".got");
-  gelf_getshdr(scn,&shdr);
-  phdr.p_filesz=shdr.sh_offset+shdr.sh_size-phdr.p_offset;
-  gelf_update_phdr(patchedBin->e,7,&phdr);
 
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_DIRTY);
   elf_flagelf(patchedBin->e,ELF_C_SET,ELF_F_LAYOUT);

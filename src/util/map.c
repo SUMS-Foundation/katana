@@ -89,14 +89,6 @@ int intCmp(void* a,void* b)
   return ai-bi;
 }
 
-//integer comparison function
-int uintCmp(void* a,void* b)
-{
-  uint ai=*((uint*)a);
-  uint bi=*((uint*)b);
-  return ai-bi;
-}
-
 //size_t comparison function
 int size_tCmp(void* a,void* b)
 {
@@ -123,13 +115,6 @@ unsigned long size_tHash(void* sizet)
 Map* integerMapCreate(int bucketCount)
 {
   return mapCreate(bucketCount,intHash,intCmp); 
-}
-
-//! helper function for creating a map
-//! with uint (well, uint*), keys
-Map* uintMapCreate(int bucketCount)
-{
-  return mapCreate(bucketCount,intHash,uintCmp); 
 }
 
 //! helper function for creating a map
@@ -169,7 +154,6 @@ void mapDelete(Map* map,void (*deleteData)(void*),void (*deleteKey)(void*))
 bool mapExists(const Map* map,void* key)
 {
   unsigned int hash=(*(map->hashfunc))(key)%map->numBuckets;
-  //printf("check existance key %s with hash of %u\n",key,hash);
   MNODE* node=map->hash[hash];
   if(node)
   {
@@ -289,83 +273,4 @@ void* mapGet(const Map* map,void* key)
     }while((node=node->next) && hash==node->hash);
   }
   return NULL;
-}
-
-//! remove the data associated with the key
-//! If deleteData is non-NULL it is called for the data element
-//! If deleteKeys is non-NULL it is called for the stored key
-//! returns false if wasn't able to actually remove anything
-bool mapRemove(Map* map,void* key,void (*deleteData)(void*),void (*deleteKey)(void*))
-{
-  assert(map);
-  unsigned int hash=(*(map->hashfunc))(key)%map->numBuckets;
-  MNODE* node=map->hash[hash];
-  if(!node)
-  {
-    return false;
-  }
-  if(deleteData)
-  {
-    (*deleteData)(node->data);
-  }
-  if(deleteKey)
-  {
-    (*deleteKey)(node->key);
-  }
-  if(node->prev)
-  {
-    node->prev->next=node->next;
-  }
-  if(node->next)
-  {
-    node->next->prev=node->prev;
-  }
-  if(node==map->start)
-  {
-    map->start=node->next;
-  }
-  if(node==map->end)
-  {
-    map->end=node->prev;
-  }
-  free(node);
-  map->size--;
-  return true;
-}
-
-//! returns the number of elements in the map
-int mapSize(const Map* map)
-{
-  return map->size;
-}
-
-//null-terminated array of all keys in map
-//memory for has been malloced, should be freed when you're finished with it
-//don't free elements
-void** mapKeys(const Map* map)
-{
-  void** keys=malloc(sizeof(void*)*(map->size+1));
-  MNODE* node=map->start;
-  for(int i=0;node;node=node->next,i++)
-  {
-    keys[i]=node->key;
-  }
-  keys[map->size]=0;
-  return keys;
-}
-
-//! prints everything in a map, given user supplied print functions
-//! for keys and data
-void mapPrint(const Map* map,void (*pfuncKey)(void*),void (*pfuncData)(void*))
-{
-  printf("Map size: %i\nITEMS:\n",map->size);
-  MNODE* node=map->start;
-  for(;node;node=node->next)
-  {
-    printf("Key: ");
-    (*pfuncKey)(node->key);
-    printf(", hash: %u\nValue:",node->hash);
-    (*pfuncData)(node->data);
-    printf("\n");
-  }
 }

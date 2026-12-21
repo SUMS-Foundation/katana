@@ -66,18 +66,6 @@ addr_t freeSpaceLeft;
 
 
 
-int getIdxForField(TypeInfo* type,char* name)
-{
-  for(int i=0;i<type->numFields;i++)
-  {
-    if(!strcmp(name,type->fields[i]))
-    {
-      return i;
-    }
-  }
-  return FIELD_DELETED;
-}
-
 //mmap some contiguous space in the target, but don't
 //assume it's being used right now. It will be claimed
 //by later calls to getFreeSpaceInTarget

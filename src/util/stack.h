@@ -28,8 +28,6 @@ typedef struct _Stack
 
 Stack* stackCreate();
 
-void stackDelete(Stack* st,void (*deleteData)(void*));
-
 void stackPush(Stack* st,void* item);
 
 //return NULL if there is no item at the top of the stack

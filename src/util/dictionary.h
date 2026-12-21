@@ -114,12 +114,6 @@ void dictSet(Dictionary* dict,char* key,void* value,void (*deleteData)(void*));
 //! return the data associated with the key. NULL if the key does not exist in the dictionary
 void* dictGet(const Dictionary* dict,char* key);
 
-//! returns the number of elements in the dictionary
-int dictSize(const Dictionary* dict);
-
-//! prints everything in a dictionary, given a user-supplied print function to handle the data
-void dictPrint(const Dictionary* dict,void (*pfunc)(void*));
-
 //null-terminated array of all keys in dictionary
 //memory for array has been malloced, should be freed when you're finished with it
 //don't free elements
@@ -130,11 +124,6 @@ char** dictKeys(const Dictionary* dict);
 //don't free elements
 void** dictValues(const Dictionary* dict);
 
-//refcounting functions
-//both return the reference count
-//release DOES NOT FREE ANY MEMORY
-//you must call dictDelete yourself
-int dictGrab(Dictionary* dict);
 int dictRelease(Dictionary* dict);
 
 #endif

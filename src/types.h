@@ -230,7 +230,6 @@ typedef struct TypeInfo_
   ////////////////////////////////////////
 } TypeInfo;
 
-TypeInfo* duplicateTypeInfo(const TypeInfo* t);
 void freeTypeInfo(TypeInfo* t);
 
 #define FIELD_DELETED -2

@@ -233,8 +233,3 @@ char* absPath(char* path)
   }
   return result;
 }
-
-bool isAbsPath(char* path)
-{
-  return path[0]=='/';
-}

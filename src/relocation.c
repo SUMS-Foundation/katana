@@ -61,42 +61,6 @@
 #include "util/logging.h"
 #include "elfutil.h"
 
-void applyAllRelocations(ElfInfo* e,ElfInfo* oldElf)
-{
-  List* relocsHead=NULL;
-  List* relocsTail=NULL;
-  for(Elf_Scn* scn=elf_nextscn (e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
-  {
-    GElf_Shdr shdr;
-    gelf_getshdr(scn,&shdr);
-    char* name=elf_strptr(e->e,e->sectionHdrStrTblIdx,shdr.sh_name);
-    if(!strncmp("rel.",name,strlen("rel.")))
-    {
-      //this is a relocations section
-      Elf_Data* data=elf_getdata(scn,NULL);
-      for(int j=0;j<data->d_size/shdr.sh_entsize;j++)
-      {
-        GElf_Rel* rel=zmalloc(sizeof(GElf_Rel));
-        gelf_getrel(data,j,rel);
-        List* li=zmalloc(sizeof(List));
-        //todo: this is broken: wrong value type
-        li->value=rel;
-        if(relocsHead)
-        {
-          relocsTail->next=li;
-        }
-        else
-        {
-          relocsHead=li;
-        }
-        relocsTail=li;
-      }
-    }
-  }
-  applyRelocations(relocsHead,ON_DISK);
-  deleteList(relocsHead,free);
-}
-
 #if !defined(KATANA_X86_64_ARCH)
 static addr_t getPLTEntryForSymByPushIndex(ElfInfo* e,int symIdx)
 {
@@ -493,7 +457,6 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
   Elf_Scn* relScn=elf_getscn(rel->e->e,rel->scnIdx);
   GElf_Shdr shdr;
   getShdr(relScn,&shdr);
-  //printf("shdr.sh_flags %li, elf filename is %s\n",shdr.sh_flags,rel->e->fname);
   if(type==IN_MEM && !(shdr.sh_flags&SHF_ALLOC))
   {
     //nothing to do, this section isn't in memory
@@ -587,7 +550,6 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type)
 
   }
 
-  //printf("section with name %s has flags %li\n",getScnHdrString(rel->e,shdr.sh_name),shdr.sh_flags);
   if(IN_MEM & type && shdr.sh_flags & SHF_ALLOC)
   {
     logprintf(ELL_INFO_V4,ELS_RELOCATION,"Writing 0x%zx at 0x%zx\n",newAddrAccessed,addrToBeRelocated);

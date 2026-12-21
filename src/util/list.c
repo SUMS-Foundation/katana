@@ -254,17 +254,6 @@ void listAppend(List** head,List** tail,List* li)
   *tail=li;
 }
 
-void listPush(List** head,List** tail,List* li)
-{
-  assert(head);
-  li->next=*head;
-  if(NULL==*head && tail)
-  {
-    *tail=li;
-  }
-  *head=li;
-}
-
 void dlistPush(DList** head,DList** tail,DList* li)
 {
   assert(head);

@@ -402,11 +402,3 @@ PoRegRule* duplicatePoRegRule(PoRegRule* rule)
   memcpy(new,rule,sizeof(PoRegRule));
   return new;
 }
-
-PoReg* duplicatePoReg(PoReg* old)
-{
-  PoReg* new=malloc(sizeof(PoReg));
-  MALLOC_CHECK(new);
-  memcpy(new,old,sizeof(PoReg));
-  return new;
-}

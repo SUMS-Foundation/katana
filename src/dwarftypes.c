@@ -256,7 +256,6 @@ char* readAttributeAsString(Dwarf_Attribute attr)
     dwarf_formstring(attr,&data,&err);
     result=strdup(data);
     //todo: don't have dbg accessible here, mem leak
-    //dwarf_dealloc(dbg,DW_DLA_STRING,data,&err);
     break;
   default:
     fprintf(stderr,"readAttributeAsString cannot handle form type 0x%x yet\n",form);
@@ -507,7 +506,6 @@ Dwarf_Die getDieFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   if(form==DW_FORM_ref_addr)
   {
     dwarf_global_formref(attr,&offsetOfType,&err);
-    //logprintf(ELL_INFO_V4,ELS_MISC,"global offset is %i\n",(int)offsetOfType);
     dwarf_offdie(dbg,offsetOfType,&result,&err);
     if(DW_DLV_ERROR==res)
     {
@@ -516,16 +514,12 @@ Dwarf_Die getDieFromATType(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   }
   else
   {
-    //logprintf(ELL_INFO_V4,ELS_MISC,"form is %x\n",form);
     dwarf_formref(attr,&offsetOfType,&err);
-    //logprintf(ELL_INFO_V4,ELS_MISC,"cu-relative offset is %i\n",(int)offsetOfType);
     Dwarf_Off offsetOfCu;
     Dwarf_Off off1,off2;
-    //dwarf_CU_dieoffset_given_die(die,&offsetOfCu,&err);//doesn't work for some reason
     dwarf_dieoffset(die,&off1,&err);
     dwarf_die_CU_offset(die,&off2,&err);
     offsetOfCu=off1-off2;
-    //logprintf(ELL_INFO_V4,ELS_MISC,"offset of cu is %i\n",(int)offsetOfCu);
     int res=dwarf_offdie(dbg,offsetOfCu+offsetOfType,&result,&err);
     if(DW_DLV_ERROR==res)
     {
@@ -1516,18 +1510,7 @@ void walkDieTree(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,bool siblings
 {
   //code inspired by David Anderson's simplereader.c
   //distributed with libdwarf
-  char* name=NULL;
   Dwarf_Error err=0;
-  dwarf_diename(die,&name,&err);
-  if(name)
-  {
-    //printf("found die with name %s\n",name);
-  }
-  else
-  {
-    //printf("found die with no name\n");
-  }
-  dwarf_dealloc(dbg,name,DW_DLA_STRING);
   bool parseChildren=true;
   void* data=parseDie(dbg,die,&cu,&parseChildren,elf);
   Dwarf_Die childOrSibling;
@@ -1540,7 +1523,6 @@ void walkDieTree(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,bool siblings
       //if result was error our callback will have been called
       //if however there simply is no child it won't be an error
       //but the return value won't be ok
-      //printf("walking child\n");
       walkDieTree(dbg,childOrSibling,cu,true,elf);
       dwarf_dealloc(dbg,childOrSibling,DW_DLA_DIE);
     }
@@ -1557,11 +1539,8 @@ void walkDieTree(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu,bool siblings
   }
   if(res==DW_DLV_NO_ENTRY)
   {
-    //no sibling
-    //printf("no sibling\n");
     return;
   }
-  //printf("walking sibling\n");
   walkDieTree(dbg,childOrSibling,cu,true,elf);
   dwarf_dealloc(dbg,childOrSibling,DW_DLA_DIE);
 

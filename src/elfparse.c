@@ -134,8 +134,6 @@ void endELF(ElfInfo* e)
   }
   free(e->callFrameInfo.fdes);
   elf_end(e->e);
-  //I think elf_end must call close on the file descriptor
-  //close(e->fd);
   free(e->fname);
   free(e);
 }
@@ -227,8 +225,6 @@ bool writeOutElf(ElfInfo* e,char* outfname,bool keepLayout)
   if(newE)
   {
     elf_end(newE->e);
-    //elf_end seems to close the file descriptor
-    //close(newE->fd);
     free(newE);
     return true;
   }
@@ -259,8 +255,6 @@ void findELFSections(ElfInfo* e)
     else if(!strcmp(".strtab",name))
     {
       e->sectionIndices[ERS_STRTAB]=elf_ndxscn(scn);
-      //todo: use this or get sh_link value from .symtab section
-      // strTblIdx=elf_ndxscn(scn);
     }
     else if(!strcmp(".rel.text",name))
     {
@@ -272,8 +266,6 @@ void findELFSections(ElfInfo* e)
       e->sectionIndices[ERS_DATA]=elf_ndxscn(scn);
       e->dataStart[IN_MEM]=shdr.sh_addr;
       e->dataStart[ON_DISK]=shdr.sh_offset;
-      //printf("data size is 0x%x at offset 0x%x\n",dataData->d_size,(uint)dataData->d_off);
-      //printf("data section starts at address 0x%x\n",dataStart);
 
       //assuming that if we have a .data section at all, then
       //using small code model. If using only large code model,

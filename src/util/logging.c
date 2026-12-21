@@ -58,13 +58,12 @@
 #include <stdbool.h>
 #include <assert.h>
 
-E_LOG_LEVEL lvlEnabled=ELL_INFO_V4;
 E_LOG_LEVEL sourceEnables[ELS_CNT];
 
 int logprintf(E_LOG_LEVEL lvl,E_LOG_SOURCE src,const char* fmt,...)
 {
 
-  if(lvl > sourceEnables[src] || lvl>lvlEnabled)
+  if(lvl > sourceEnables[src])
   {
     return 0;
   }
@@ -96,27 +95,8 @@ int logprintf(E_LOG_LEVEL lvl,E_LOG_SOURCE src,const char* fmt,...)
   return retval;
 }
 
-//all messages at this level or more important than this level (see the ordering in
-//E_LOG_LEVEL definition) will be logged. Others will be dropped
-void setMasterLogLevel(E_LOG_LEVEL lvl)
-{
-  lvlEnabled=lvl;
-}
-
-void enableLogSource(E_LOG_SOURCE src,E_LOG_LEVEL lvl)
-{
-  assert(0<=src && src<ELS_CNT);
-  sourceEnables[src]=lvl;
-}
-
-void disableLogSource(E_LOG_SOURCE src)
-{
-  enableLogSource(src,ELL_DISABLE);
-}
-
 void loggingDefaults()
 {
-  lvlEnabled=ELL_INFO_V4;
   sourceEnables[ELS_MISC]=ELL_WARN;
   sourceEnables[ELS_CODEDIFF]=ELL_WARN;
   sourceEnables[ELS_TYPEDIFF]=ELL_WARN;

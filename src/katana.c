@@ -71,7 +71,6 @@
 #include "patchwrite/patchwrite.h"
 ElfInfo* oldBinElfInfo=NULL;
 #ifdef DEBUG
-#include "katana-prelim.h"
 #endif
 #include <sys/stat.h>
 #include "patcher/patchapply.h"

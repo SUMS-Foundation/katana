@@ -403,12 +403,10 @@ word_t readActionTable(LSDA* lsda,byte* bytes,word_t offset)
       }
       if(!foundAction)
       {
-        //printf("action offset is 0x%zx\n",actionOffset);
         usint numBytesOut;
         sword_t typeIdx=leb128ToSWord(bytes+actionOffset,&numBytesOut);
         usint numBytesOut2;
         sword_t nextRecordPtr=leb128ToSWord(bytes+actionOffset+numBytesOut,&numBytesOut2);
-        //printf("nextRecordPtr is %i\n",(int)nextRecordPtr);
         if(nextRecordPtr != 0)
         {
           //add numBytesOut to make it relative to the start of the action record
@@ -486,14 +484,10 @@ word_t readTypeTable(LSDA* lsda,byte* bytes,word_t offset,addr_t ttBase,
     int ttEntrySize=getPointerSizeFromEHPointerEncoding(lsda->ttEncoding);
 
     idx_t ttIdx=0;
-    //printf("ttBase is 0x%zx\n",ttBase);
-    //printf("ttEntrySize is 0x%x\n",ttEntrySize);
-    //printf("offset is 0x%zx\n",offset);
     for(sword_t ttOffset=ttBase-ttEntrySize-offset;
         ttOffset >= 0;
         ttOffset-=ttEntrySize,ttIdx++)
     {
-      //printf("ttOffset is 0x%zx\n",ttOffset);
       lsda->numTypeEntries++;
       lsda->typeTable=realloc(lsda->typeTable,sizeof(word_t)*lsda->numTypeEntries);
       usint numBytesOut;

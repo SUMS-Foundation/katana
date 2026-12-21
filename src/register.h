@@ -94,9 +94,6 @@ typedef struct
   } u;
 } PoReg;
 
-PoReg* copyPoReg(PoReg* old);
-
-
 PoReg readRegFromLEB128(byte* leb,usint* bytesRead);
 
 //return value should be freed when caller is finished with it
@@ -164,5 +161,4 @@ char* getArchRegNameFromDwarfRegNum(int num);
 
 PoRegRule* duplicatePoRegRule(PoRegRule* rule);
 
-PoReg* duplicatePoReg(PoReg* old);
 #endif

@@ -110,35 +110,16 @@ static void getPatchedProcDir(char* buf,size_t len,int pid)
 
 ElfInfo* getElfRepresentingProc(int pid)
 {
-  ElfInfo* result=NULL;
+  //todo: when multiple versions of patches are supported, use the newest
+  //one in the patched directory instead
+  char execPath[128];
+  snprintf(execPath,128,"/proc/%i/exe",pid);
   struct stat s;
-  char previousPatchesDir[PATH_MAX];
-  getPatchedProcDir(previousPatchesDir,sizeof(previousPatchesDir),pid);
-  //todo: enable this when actually supporting multiple versions
-  //of patches
-  if(0==stat(previousPatchesDir,&s) && false)
+  if(0!=stat(execPath,&s))
   {
-    //this directory exists, there are previous patches
-    struct dirent** dirEntries;
-    int numEntries=scandir(previousPatchesDir,&dirEntries,NULL,versionsort);
-    //we only care about the newest version, i.e the highest version number
-    char* vname=strdup(dirEntries[numEntries-1]->d_name);
-    free(dirEntries);
-    char buf[256];
-    snprintf(buf,256,"%s/%s/exe",previousPatchesDir,vname);
-    result=openELFFile(buf);
+    logprintf(ELL_ERR,ELS_VERSION,"%s does not exist or permission is denied. Is this a GNU/Linux system or other unix system with a Plan-9 style /proc filesystem? If it is, then the process may have exited",execPath);
   }
-  else
-  {
-    char execPath[128];
-    snprintf(execPath,128,"/proc/%i/exe",pid);
-    struct stat s;
-    if(0!=stat(execPath,&s))
-    {
-      logprintf(ELL_ERR,ELS_VERSION,"%s does not exist or permission is denied. Is this a GNU/Linux system or other unix system with a Plan-9 style /proc filesystem? If it is, then the process may have exited",execPath);
-    }
-    result=openELFFile(execPath);
-  }
+  ElfInfo* result=openELFFile(execPath);
   //todo: handle the case where the written elf file
   //is corrupted. Try to detect that
   findELFSections(result);

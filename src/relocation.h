@@ -70,16 +70,6 @@ typedef struct
   int scnIdx;//which section this relocation applies to in e
 } RelocInfo;
 
-//todo: I don't think this struct is currently used
-//for anything --james
-typedef struct
-{
-  ElfInfo* oldElf;
-  ElfInfo* newElf;
-  int oldSymIdx;
-  int newSymIdx;
-} SymMoveInfo;
-
 //List should be freed when you're finished with it
 //list value type is RelocInfo
 List* getRelocationItemsFor(ElfInfo* e,int symIdx);
@@ -104,17 +94,9 @@ void applyRelocation(RelocInfo* rel,ELF_STORAGE_TYPE type);
 void applyRelocations(List* relocs,ELF_STORAGE_TYPE type);
 
 
-//apply all relocations in an executable
-//oldElf is used for reference, what things that
-//need relocating were originally located against
-void applyAllRelocations(ElfInfo* e,ElfInfo* oldElf);
-
 //compute an addend for when we have REL instead of RELA
 //scnIdx is section relocation is relative to
 addr_t computeAddend(ElfInfo* e,byte type,idx_t symIdx,addr_t r_offset,idx_t scnIdx);
-
-//if the reloc has an addend, return it, otherwise compute it
-addr_t getAddendForReloc(RelocInfo* reloc);
 
 //todo: does this belong in this module?
 addr_t getPLTEntryForSym(ElfInfo* e,int symIdx);

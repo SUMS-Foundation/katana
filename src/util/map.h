@@ -101,10 +101,6 @@ Map* mapCreate(int bucketCnt,unsigned long (*hashfunc)(void*),int (*cmpfunc)(voi
 Map* integerMapCreate(int bucketCount);
 
 //! helper function for creating a map
-//! with uint (well, uint*), keys
-Map* uintMapCreate(int bucketCount);
-
-//! helper function for creating a map
 //! with size_t (well, size_t*), keys
 Map* size_tMapCreate(int bucketCount);
 
@@ -130,21 +126,4 @@ void mapSet(Map* map,void* key,void* value,void (*deleteData)(void*),void (*dele
 //! return the data associated with the key. NULL if the key does not exist in the map
 void* mapGet(const Map* map,void* key);
 
-//! remove the data associated with the key
-//! If deleteData is non-NULL it is called for the data element
-//! If deleteKeys is non-NULL it is called for the stored key
-//! returns false if wasn't able to actually remove anything
-bool mapRemove(Map* map,void* key,void (*deleteData)(void*),void (*deleteKeys)(void*));
-
-//! returns the number of elements in the map
-int mapSize(const Map* map);
-
-//null-terminated array of all keys in map
-//memory for has been malloced, should be freed when you're finished with it
-//don't free elements
-void** mapKeys(const Map* map);
-
-//! prints everything in a map, given user supplied print functions
-//! for keys and data
-void mapPrint(const Map* map,void (*pfuncKey)(void*),void (*pfuncData)(void*));
 #endif

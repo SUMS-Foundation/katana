@@ -234,7 +234,6 @@ idx_t findSymbol(ElfInfo* e,GElf_Sym* sym,ElfInfo* ref,int flags)
 
         }
         
-        //printf("old refers to section name %s and new refers to section name %s\n",scnNameRef,scnNameNew);
         if((scnNameRef && !scnNameNew) || (!scnNameNew && scnNameNew) ||
            (scnNameRef && scnNameNew && strcmp(scnNameRef,scnNameNew)))
         {
@@ -334,47 +333,8 @@ int reindexSymbol(ElfInfo* old,ElfInfo* new,int oldIdx,int flags)
 int getSymtabIdx(ElfInfo* e,char* symbolName,int flags)
 {
   //todo: need to consider endianness?
-  //assert(e->hashTableData);
   assert(e->strTblIdx>0);
   
-  //Hash table only contains dynamic symbols, don't use it here
-  /*
-  int nbucket, nchain;
-  memcpy(&nbucket,hashTableData->d_buf,sizeof(ElfXX_Word));
-  memcpy(&nchain,hashTableData->d_buf+sizeof(ElfXX_Word),sizeof(ElfXX_Word));
-  logprintf(ELL_INFO_V4,ELS_MISC,"there are %i buckets, %i chain entries, and total size of %i\n",nbucket,nchain,hashTableData->d_size);
-
-
-  unsigned long int hash=elf_hash(symbolName)%nbucket;
-  logprintf(ELL_INFO_V4,ELS_MISC,"hash is %lu\n",hash);
-  //get the index from the bucket
-  int idx;
-  memcpy(&idx,hashTableData->d_buf+sizeof(ElfXX_Word)*(2+hash),sizeof(ElfXX_Word));
-  int nextIdx=idx;
-  char* symname="";
-  while(strcmp(symname,symbolName))
-  {
-    idx=nextIdx;
-    logprintf(ELL_INFO_V4,ELS_MISC,"idx is %i\n",idx);
-    if(STN_UNDEF==idx)
-    {
-      fprintf(stderr,"Symbol '%s' not defined\n",symbolName);
-      return STN_UNDEF;
-    }
-    GElf_Sym sym;
-    
-    if(!gelf_getsym(symTabData,idx,&sym))
-    {
-      fprintf(stderr,"Error getting symbol with idx %i from symbol table. Error is: %s\n",idx,elf_errmsg(-1));
-      
-    }
-    symname=elf_strptr(e,strTblIdx,sym.st_name);
-    //update index for the next go-around if need be from the chain table
-    memcpy(&nextIdx,hashTableData->d_buf+sizeof(ElfXX_Word)*(2+nbucket+idx),sizeof(ElfXX_Word));
-  }
-  return idx;
-  */
-
   Elf_Data* symTabData=NULL;
   char* (*getstrfunc)(ElfInfo*,int)=NULL;
   if(flags & ESFF_NEW_DYNAMIC)

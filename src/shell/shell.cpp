@@ -153,21 +153,6 @@ bool doCommandList(CommandList* list)
   return true;
 }
 
-bool doShellCommand(char* cmdString)
-{
-  yy_scan_string(cmdString);
-  bool parseSuccess = (0==yyparse());
-  if(!parseSuccess)
-  {
-    logprintf(ELL_WARN,ELS_SHELL,"Unable to execute shell command\n");
-    return false;
-  }
-  assert(rootParseNode.type==PNT_LIST);
-  CommandList* list=rootParseNode.u.listItem;
-  doCommandList(list);
-  return true;
-}
-
 //read commands from stdin, interactively or from a pipe
 static void doInteractiveShell()
 {

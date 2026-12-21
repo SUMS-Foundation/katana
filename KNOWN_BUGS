@@ -8,6 +8,9 @@ Known bugs and limitations in Katana
   on x86-64 and 10 on i386, ends before the next symbol. Katana refuses
   shorter functions.
 
+* The copy of the patched program that katana -p writes to
+  /tmp/katana-USER/patched/PID/ is for reading, it cannot be run.
+
 * katana -g does not support new object files, structs with an array
   member or object files built by clang. It stops with an error.
 

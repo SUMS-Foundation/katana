@@ -99,14 +99,6 @@ void startPtrace(int pid_)
     fprintf(stderr,"ptrace failed to attach to process with errno %d\n", errno);
     death(NULL);
   }
-  //kill(pid,SIGSTOP);
-  /*if(ptrace(PTRACE_CONT,pid,NULL,SIGSTOP)<0)
-  {
-    //just make sure the process is running
-    perror("failed to continue process\n");
-    death(NULL);
-    }*/
-
   //this line included on recommendation of phrack
   //http://phrack.org/issues.html?issue=59&id=8#article
   //I'm not entirely positive why
@@ -122,14 +114,6 @@ void continuePtrace()
     perror("ptrace cont failed");
     exit(-1);
   }
-  //this while loop idea courtesy of Phrack at
-  // http://phrack.org/issues.html?issue=59&id=8#article
-  //seems to cause issues with mmapTarget though, so
-  //we won't use it for now
-  //todo: figure out its purpose and if it's necessary
-  //int s;
-	//while (!WIFSTOPPED(s)) waitpid(pid , &s , WNOHANG);
-
 }
 
 void endPtrace(bool stopProcess)
@@ -407,8 +391,6 @@ addr_t mallocTarget(word_t len)
   //a function call. Need to look into this and check if it is. If it isn't just adjust %rsp
   //a little bit, as long as we remember to adjust it back later
 
-  //printf("stack pointer is 0x%zx (128-bit alignment is %zu)\n",REG_SP(newRegs),REG_SP(newRegs) % 16);
-
   setTargetRegs(&newRegs);
   
   
@@ -421,7 +403,6 @@ addr_t mallocTarget(word_t len)
   {
     death("malloc in target of size %i failed\n",len);
   }
-  //printf("now at eip 0x%x\n",newRegs.eip);
   //restore the old code
   memcpyToTarget(modifyTextLocation,oldText,CODE_LEN);
   //restore the old registers
@@ -465,7 +446,6 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   REG_SP(newRegs)-=sizeof(int);
   byte code4Bytes[4];
   memcpy(&code4Bytes,code,4);
-  //printf("inserting code at eip 0x%x\n",newRegs.eip);
   byte oldText[4];
   memcpyFromTarget(oldText,REG_IP(newRegs),4);
   memcpyToTarget(REG_IP(newRegs),code4Bytes,4);
@@ -517,7 +497,6 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   wait(NULL);
   getTargetRegs(&newRegs);//get the return value from the syscall
   word_t retval=REG_AX(newRegs);
-  //printf("now at eip 0x%x\n",REG_IP(newRegs));
   #ifndef OLD_MMAP_TARGET
   //restore the old code
   memcpyToTarget(REG_IP(oldRegs),oldText,4);

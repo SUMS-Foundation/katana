@@ -74,24 +74,6 @@ void* getDataAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
   return data->d_buf+offset;
 }
 
-void* getTextDataAtAbs(ElfInfo* e,addr_t addr,ELF_STORAGE_TYPE type)
-{
-  Elf_Data* textData=getDataByERS(e,ERS_TEXT);
-  uint offset=addr-e->textStart[type];
-  assert(textData->d_size >= offset);
-  return textData->d_buf+offset;
-  //todo: merge this func with getDataAtAbs?
-}
-
-word_t getTextAtAbs(ElfInfo* e,addr_t addr,ELF_STORAGE_TYPE type)
-{
-  Elf_Data* textData=getDataByERS(e,ERS_TEXT);
-  uint offset=addr-e->textStart[type];
-  assert(textData->d_size >= offset);
-  return *((word_t*)(textData->d_buf+offset));
-  //todo: merge this func with getWordAtAbs?
-}
-
 word_t getWordAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
 {
   assert(scn);
@@ -105,63 +87,6 @@ word_t getWordAtAbs(Elf_Scn* scn,addr_t addr,ELF_STORAGE_TYPE type)
   assert(data->d_size >= offset);//todo: shouldn't it actually be offset plus size of word?
                                  //doing that was causing oddness though
   return *((word_t*)(data->d_buf+offset));
-}
-
-void setTextAtAbs(ElfInfo* e,addr_t addr,word_t value,ELF_STORAGE_TYPE type)
-{
-  Elf_Data* textData=getDataByERS(e,ERS_TEXT);
-  uint offset=addr-e->textStart[type];
-  assert(textData->d_size >= offset);
-  memcpy(textData->d_buf+offset,&value,sizeof(word_t));
-}
-
-void setWordAtAbs(Elf_Scn* scn,addr_t addr,word_t value,ELF_STORAGE_TYPE type)
-{
-  assert(scn);
-  Elf_Data* data=elf_getdata(scn,NULL);
-  GElf_Shdr shdr;
-  if(!gelf_getshdr(scn,&shdr))
-  {
-    death("cannot get shdr for scn\n");
-  }
-  uint offset=addr-(IN_MEM==type?shdr.sh_addr:shdr.sh_offset);
-  assert(data->d_size >= offset+sizeof(word_t));
-  memcpy(data->d_buf+offset,&value,sizeof(word_t));
-}
-
-void* getTextDataAtRelOffset(ElfInfo* e,int offset)
-{
-  Elf_Data* textData=getDataByERS(e,ERS_TEXT);
-  return textData->d_buf+offset;
-}
-
-word_t getTextAtRelOffset(ElfInfo* e,int offset)
-{
-  Elf_Data* textData=getDataByERS(e,ERS_TEXT);
-  return *((word_t*)(textData->d_buf+offset));
-}
-
-
-
-void printSymTab(ElfInfo* e)
-{
-  logprintf(ELL_INFO_V4,ELS_MISC,"symbol table:\n");
-  /* print the symbol names */
-  for (int i = 0; i < e->symTabCount; ++i)
-  {
-    GElf_Sym sym;
-    Elf_Data* symTabData=getDataByERS(e,ERS_SYMTAB);
-    gelf_getsym(symTabData, i, &sym);
-    logprintf(ELL_INFO_V4,ELS_MISC,"%i. %s\n", i,elf_strptr(e->e, e->strTblIdx, sym.st_name));
-  }
-
-}
-
-Elf_Data* getDataByIdx(ElfInfo* e,idx_t idx)
-{
-  Elf_Scn* scn=elf_getscn(e->e,idx);
-  assert(scn);
-  return elf_getdata(scn,NULL);
 }
 
 Elf_Data* getDataByERS(ElfInfo* e,E_RECOGNIZED_SECTION ers)

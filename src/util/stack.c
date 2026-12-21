@@ -28,18 +28,6 @@ Stack* stackCreate()
 
 }
 
-void stackDelete(Stack* st,void (*deleteData)(void*))
-{
-  if(deleteData)
-  {
-    for(SNode* node=st->top;node;node=node->next)
-    {
-      (*deleteData)(node->data);
-    }
-  }
-  free(st);
-}
-
 void stackPush(Stack* st,void* item)
 {
   SNode* node=zmalloc(sizeof(SNode));

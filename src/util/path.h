@@ -67,5 +67,4 @@ char* getDirectoryOfPath(char* path);
 
 //The returned string should be freed
 char* absPath(char* path);
-bool isAbsPath(char* path);
 #endif

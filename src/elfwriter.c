@@ -461,32 +461,6 @@ void finalizeModifiedElf(ElfInfo* e)
 
 
 
-/*
-  //The code commented out below was in the removed function
-  //endPatchElf but commented out at the time that function was
-  //removed. I haven't yet thought about whether this snippet of code
-  //will ever be useful
-  
-  //all symbols created so far that were relative to sections
-  //assumed that their sections started at location 0. This obviously
-  //can't be true of all sections. We now relocate the symbols appropriately
-  int numEntries=symtab_data->d_size/sizeof(ElfXX_Sym);
-  for(int i=1;i<numEntries;i++)
-  {
-    ElfXX_Sym* sym=symtab_data->d_buf+i*sizeof(ElfXX_Sym);
-    if(sym->st_shndx!=SHN_UNDEF && sym->st_shndx!=SHN_ABS && sym->st_shndx!=SHN_COMMON)
-    {
-      //symbol needs rebasing
-      Elf_Scn* scn=elf_getscn(outelf,sym->st_shndx);
-      assert(scn);
-      GElf_Shdr shdr;
-      if(!gelf_getshdr(scn,&shdr))
-      {death("gelf_getshdr failed\n");}
-      sym->st_value+=shdr.sh_addr;
-    }
-    }*/
-
-
 int reindexSectionForPatch(ElfInfo* e,int scnIdx,ElfInfo* patch)
 {
   char* scnName=getSectionNameFromIdx(e,scnIdx);
@@ -552,7 +526,6 @@ int dwarfWriteSectionCallback(const char* name,int size,Dwarf_Unsigned type,
       {
         ElfXX_Sym* sym=(ElfXX_Sym*)(symtab_data->d_buf+i*sizeof(ElfXX_Sym));
         int idx=elf_ndxscn(scn);
-        //printf("we're on section with index %i and symbol for index %i\n",idx,sym->st_shndx);
         if(STT_SECTION==ELFXX_ST_TYPE(sym->st_info) && idx==sym->st_shndx)
         {
           *sectNameIdx=i;
@@ -574,7 +547,6 @@ int dwarfWriteSectionCallback(const char* name,int size,Dwarf_Unsigned type,
   shdr->sh_flags=flags;
   shdr->sh_size=size;
   shdr->sh_entsize=1; //todo: find some way to actually set this intelligently
-  //printf("creating new dwarf section %s with name at %d and size %zd\n",name,shdr->sh_name,shdr->sh_size);
   shdr->sh_link=link;
   if(0==link && SHT_REL==type)
   {

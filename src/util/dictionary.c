@@ -156,7 +156,6 @@ void dictDelete(Dictionary* dict,void (*deleteData)(void*))
 bool dictExists(const Dictionary* dict,char* key)
 {
   unsigned int hash=hash1(key)%dict->numBuckets;
-  //printf("check existance key %s with hash of %u\n",key,hash);
   DNODE* node=dict->hash[hash];
   if(node)
   {
@@ -276,26 +275,6 @@ void* dictGet(const Dictionary* dict,char* key)
   return NULL;
 }
 
-//! returns the number of elements in the dictionary
-int dictSize(const Dictionary* dict)
-{
-  return dict->size;
-}
-
-
-//! prints out everything in a dictionary
-void dictPrint(const Dictionary* dict,void (*pfunc)(void*))
-{
-  printf("Dictionary size: %i\nITEMS:\n",dict->size);
-  DNODE* node=dict->start;
-  for(;node;node=node->next)
-  {
-    printf("Key: %s, hash: %u\nValue:",node->key,node->hash);
-    (*pfunc)(node->data);
-    printf("\n");
-  }
-}
-
 //null-terminated array of all keys in dictionary
 //memory for has been malloced, should be freed when you're finished with it
 //don't free elements
@@ -326,15 +305,6 @@ void** dictValues(const Dictionary* dict)
   return vals;
 }
 
-//refcounting functions
-//both return the reference count
-//release DOES NOT FREE ANY MEMORY
-//you must call dictDelete yourself
-int dictGrab(Dictionary* dict)
-{
-  dict->rc.refcount++;
-  return dict->rc.refcount;
-}
 int dictRelease(Dictionary* dict)
 {
   dict->rc.refcount--;

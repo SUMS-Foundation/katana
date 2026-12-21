@@ -62,10 +62,8 @@
 
 
 #if __WORDSIZE==64
-//#define hashSizeT(a) hash64Bit(a)
 #define hashSizeT    hash64Bit
 #else
-//#define hashSizeT(a) hash32Bit(a)
 #define hashSizeT    hash32Bit
 #endif
 

@@ -76,8 +76,6 @@ Map* dataMoved=NULL;
 //this is the stack of saved register states used by the
 //DW_CFA_remember_state and DW_CFA_restore_state instructions
 static Stack* stateStack;
-//unfortunately because the way we currently evaluate
-//static Map* rememberedStatesByLocation;
 
 //evaluates the given instructions and stores them in the output rules
 //dictionary.The initial condition of regarray IS taken into account.
@@ -201,7 +199,6 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       dictInsert(rules,str,rule);
         
     }
-    //printf("evaluating instruction of type 0x%x\n",(uint)inst.type);
     switch(inst.type)
     {
     case DW_CFA_set_loc:
@@ -485,7 +482,6 @@ List* makePatchData(PoRegRule* rule,SpecialRegsState* state,ElfInfo* patch,ElfIn
         //      (this is very hard to get right because we're
         //      lacking important information)
         
-        //pointedObjectNewLocation=getFreeSpaceInTarget(patch->fdes[rule->index-1].memSize);
         pointedObjectNewLocation=mallocTarget(patch->callFrameInfo.fdes[rule->index-1].memSize);
         logprintf(ELL_INFO_V2,ELS_DWARF_FRAME,"No symbol associated with object at address 0x%zx we have to relocate that we have a pointer to. Mallocced new memory at 0x%zx\n",tmpState.currAddrOld,pointedObjectNewLocation);
       }
