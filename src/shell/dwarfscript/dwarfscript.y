@@ -21,16 +21,13 @@ int dwLineNumber=1;
  //values saved by the lexer
 char* savedString;
 int savedRegisterNumber;
-int savedInt;
+word_t savedInt;
 double savedDouble;
 int savedDataLen;
 byte* savedData;
 
 //labels keyed by name
 Dictionary* labels;
- 
-//save it here since we don't store it directly as part of the CIE
-static char* augmentationString;
 
 int yyerror(char *s);
 void makeBasicRegister1(ParseNode* node,ParseNode* intvalNode);
@@ -349,7 +346,7 @@ index_prop : T_INDEX ':' nonneg_int_lit
     assert(currentFDE);
     if($3.u.intval!=currentFDE->idx)
     {
-      fprintf(stderr,"FDEs in dwarfscript must be listed in order of their indices. Found index %i when expectin %i\n",$3.u.intval,currentFDE->idx);
+      fprintf(stderr,"FDEs in dwarfscript must be listed in order of their indices. Found index %zu when expecting %i\n",$3.u.intval,currentFDE->idx);
       YYERROR;
     }
   }
@@ -376,7 +373,7 @@ length_prop : T_LENGTH ':' nonneg_int_lit
 cie_index_prop : T_CIE_INDEX ':' nonneg_int_lit
 {
   assert(currentFDE);
-  int idx=$3.u.intval;
+  word_t idx=$3.u.intval;
   if(idx < cfi.numCIEs)
   {
     currentFDE->cie=&cfi.cies[idx];
@@ -411,7 +408,13 @@ version_prop : T_VERSION ':' nonneg_int_lit
 }
 augmentation_prop : T_AUGMENTATION ':' string_lit
 {
-  augmentationString=$3.u.stringval;
+  assert(currentCIE);
+  //the other letters follow from the properties of their data
+  if(strchr($3.u.stringval,'S'))
+  {
+    currentCIE->augmentationFlags|=CAF_SIGNAL_FRAME | CAF_DATA_PRESENT;
+  }
+  free($3.u.stringval);
 }
 | T_AUGMENTATION ':' error
 {
@@ -865,7 +868,7 @@ dw_cfa_def_cfa : T_DW_CFA_def_cfa register_lit nonneg_int_lit
 }
 dw_cfa_def_cfa_sf : T_DW_CFA_def_cfa_sf register_lit int_lit
 {
-  $$.u.regInstr.type=DW_CFA_def_cfa;
+  $$.u.regInstr.type=DW_CFA_def_cfa_sf;
   makeBasicRegister1(&$$,&$2);
   
   //todo: include dataAlign from CIE here or not? parseFDEInstructions
@@ -888,7 +891,7 @@ dw_cfa_def_cfa_offset : T_DW_CFA_def_cfa_offset nonneg_int_lit
 }
 dw_cfa_def_cfa_offset_sf : T_DW_CFA_def_cfa_offset_sf  int_lit
 {
-  $$.u.regInstr.type=DW_CFA_def_cfa;
+  $$.u.regInstr.type=DW_CFA_def_cfa_offset_sf;
   //todo: include dataAlign from CIE here or not? parseFDEInstructions
   //currently does. The problem is that's harder to do here. The
   //problem then becomes that we are doing different things here than
@@ -1159,9 +1162,10 @@ dw_op_plus : T_DW_OP_plus
 {
   $$.u.opInstr.type=DW_OP_plus;
 }
-dw_op_plus_uconst : T_DW_OP_plus_uconst
+dw_op_plus_uconst : T_DW_OP_plus_uconst nonneg_int_lit
 {
   $$.u.opInstr.type=DW_OP_plus_uconst;
+  $$.u.opInstr.arg1=$2.u.intval;
 }
 dw_op_shl : T_DW_OP_shl
 {
@@ -1254,10 +1258,10 @@ dw_op_regx : T_DW_OP_regx nonneg_int_lit
   $$.u.opInstr.type=DW_OP_regx;
   $$.u.opInstr.arg1=$2.u.intval;
 }
-dw_op_fbreg : T_DW_OP_fbreg 
+dw_op_fbreg : T_DW_OP_fbreg int_lit
 {
-  logprintf(ELL_ERR,ELS_DWARFSCRIPT,"DW_OP_fbreg not implemented yet\n");
-  YYERROR;
+  $$.u.opInstr.type=DW_OP_fbreg;
+  $$.u.opInstr.arg1=$2.u.intval;
 }
 dw_op_bregx : T_DW_OP_bregx nonneg_int_lit int_lit
 {
@@ -1265,10 +1269,10 @@ dw_op_bregx : T_DW_OP_bregx nonneg_int_lit int_lit
   $$.u.opInstr.arg1=$2.u.intval;
   $$.u.opInstr.arg2=$3.u.intval;
 }
-dw_op_piece : T_DW_OP_piece
+dw_op_piece : T_DW_OP_piece nonneg_int_lit
 {
   $$.u.opInstr.type=DW_OP_piece;
-  
+  $$.u.opInstr.arg1=$2.u.intval;
 }
 dw_op_deref_size : T_DW_OP_deref_size nonneg_int_lit
 {

@@ -97,6 +97,8 @@ typedef enum
                  //an LSDA pointer. Corresponds to the L character in the augmentation string
   CAF_PERSONALITY=8,//personalityFunction is valid. Corresponds to
                         //the P character in the augmentation string.
+  CAF_SIGNAL_FRAME=16,//the FDEs describe signal frames. Corresponds to
+                      //the S character in the augmentation string. Has no data
 } CIEAugmentFlags;
 
 typedef struct CIE

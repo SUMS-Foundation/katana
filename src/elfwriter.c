@@ -150,7 +150,7 @@ int addSymtabEntry(ElfInfo* e,Elf_Data* data,ElfXX_Sym* sym)
   addDataToScn(data,sym,len);
   if(data==symtab_data)
   {
-    e->symTabCount=data->d_off/len;
+    e->symTabCount=data->d_size/len;
   }
   return (data->d_size-len)/len;
 }
@@ -306,6 +306,8 @@ void createSections(ElfInfo* e)
   scnInfo[ERS_RELA_TEXT].data=rela_text_data;
   shdr=elfxx_getshdr(rela_text_scn);
   shdr->sh_type=SHT_RELA;
+  shdr->sh_link=elf_ndxscn(symtab_scn);
+  shdr->sh_info=elf_ndxscn(text_scn);
   shdr->sh_addralign=__WORDSIZE;
   shdr->sh_name=addStrtabEntry(e,".rela.text.new");
 
@@ -396,6 +398,49 @@ void finalizeDataSize(ElfInfo* e,Elf_Scn* scn,Elf_Data* data)
 
 
 
+static void dieFromOverlap(ElfInfo* e,char* where,ElfXX_Shdr* first,ElfXX_Shdr* second)
+{
+  death("Sections '%s' and '%s' in ELF file %s overlap %s, presumably from the first section expanding to 0x%zx bytes. Moving sections to make room is not yet implemented\n",
+        getScnHdrString(e,first->sh_name),getScnHdrString(e,second->sh_name),
+        e->fname,where,(size_t)first->sh_size);
+}
+
+//dies if a section that grew now overlaps the next one, in memory or in
+//the file. Note that this test is not foolproof, we're assuming that two
+//overlapping sections are listed one after the other
+static void checkForOverlaps(ElfInfo* e)
+{
+  ElfXX_Shdr* lastInMemory=NULL;
+  ElfXX_Shdr* lastInFile=NULL;
+  for(Elf_Scn* scn=elf_nextscn(e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
+  {
+    ElfXX_Shdr* shdr=elfxx_getshdr(scn);
+    bool hasFileData=SHT_NOBITS!=shdr->sh_type;
+    //.tbss is only a template for thread-local storage, it takes no
+    //space in the address space of the program
+    bool isTbss=(shdr->sh_flags & SHF_TLS) && !hasFileData;
+    if((shdr->sh_flags & SHF_ALLOC) && !isTbss)
+    {
+      if(lastInMemory && lastInMemory->sh_addr<=shdr->sh_addr &&
+         lastInMemory->sh_addr+lastInMemory->sh_size > shdr->sh_addr)
+      {
+        dieFromOverlap(e,"in memory",lastInMemory,shdr);
+      }
+      lastInMemory=shdr;
+    }
+    //libelf chooses the file offsets of patch objects
+    if(hasFileData && !e->isPO)
+    {
+      if(lastInFile && lastInFile->sh_offset<=shdr->sh_offset &&
+         lastInFile->sh_offset+lastInFile->sh_size > shdr->sh_offset)
+      {
+        dieFromOverlap(e,"in the file",lastInFile,shdr);
+      }
+      lastInFile=shdr;
+    }
+  }
+}
+
 void finalizeDataSizes(ElfInfo* e)
 {
 
@@ -405,26 +450,7 @@ void finalizeDataSizes(ElfInfo* e)
     finalizeDataSize(e,scn,data);
   }
   //todo: do a second pass and make all the layouts come out right.
-  ElfXX_Shdr* lastShdr=NULL;
-  for(Elf_Scn* scn=elf_nextscn(e->e,NULL);scn;scn=elf_nextscn(e->e,scn))
-  {
-    ElfXX_Shdr* shdr=elfxx_getshdr(scn);
-    if((shdr->sh_flags & SHF_ALLOC) && lastShdr && (lastShdr->sh_flags & SHF_ALLOC))
-    {
-      //note that this test is not foolproof, we're assuming that two
-      //overlapping sections are listed one after the other
-      int overlap=(lastShdr->sh_addr+lastShdr->sh_size)-shdr->sh_addr;
-      if(overlap>1)
-      {
-        death("When loaded into memory, sections '%s' and '%s' (at addressex 0x%x and 0x%x respectively) in ELF file %s overlap by %i bytes, presumably from the first section expanding to %#zx bytes. Katana should be capable of resizing appropriately (although with some difficulty when relocations are involved and the binary has not been linked with --emit-relocs) but this feature has not yet been implemented\n",getScnHdrString(e,lastShdr->sh_name),getScnHdrString(e,shdr->sh_name),
-              lastShdr->sh_addr,shdr->sh_addr,e->fname,overlap,lastShdr->sh_size);
-      }
-    }
-    if(shdr->sh_flags & SHF_ALLOC)
-    {
-      lastShdr=shdr;
-    }
-  }  
+  checkForOverlaps(e);
 }
 
 //prepare a modified elf object for writing

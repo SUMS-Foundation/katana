@@ -77,6 +77,7 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
   {
     DwarfExprInstr* instr=&result.instructions[result.numInstructions];
     instr->type=data[0];
+    usint lebLen;
 
     switch(instr->type)
     {
@@ -176,6 +177,7 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
     case DW_OP_gt:
     case DW_OP_ne:
     case DW_OP_nop:
+    case DW_OP_stack_value:
       //don't need to do anything for these opcodes, they have no
       //operands
       break;
@@ -222,20 +224,14 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
       data+=4;
       len-=4;
       break;
-      //handle all the opcodes which take an 8-byte arugment
+      //handle all the opcodes which take an 8-byte argument
     case DW_OP_const8u:
-      //this may be an issue if on 32-bit but presumably these don't
-      //get used on 32-bit. We'll add support to katana for it if we
-      //need to
-      assert(sizeof(instr->arg1>=8));
-      memcpy(&instr->arg1,data+1,8);
-      data+=8;
-      len-=8;
-      break;
     case DW_OP_const8s:
-      assert(sizeof(instr->arg1>=8));
+      if(sizeof(instr->arg1)<8)
+      {
+        death("DW_OP_const8u and DW_OP_const8s are not supported on 32-bit\n");
+      }
       memcpy(&instr->arg1,data+1,8);
-      instr->arg1=sextend(instr->arg1,8);
       data+=8;
       len-=8;
       break;
@@ -249,16 +245,11 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
     //handle all the opcodes which take an unsigned LEB argument
     case DW_OP_constu:
     case DW_OP_plus_uconst:
-      {
-        usint numBytes;
-        usint numSeptetsRead;
-        byte* number=decodeLEB128(data+1,false,&numBytes,&numSeptetsRead);
-        assert(numBytes<=sizeof(instr->arg1));
-        memcpy(&instr->arg1,number,numBytes);
-        data+=numSeptetsRead;
-        len-=numSeptetsRead;
-        free(number);
-      }
+    case DW_OP_regx:
+    case DW_OP_piece:
+      instr->arg1=leb128ToUWord(data+1,&lebLen);
+      data+=lebLen;
+      len-=lebLen;
       break;
     //handle all the opcodes which take a signed LEB argument
     case DW_OP_consts:
@@ -295,16 +286,17 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
     case DW_OP_breg29:
     case DW_OP_breg30:
     case DW_OP_breg31:
-      {
-        usint numBytes;
-        usint numSeptetsRead;
-        byte* number=decodeLEB128(data+1,true,&numBytes,&numSeptetsRead);
-        assert(numBytes<=sizeof(instr->arg1));
-        memcpy(&instr->arg1,number,numBytes);
-        data+=numSeptetsRead;
-        len-=numSeptetsRead;
-        free(number);
-      }
+      instr->arg1=leb128ToSWord(data+1,&lebLen);
+      data+=lebLen;
+      len-=lebLen;
+      break;
+    case DW_OP_bregx:
+      instr->arg1=leb128ToUWord(data+1,&lebLen);
+      data+=lebLen;
+      len-=lebLen;
+      instr->arg2=leb128ToSWord(data+1,&lebLen);
+      data+=lebLen;
+      len-=lebLen;
       break;
     default:
       death("Unsupported DW_OP with code 0x%x\n",instr->type);
@@ -315,9 +307,10 @@ DwarfExpr parseDwarfExpression(byte* data,uint len)
   return result;
 }
 
+//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
 //the returned memory should be freed
-RegInstruction* parseFDEInstructions(Dwarf_Debug dbg,unsigned char* bytes,
-                                     int len,int* numInstrs)
+RegInstruction* parseFDEInstructions(unsigned char* bytes,int len,
+                                     byte addrEncoding,int* numInstrs)
 {
   *numInstrs=0;
   //allocate more mem than we'll actually need
@@ -360,11 +353,10 @@ RegInstruction* parseFDEInstructions(Dwarf_Debug dbg,unsigned char* bytes,
       switch(low)
       {
       case DW_CFA_set_loc:
-        //todo: this assumes 32-bit
-        //does it? need to look into this more
-        memcpy(&result[*numInstrs].arg1,bytes+1,sizeof(int));
-        bytes+=sizeof(int);
-        len-=sizeof(int);
+        checkSetLocEncoding(addrEncoding);
+        memcpy(&result[*numInstrs].arg1,bytes+1,sizeof(addr_t));
+        bytes+=sizeof(addr_t);
+        len-=sizeof(addr_t);
         break;
       case DW_CFA_advance_loc1:
         {
@@ -375,12 +367,9 @@ RegInstruction* parseFDEInstructions(Dwarf_Debug dbg,unsigned char* bytes,
         }
         break;
       case DW_CFA_advance_loc2:
-        {
-        unsigned short delta = (unsigned short) *(bytes + 1);
-        result[*numInstrs].arg1=delta;
+        memcpy(&result[*numInstrs].arg1,bytes+1,2);
         bytes+=2;
-        len -= 2;
-        }
+        len-=2;
         break;
       case DW_CFA_advance_loc4:
         {
@@ -391,19 +380,29 @@ RegInstruction* parseFDEInstructions(Dwarf_Debug dbg,unsigned char* bytes,
         }
         break;
       case DW_CFA_offset_extended:
+      case DW_CFA_val_offset:
+      case DW_CFA_def_cfa:
         result[*numInstrs].arg1Reg=readRegFromLEB128(bytes + 1, &uleblen);
         bytes+=uleblen;
         len-=uleblen;
         result[*numInstrs].arg2=leb128ToUWord(bytes + 1, &uleblen);
+        bytes+=uleblen;
+        len-=uleblen;
         break;
       case DW_CFA_offset_extended_sf:
+      case DW_CFA_val_offset_sf:
+      case DW_CFA_def_cfa_sf:
         result[*numInstrs].arg1Reg=readRegFromLEB128(bytes + 1, &uleblen);
         bytes+=uleblen;
         len-=uleblen;
         result[*numInstrs].arg2=leb128ToSWord(bytes + 1, &uleblen);
+        bytes+=uleblen;
+        len-=uleblen;
         break;
       case DW_CFA_undefined:
       case DW_CFA_same_value:
+      case DW_CFA_restore_extended:
+      case DW_CFA_def_cfa_register:
         result[*numInstrs].arg1Reg=readRegFromLEB128(bytes + 1,&uleblen);
         bytes+=uleblen;
         len-=uleblen;
@@ -444,27 +443,14 @@ RegInstruction* parseFDEInstructions(Dwarf_Debug dbg,unsigned char* bytes,
         bytes+=uleblen;
         len-=uleblen;
         break;
-      case DW_CFA_def_cfa:
-        result[*numInstrs].arg1Reg=readRegFromLEB128(bytes + 1,&uleblen);
-        bytes+=uleblen;
-        len-=uleblen;
-        result[*numInstrs].arg2=leb128ToUInt(bytes + 1, &uleblen);
-        bytes+=uleblen;
-        len-=uleblen;
-        break;
-      case DW_CFA_def_cfa_register:
-        result[*numInstrs].arg1Reg=readRegFromLEB128(bytes + 1,&uleblen);
-        bytes+=uleblen;
-        len-=uleblen;
-        break;
       case DW_CFA_def_cfa_offset:
       case DW_CFA_GNU_args_size:
-        result[*numInstrs].arg1=leb128ToUInt(bytes + 1, &uleblen);
+        result[*numInstrs].arg1=leb128ToUWord(bytes + 1, &uleblen);
         bytes+=uleblen;
         len-=uleblen;
         break;
       case DW_CFA_def_cfa_offset_sf:
-        result[*numInstrs].arg1=leb128ToInt(bytes + 1, &uleblen);
+        result[*numInstrs].arg1=leb128ToSWord(bytes + 1, &uleblen);
         bytes+=uleblen;
         len-=uleblen;
         break;
@@ -634,8 +620,10 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
       + strlen(augmenter)+1
       + 1 //byte for code align, assuming less than 64
       + 1 //byte for data align, assuming less than 64
-      + 1; //byte for returnAddrRegLen assuming the return address
-           //register is less than 128
+      + 1 //byte for returnAddrRegLen assuming the return address
+          //register is less than 128
+      + 1; //byte for the length of the augmentation data, assuming
+           //less than 128
     assert(cie->codeAlign < 64);
     assert(cie->dataAlign < 64);
     assert(cie->returnAddrRuleNum < 64);
@@ -647,7 +635,7 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
     //but do if we're reading a debug frame for stack unwinding purposes
     //so that we can find activation frames
     elf->callFrameInfo.cies[i].initialInstructions=
-      parseFDEInstructions(dbg,initInstr,initInstrLen,
+      parseFDEInstructions(initInstr,initInstrLen,cie->fdePointerEncoding,
                            &elf->callFrameInfo.cies[i].numInitialInstructions);
     elf->callFrameInfo.cies[i].initialRules=dictCreate(100);//todo: get rid of
     //arbitrary constant 100
@@ -679,7 +667,7 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
     dwarf_get_cie_index(dcie,&cieIndex,&err);
     elf->callFrameInfo.fdes[i].cie=&elf->callFrameInfo.cies[cieIndex];
     logprintf(ELL_INFO_V2,ELS_DWARF_FRAME,"Reading instructions in FDE #%i\n",i);
-    elf->callFrameInfo.fdes[i].instructions=parseFDEInstructions(dbg,instrs,ilen,&elf->callFrameInfo.fdes[i].numInstructions);
+    elf->callFrameInfo.fdes[i].instructions=parseFDEInstructions(instrs,ilen,elf->callFrameInfo.fdes[i].cie->fdePointerEncoding,&elf->callFrameInfo.fdes[i].numInstructions);
     Dwarf_Addr lowPC = 0;
     Dwarf_Unsigned addrRange = 0;
     Dwarf_Ptr fdeBytes = NULL;
@@ -720,7 +708,8 @@ Map* readDebugFrame(ElfInfo* elf,bool ehInsteadOfDebug)
       //same section buffer as the FDE bytes
       byte* augStart=(byte*)augdata;
       byte* fdeStart=(byte*)fdeBytes;
-      if(augStart<=fdeStart || augStart+augdataLen>fdeStart+fdeBytesLength)
+      //the FDE's length does not count its own 4 bytes
+      if(augStart<=fdeStart || augStart+augdataLen>fdeStart+4+fdeBytesLength)
       {
         death("FDE augmentation data at offset 0x%x lies outside the FDE\n",(uint)fdeOffset);
       }

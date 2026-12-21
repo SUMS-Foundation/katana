@@ -18,3 +18,16 @@ Known bugs and limitations in Katana
 
 * The MPX PLT layout (.plt.bnd) is supported but untested: current
   linkers ignore -z bndplt, so no test program can be built.
+
+* Dwarfscript cannot be emitted for files whose .gcc_except_table has
+  exception specifications (C++ throw(...), also found in Rust programs).
+
+* Dwarfscript cannot be compiled back into relocatable object files.
+
+* DW_CFA_set_loc is supported only with plain addresses, as in
+  .debug_frame, not with the encodings .eh_frame usually has.
+
+* The code that unwind data describes must lie below 2 GB.
+
+* info eh ignores DW_CFA_same_value, DW_CFA_val_offset(_sf),
+  DW_CFA_expression and DW_CFA_val_expression, with a warning.

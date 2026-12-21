@@ -77,20 +77,24 @@ void parseAugmentationStringAndData(CIE* cie,char* augmentationString,byte* data
   int offset=0;
   for(int i=0;i<cnt;i++)
   {
-    assert(offset<len);
     char c=augmentationString[i];
     switch(c)
     {
     case 'z':
       cie->augmentationFlags|=CAF_DATA_PRESENT;
       break;
+    case 'S':
+      cie->augmentationFlags|=CAF_SIGNAL_FRAME;
+      break;
     case 'R':
+      assert(offset<len);
       cie->augmentationFlags|=CAF_FDE_ENC;
       cie->fdePointerEncoding=data[offset];
       offset++;
       break;
     case 'P':
       {
+        assert(offset<len);
         cie->personalityPointerEncoding=data[offset];
         offset++;
         usint numBytesRead;
@@ -102,6 +106,7 @@ void parseAugmentationStringAndData(CIE* cie,char* augmentationString,byte* data
       }
       break;
     case 'L':
+      assert(offset<len);
       cie->augmentationFlags|=CAF_FDE_LSDA;
       cie->fdeLSDAPointerEncoding=data[offset];
       offset++;
@@ -210,30 +215,23 @@ void buildCIERawData(CIE* cie,GrowingBuffer* buf,CallFrameInfo* cfi)
     {
       strcat(augmentationString,"R");
     }
+    if(cie->augmentationFlags & CAF_SIGNAL_FRAME)
+    {
+      strcat(augmentationString,"S");
+    }
     //and then the data buffer
     if(cie->augmentationFlags & CAF_PERSONALITY)
     {
-      if(sizeof(cie->personalityFunction)<=4 ||
-         (cie->personalityFunction & 0xFFFFFFFF00000000) == 0)
-      {
-        //pointer can fit within 32 bits
-        byte encoding=cie->personalityPointerEncoding;
-        cieAugmentationData[offset]=encoding;
-        offset++;
-        int numBytesOut;
-        addr_t pointerLocation=cfi->ehAddress+buf->len+sizeof(header1)+strlen(augmentationString)+1+codeAlignLen+dataAlignLen+returnAddrRegLen+offset;
-        addr_t personalityFunction=encodeEHPointerFromEncoding(cie->personalityFunction,encoding,pointerLocation,&numBytesOut);
-        memcpy(cieAugmentationData+offset,&personalityFunction,numBytesOut);
-        offset+=numBytesOut;
-      }
-      else
-      {
-        //need 8 bytes
-        cieAugmentationData[offset]=DW_EH_PE_udata8;
-        offset++;
-        memcpy(cieAugmentationData+offset,&cie->personalityFunction,4);
-        offset+=8;
-      }
+      byte encoding=cie->personalityPointerEncoding;
+      cieAugmentationData[offset]=encoding;
+      offset++;
+      int numBytesOut;
+      addr_t pointerLocation=cfi->ehAddress+buf->len+sizeof(header1)+strlen(augmentationString)+1+codeAlignLen+dataAlignLen+returnAddrRegLen
+        +1 //byte for the length of cieAugmentationData, which is less than 128
+        +offset;
+      addr_t personalityFunction=encodeEHPointerFromEncoding(cie->personalityFunction,encoding,pointerLocation,&numBytesOut);
+      memcpy(cieAugmentationData+offset,&personalityFunction,numBytesOut);
+      offset+=numBytesOut;
     }
     if(cie->augmentationFlags & CAF_FDE_LSDA)
     {
@@ -250,18 +248,20 @@ void buildCIERawData(CIE* cie,GrowingBuffer* buf,CallFrameInfo* cfi)
 
   DwarfInstructions rawInstructions=
     serializeDwarfRegInstructions(cie->initialInstructions,
-                                  cie->numInitialInstructions);
+                                  cie->numInitialInstructions,
+                                  cie->fdePointerEncoding);
 
   header1.length=sizeof(header1)-sizeof(header1.length)+strlen(augmentationString)+1+codeAlignLen+dataAlignLen+returnAddrRegLen+cieAugmentationDataLen+augmentationDataLengthLen+rawInstructions.numBytes;
   if(cie->version >= 4)
   {
     header1.length+=sizeof(header2);
   }
-  //CIE structures are required to be aligned
+  //CIE structures are required to be aligned, counting the length field
   int paddingNeeded=0;
-  if(header1.length % cie->addressSize)
+  uint unaligned=(sizeof(header1.length)+header1.length) % cie->addressSize;
+  if(unaligned)
   {
-    paddingNeeded=cie->addressSize - (header1.length % cie->addressSize);
+    paddingNeeded=cie->addressSize - unaligned;
     header1.length+=paddingNeeded;
   }
 
@@ -320,7 +320,8 @@ void buildFDERawData(CallFrameInfo* cfi,FDE* fde,uint* cieOffsets,addr_t* lsdaPo
 
   DwarfInstructions rawInstructions=
     serializeDwarfRegInstructions(fde->instructions,
-                                  fde->numInstructions);
+                                  fde->numInstructions,
+                                  fde->cie->fdePointerEncoding);
 
   if(cfi->isEHFrame)
   {
@@ -417,9 +418,10 @@ void buildFDERawData(CallFrameInfo* cfi,FDE* fde,uint* cieOffsets,addr_t* lsdaPo
     rawInstructions.numBytes;
   int paddingNeeded=0;
   byte* padding=NULL;
-  if(header.length % fde->cie->addressSize)
+  uint unaligned=(sizeof(header.length)+header.length) % fde->cie->addressSize;
+  if(unaligned)
   {
-    paddingNeeded=fde->cie->addressSize - (header.length % fde->cie->addressSize);
+    paddingNeeded=fde->cie->addressSize - unaligned;
     header.length+=paddingNeeded;
     padding=malloc(paddingNeeded);
     MALLOC_CHECK(padding);
@@ -523,16 +525,16 @@ CallFrameSectionData buildCallFrameSectionData(CallFrameInfo* cfi)
   result.ehData=buf.data;
   result.ehDataLen=buf.len;
 
-  strcpy(result.ehShdr.name,".eh_frame");
+  strcpy(result.ehShdr.name,cfi->isEHFrame?".eh_frame":".debug_frame");
   result.ehShdr.sh_type=SHT_PROGBITS;
-  result.ehShdr.sh_flags=SHF_ALLOC;
+  result.ehShdr.sh_flags=cfi->isEHFrame?SHF_ALLOC:0;
   result.ehShdr.sh_addr=cfi->ehAddress;
   //sh_offset will be calculated by libelf when writing it out
   result.ehShdr.sh_offset=0;
   result.ehShdr.sh_size=buf.len;
   result.ehShdr.sh_link=0;
   result.ehShdr.sh_info=0;
-  result.ehShdr.sh_addralign=__WORDSIZE;
+  result.ehShdr.sh_addralign=sizeof(addr_t);
   result.ehShdr.sh_entsize=0;
   
   if(cfi->isEHFrame)

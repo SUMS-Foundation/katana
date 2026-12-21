@@ -1,5 +1,19 @@
 2026-12-21  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
+	Round-trip every supported DW_CFA and DW_OP instruction through Dwarfscript
+
+	Keep 64-bit operands, signs and null pointers in Dwarfscript
+
+	Keep the signal frame flag of CIEs, read libc.so.6
+
+	Compile .debug_frame into a .debug_frame section
+
+	Give the personality function its exact address in Dwarfscript
+
+	Refuse exception specifications in .gcc_except_table
+
+	Stop when a section that grew overlaps the next one in the file
+
 	Stop scripts when load, save or info gets an unusable parameter
 
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>

@@ -71,21 +71,19 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
   *lsdaPointers=zmalloc(table->numLSDAs*sizeof(addr_t));
   for(int i=0;i<table->numLSDAs;i++)
   {
-    //make sure we're starting from an aligned point
+    LSDA* lsda=table->lsdas+i;
+    //type tables are aligned, so an LSDA with one starts aligned too
     int misalignment=buf->len % 4;
-    if(misalignment)
+    if(misalignment && lsda->ttEncoding!=DW_EH_PE_omit)
     {
       word_t zero=0;
       addToGrowingBuffer(buf,&zero,4-misalignment);
     }
 
-    assert(buf->len % 4==0);
-    
     //update the map
     (*lsdaPointers)[i]=cfi->exceptTableAddress+buf->len;
     
     //now get on with actually building the binary data
-    LSDA* lsda=table->lsdas+i;
     addr_t lsdaStartOffset=buf->len;
     //gcc hasn't been writing lpstart (other than DW_PE_omit for the
     //encoding) so I'm guessing at proper behaviour here.
@@ -129,7 +127,7 @@ void buildExceptTableRawData(CallFrameInfo* cfi,GrowingBuffer* buf,
         actionIdxToOffset[idx]=actionBuf.len;
         ActionRecord* action=lsda->actionTable+idx;
         //note we make the index 1-based when writing it out
-        addUlebToGrowingBuffer(&actionBuf,action->typeFilterIndex+1);
+        addSlebToGrowingBuffer(&actionBuf,action->typeFilterIndex+1);
         if(action->hasNextAction)
         {
           if(actionIdxToOffset[action->nextAction] || action->nextAction==0)
@@ -407,7 +405,7 @@ word_t readActionTable(LSDA* lsda,byte* bytes,word_t offset)
       {
         //printf("action offset is 0x%zx\n",actionOffset);
         usint numBytesOut;
-        idx_t typeIdx=leb128ToUWord(bytes+actionOffset,&numBytesOut);
+        sword_t typeIdx=leb128ToSWord(bytes+actionOffset,&numBytesOut);
         usint numBytesOut2;
         sword_t nextRecordPtr=leb128ToSWord(bytes+actionOffset+numBytesOut,&numBytesOut2);
         //printf("nextRecordPtr is %i\n",(int)nextRecordPtr);
@@ -430,17 +428,10 @@ word_t readActionTable(LSDA* lsda,byte* bytes,word_t offset)
         MALLOC_CHECK(actionOffsets);
         actionOffsets[actionIdx]=actionOffset;
         
-        //type indices seem to be 1-based, we make them 0-based here
-        //being 0 in the first place means match all types
-        if(typeIdx==0)
-        {
-          lsda->actionTable[actionIdx].typeFilterIndex=TYPE_IDX_MATCH_ALL;
-        }
-        else
-        {
-          assert(typeIdx >= 1);
-          lsda->actionTable[actionIdx].typeFilterIndex=typeIdx-1;
-        }
+        //type indices are 1-based, we make them 0-based here. 0 in the
+        //first place means match all types, TYPE_IDX_MATCH_ALL here.
+        //Below 0 is an exception specification
+        lsda->actionTable[actionIdx].typeFilterIndex=typeIdx-1;
         if(nextRecordPtr==0)
         {
           //reached the end of this chain

@@ -121,6 +121,10 @@ void DwarfscriptCommand::printCIEInfo(FILE* file,CIE* cie)
   fprintf(file,"data_align: %li\n",(long int)cie->dataAlign);
   fprintf(file,"code_align: %li\n",(long int)cie->codeAlign);
   fprintf(file,"return_addr_rule: %li\n",(long int)cie->returnAddrRuleNum);
+  if(cie->augmentationFlags & CAF_SIGNAL_FRAME)
+  {
+    fprintf(file,"augmentation: \"S\"\n");
+  }
   if(cie->augmentationFlags & CAF_FDE_ENC)
   {
     fprintf(file,"fde_ptr_enc: ");
@@ -142,7 +146,7 @@ void DwarfscriptCommand::printCIEInfo(FILE* file,CIE* cie)
   fprintf(file,"begin INSTRUCTIONS\n");
   for(int i=0;i<cie->numInitialInstructions;i++)
   {
-    printInstruction(file,cie->initialInstructions[i],DWIPF_NO_REG_NAMES);
+    printInstruction(file,cie->initialInstructions[i],DWIPF_NO_REG_NAMES|DWIPF_DWARFSCRIPT);
   }
   fprintf(file,"end INSTRUCTIONS\n");
   fprintf(file,"end CIE\n");
@@ -200,9 +204,13 @@ void DwarfscriptCommand::printExceptTableInfo(FILE* file,ElfInfo* elf,ExceptTabl
     {
       fprintf(file,"#action %i\n",j);
       fprintf(file,"begin ACTION\n");
-      if(lsda->actionTable[j].typeFilterIndex==-1)
+      if(lsda->actionTable[j].typeFilterIndex==TYPE_IDX_MATCH_ALL)
       {
         fprintf(file,"type_idx: match_all\n");
+      }
+      else if(lsda->actionTable[j].typeFilterIndex<TYPE_IDX_MATCH_ALL)
+      {
+        throw "Exception specifications in .gcc_except_table are not supported";
       }
       else
       {

@@ -147,7 +147,13 @@ void destroyRawInstructions(DwarfInstructions instrs);
 
 //convert the higher-level RegInstruction format into the raw string
 //of binary bytes that is the DwarfInstructions structure
-DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs);
+//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
+DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs,
+                                                byte addrEncoding);
+
+//DW_CFA_set_loc encodes its address like the FDEs do. Dies unless that
+//is as a plain address, the only encoding supported for it
+void checkSetLocEncoding(byte addrEncoding);
 
 //encodes a Dwarf Expression as a LEB-encoded length followed
 //by length bytes of Dwarf expression

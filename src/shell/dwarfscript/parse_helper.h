@@ -78,7 +78,7 @@ typedef struct ParseNode
   //union of all the things that can be encountered in a parse
   union
   {
-    int intval;//used for enums as well as integers
+    word_t intval;//used for enums as well as integers
     bool boolval;
     char* stringval;
     struct

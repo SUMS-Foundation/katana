@@ -178,6 +178,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
     PoReg reg;
     char* str=NULL;
     if(DW_CFA_def_cfa==inst.type ||
+       DW_CFA_def_cfa_sf==inst.type ||
        DW_CFA_def_cfa_register==inst.type ||
        DW_CFA_def_cfa_offset==inst.type ||
        DW_CFA_def_cfa_offset_sf==inst.type ||
@@ -223,6 +224,8 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       rule->type=ERRT_UNDEF;
       break;
     case DW_CFA_offset:
+    case DW_CFA_offset_extended:
+    case DW_CFA_offset_extended_sf:
       rule->type=ERRT_OFFSET;
       rule->offset=inst.arg2*cie->dataAlign;
       break;
@@ -234,6 +237,11 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       rule->type=ERRT_CFA;
       rule->regRH=inst.arg1Reg;
       rule->offset=inst.arg2;
+      break;
+    case DW_CFA_def_cfa_sf:
+      rule->type=ERRT_CFA;
+      rule->regRH=inst.arg1Reg;
+      rule->offset=inst.arg2*cie->dataAlign;
       break;
     case DW_CFA_def_cfa_register:
       rule->type=ERRT_CFA;
@@ -255,6 +263,7 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       rule->offset=0;
       break;
     case DW_CFA_restore:
+    case DW_CFA_restore_extended:
       {
         PoRegRule* initialRule=dictGet(cie->initialRules,str);
         if(initialRule)
@@ -280,8 +289,11 @@ int evaluateInstructionsToRules(CIE* cie,RegInstruction* instrs,int numInstrs,Di
       break;
     case DW_CFA_expression:
     case DW_CFA_val_expression:
+    case DW_CFA_val_offset:
+    case DW_CFA_val_offset_sf:
+    case DW_CFA_same_value:
       //todo: support this
-      logprintf(ELL_WARN,ELS_VM,"DW_CFA_expression/DW_CFA_val_expression is not supported in the DWARF VM yet. Ignoring this instruction. This means that the register rules will not be accurate.\n");
+      logprintf(ELL_WARN,ELS_VM,"DWARF instruction 0x%x is not supported in the DWARF VM yet. Ignoring this instruction. This means that the register rules will not be accurate.\n",inst.type);
       break;
     case DW_CFA_nop:
       //do nothing, nothing changed

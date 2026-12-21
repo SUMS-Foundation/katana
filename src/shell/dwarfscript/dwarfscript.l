@@ -78,7 +78,7 @@ extern int dwLineNumber;
 //values saved for the parser
 extern char* savedString;
 extern int savedRegisterNumber;
-extern int savedInt;
+extern word_t savedInt;
 extern double savedDouble;
 extern byte* savedData;
 extern int savedDataLen;
@@ -264,10 +264,10 @@ IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
 "," return ',';
 
 
-{POS_INT}   savedInt=atoi(yydwtext); return T_POS_INT;
-{NONNEG_INT}   savedInt=atoi(yydwtext); return T_NONNEG_INT;
-{INT}   savedInt=atoi(yydwtext); return T_INT;
-{HEX}   savedInt=strtol(yydwtext, NULL, 16); return T_NONNEG_INT;
+{POS_INT}   savedInt=strtoul(yydwtext,NULL,10); return T_POS_INT;
+{NONNEG_INT}   savedInt=strtoul(yydwtext,NULL,10); return T_NONNEG_INT;
+{INT}   savedInt=strtoul(yydwtext,NULL,10); return T_INT;
+{HEX}   savedInt=strtoul(yydwtext,NULL,16); return T_NONNEG_INT;
 {HEXDATA}   getDataFromHexdata(yytext+4); return T_HEXDATA;
 {FLOAT}   savedDouble=strtod(yydwtext,NULL); return T_FLOAT;
 "true"|"yes" return T_BOOL_TRUE;
@@ -282,7 +282,7 @@ IDENTIFIER [a-zA-Z_][a-zA-Z_0-9]*
 }
 
 <IN_STRING>{
-  "\""        savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
+  "\""        accumulateText("");savedString=strdup(finishAccumulateText());BEGIN(INITIAL);return T_STRING_LITERAL;
   [^\"\n\\]*  accumulateText(yydwtext);
   \\\n        dwLineNumber++;//eat newlines
   \\\"        accumulateText(yydwtext);

@@ -60,6 +60,7 @@
 #include <dwarf.h>
 #include "util/logging.h"
 #include "leb.h"
+#include "eh_pe.h"
 
 char** dwarfExpressionNames;
 
@@ -74,6 +75,15 @@ void addBytes(DwarfInstructions* instrs,byte* bytes,int numBytes)
   instrs->numBytes+=numBytes;
 }
 
+//some opcodes hold their first operand in their low 6 bits
+static void checkFitsInOpcode(char* opcodeName,word_t operand)
+{
+  if(operand > 0x3f)
+  {
+    death("Operand %zu does not fit in the 6 bits %s has for it\n",operand,opcodeName);
+  }
+}
+
 //add a new instruction to an array of instructions
 void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
 {
@@ -82,13 +92,12 @@ void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
   switch(instr->opcode)
   {
   case DW_CFA_nop:
-  case DW_CFA_same_value:
     b=instr->opcode;
     addBytes(instrs,&b,1);
     break;
   case DW_CFA_offset:
     bytes=zmalloc(1+instr->arg2NumBytes);
-    assert(instr->arg1 < 128);
+    checkFitsInOpcode("DW_CFA_offset",instr->arg1);
     bytes[0]=DW_CFA_offset | instr->arg1;
     memcpy(bytes+1,instr->arg2Bytes,instr->arg2NumBytes);
     addBytes(instrs,bytes,1+instr->arg2NumBytes);
@@ -101,6 +110,7 @@ void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
   case DW_CFA_def_cfa_expression:
   case DW_CFA_GNU_args_size:
   case DW_CFA_undefined:
+  case DW_CFA_same_value:
     bytes=zmalloc(1+instr->arg1NumBytes);
     bytes[0]=instr->opcode;
     memcpy(bytes+1,instr->arg1Bytes,instr->arg1NumBytes);
@@ -142,20 +152,15 @@ void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
   //general purpose dwarf manipulation though, so we'll support these
   //instructions for those purposes.
   case DW_CFA_set_loc:
-    bytes=zmalloc(1+instr->arg1NumBytes);
-    assert(instr->arg1NumBytes==sizeof(addr_t));
+    bytes=zmalloc(1+sizeof(addr_t));
     bytes[0]=instr->opcode;
-    memcpy(bytes+1,instr->arg1Bytes,instr->arg1NumBytes);
-    addBytes(instrs,bytes,1+instr->arg1NumBytes);
+    memcpy(bytes+1,&instr->arg1,sizeof(addr_t));
+    addBytes(instrs,bytes,1+sizeof(addr_t));
     free(bytes);
     break;
   case DW_CFA_advance_loc:
     bytes=zmalloc(1);
-    if(instr->arg1 > 0xc0)
-    {
-      //more than the low-order 6 bits are used
-      death("Location will not fit into encoding for DW_CFA_advance_loc\n");
-    }
+    checkFitsInOpcode("DW_CFA_advance_loc",instr->arg1);
     bytes[0]=instr->opcode | instr->arg1;
     addBytes(instrs,bytes,1);
     free(bytes);
@@ -195,6 +200,7 @@ void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
     break;
   case DW_CFA_restore:
     bytes=zmalloc(1);
+    checkFitsInOpcode("DW_CFA_restore",instr->arg1);
     bytes[0]=DW_CFA_restore | instr->arg1;
     addBytes(instrs,bytes,1);
     free(bytes);
@@ -217,6 +223,20 @@ void addInstruction(DwarfInstructions* instrs,DwarfInstruction* instr)
 }
 
 
+static void printOneRegister(FILE* file,char* name,RegInstruction inst,int printFlags)
+{
+  fprintf(file,"%s ",name);
+  printReg(file,inst.arg1Reg,printFlags);
+  fprintf(file,"\n");
+}
+
+static void printRegisterAndOffset(FILE* file,char* name,RegInstruction inst,int printFlags)
+{
+  fprintf(file,"%s ",name);
+  printReg(file,inst.arg1Reg,printFlags);
+  fprintf(file," %zi\n",(sword_t)inst.arg2);
+}
+
 //printing flags should be OR'd DwarfInstructionPrintFlags
 void printInstruction(FILE* file,RegInstruction inst,int printFlags)
 {
@@ -238,7 +258,13 @@ void printInstruction(FILE* file,RegInstruction inst,int printFlags)
     fprintf(file,"DW_CFA_advance_loc4 %zi\n",inst.arg1);
     break;
   case DW_CFA_undefined:
-    fprintf(file, "DW_CFA_undefined r%zi\n", inst.arg1);
+    printOneRegister(file,"DW_CFA_undefined",inst,printFlags);
+    break;
+  case DW_CFA_same_value:
+    printOneRegister(file,"DW_CFA_same_value",inst,printFlags);
+    break;
+  case DW_CFA_restore_extended:
+    printOneRegister(file,"DW_CFA_restore_extended",inst,printFlags);
     break;
   case DW_CFA_offset:
     {
@@ -248,18 +274,19 @@ void printInstruction(FILE* file,RegInstruction inst,int printFlags)
     }
     break;
   case DW_CFA_offset_extended:
-    {
-      fprintf(file, "DW_CFA_offset_extended ");
-      printReg(file, inst.arg1Reg, printFlags);
-      fprintf(file, " %zu\n", inst.arg2);
-    }
+    printRegisterAndOffset(file,"DW_CFA_offset_extended",inst,printFlags);
     break;
   case DW_CFA_offset_extended_sf:
-    {
-      fprintf(file, "DW_CFA_offset_extended_sf ");
-      printReg(file, inst.arg1Reg, printFlags);
-      fprintf(file, " %zi\n", (sword_t)inst.arg2);
-    }
+    printRegisterAndOffset(file,"DW_CFA_offset_extended_sf",inst,printFlags);
+    break;
+  case DW_CFA_val_offset:
+    printRegisterAndOffset(file,"DW_CFA_val_offset",inst,printFlags);
+    break;
+  case DW_CFA_val_offset_sf:
+    printRegisterAndOffset(file,"DW_CFA_val_offset_sf",inst,printFlags);
+    break;
+  case DW_CFA_def_cfa_sf:
+    printRegisterAndOffset(file,"DW_CFA_def_cfa_sf",inst,printFlags);
     break;
   case DW_CFA_restore:
     fprintf(file,"DW_CFA_restore ");
@@ -297,11 +324,8 @@ void printInstruction(FILE* file,RegInstruction inst,int printFlags)
     fprintf(file,"\n");
     break;
   case DW_CFA_KATANA_fixups:
-    fprintf(file,"DW_CFA_KATANA_fixups ");
   case DW_CFA_KATANA_fixups_pointer:
-    {
-      fprintf(file,"DW_CFA_KATANA_fixups_pointer ");
-    }
+    fprintf(file,DW_CFA_KATANA_fixups==inst.type?"DW_CFA_KATANA_fixups ":"DW_CFA_KATANA_fixups_pointer ");
     if(ERT_NONE==inst.arg1Reg.type)
     {
       fprintf(file,"r%zi ",inst.arg1);
@@ -353,7 +377,7 @@ void printInstruction(FILE* file,RegInstruction inst,int printFlags)
     fprintf(file,"DW_CFA_def_cfa_offset %zu\n",inst.arg1);
     break;
   case DW_CFA_def_cfa_offset_sf:
-    fprintf(file,"DW_CFA_def_cfa_offset %zi\n",inst.arg1);
+    fprintf(file,"DW_CFA_def_cfa_offset_sf %zi\n",inst.arg1);
     break;
   case DW_CFA_remember_state:
     fprintf(file,"DW_CFA_remember_state\n");
@@ -426,18 +450,21 @@ DwarfInstruction regInstructionToRawDwarfInstruction(RegInstruction* inst)
     
     assert(result.arg1NumBytes==1);//since it's being encoded with the operand
     result.arg2=inst->arg2;
-    result.arg2Bytes=intToLEB128(inst->arg2,&result.arg2NumBytes);
+    result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),false,&result.arg2NumBytes);
     break;
   case DW_CFA_register:
     result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
     result.arg2Bytes=encodeRegAsLEB128(inst->arg2Reg,false,&result.arg2NumBytes);
     break;
   case DW_CFA_offset_extended:
+  case DW_CFA_val_offset:
   case DW_CFA_def_cfa:
     result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
     result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),false,&result.arg2NumBytes);
     break;
   case DW_CFA_offset_extended_sf:
+  case DW_CFA_val_offset_sf:
+  case DW_CFA_def_cfa_sf:
     result.arg1Bytes=encodeRegAsLEB128(inst->arg1Reg,false,&result.arg1NumBytes);
     result.arg2Bytes=encodeAsLEB128((byte*)&inst->arg2,sizeof(inst->arg2),true,&result.arg2NumBytes);
     break;
@@ -581,6 +608,7 @@ void encodeDwarfExprInstr(DwarfExprInstr* instr,GrowingBuffer* buf)
   case DW_OP_gt:
   case DW_OP_ne:
   case DW_OP_nop:
+  case DW_OP_stack_value:
     //don't need to do anything for these opcodes
     break;
     //handle all the opcodes which take a 1-byte argument
@@ -606,10 +634,10 @@ void encodeDwarfExprInstr(DwarfExprInstr* instr,GrowingBuffer* buf)
     //handle all the opcodes which take an 8-byte arugment
   case DW_OP_const8u:
   case DW_OP_const8s:
-    //this may be an issue if on 32-bit but presumably these don't
-    //get used on 32-bit. We'll add support to katana for it if we
-    //need to
-    assert(sizeof(instr->arg1)>=8);
+    if(sizeof(instr->arg1)<8)
+    {
+      death("DW_OP_const8u and DW_OP_const8s are not supported on 32-bit\n");
+    }
     addToGrowingBuffer(buf,&instr->arg1,8);
     break;
     //handle all the opcodes which take a target machine address
@@ -620,6 +648,8 @@ void encodeDwarfExprInstr(DwarfExprInstr* instr,GrowingBuffer* buf)
     //handle all the opcodes which take an unsigned LEB argument
   case DW_OP_constu:
   case DW_OP_plus_uconst:
+  case DW_OP_regx:
+  case DW_OP_piece:
     {
       usint numBytes;
       byte* data=encodeAsLEB128((byte*)&instr->arg1,sizeof(instr->arg1),false,&numBytes);
@@ -713,16 +743,32 @@ byte* encodeDwarfExprAsFormBlock(DwarfExpr expr,usint* numBytesOut)
 
 //convert the higher-level RegInstruction format into the raw string
 //of binary bytes that is the DwarfInstructions structure
-DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs)
+//addrEncoding is the DW_EH_PE encoding of the addresses in the FDEs
+DwarfInstructions serializeDwarfRegInstructions(RegInstruction* regInstrs,int numRegInstrs,
+                                                byte addrEncoding)
 {
   DwarfInstructions result;
   memset(&result,0,sizeof(result));
   for(int i=0;i<numRegInstrs;i++)
   {
+    if(DW_CFA_set_loc==regInstrs[i].type)
+    {
+      checkSetLocEncoding(addrEncoding);
+    }
     DwarfInstruction instr=regInstructionToRawDwarfInstruction(regInstrs+i);
     addInstruction(&result,&instr);
   }
   return result;
+}
+
+//DW_CFA_set_loc encodes its address like the FDEs do. Dies unless that
+//is as a plain address, the only encoding supported for it
+void checkSetLocEncoding(byte addrEncoding)
+{
+  if(addrEncoding!=DW_EH_PE_absptr)
+  {
+    death("DW_CFA_set_loc is not supported with address encoding 0x%x\n",addrEncoding);
+  }
 }
 
 void destroyRawInstructions(DwarfInstructions instrs)
@@ -940,6 +986,8 @@ void printExprInstruction(FILE* file,char* prefix,DwarfExprInstr instr,int print
   case DW_OP_addr:
   case DW_OP_constu:
   case DW_OP_plus_uconst:
+  case DW_OP_regx:
+  case DW_OP_piece:
     fprintf(file," 0x%zx",instr.arg1);
     break;
     //then deal with the signed ones
@@ -986,7 +1034,7 @@ void printExprInstruction(FILE* file,char* prefix,DwarfExprInstr instr,int print
   //instructions with more than one argument
   case DW_OP_bregx:
     fprintf(file," 0x%zx",instr.arg1);
-    fprintf(file," 0x%zi",(sword_t)instr.arg2);
+    fprintf(file," %zi",(sword_t)instr.arg2);
     break;
   }
   fprintf(file,"\n");

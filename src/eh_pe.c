@@ -159,6 +159,11 @@ addr_t encodeEHPointerFromEncoding(addr_t pointer,byte encoding,
                                    addr_t pointerLocation,int* numBytesOut)
 {
   *numBytesOut=getPointerSizeFromEHPointerEncoding(encoding);
+  if(!pointer)
+  {
+    //null stays zero under every encoding
+    return 0;
+  }
   int application=encoding & 0xF0;
   //DW_EH_PE_indirect can be ORd with one of the others.  we don't
   //care about it right now, all we have to do is to make sure that if
@@ -205,7 +210,6 @@ addr_t decodeEHPointer(byte* data,int len,addr_t dataStartAddress,byte encoding,
   int application=encoding & 0xF0;
   int format=encoding & 0xF;
   addr_t result=0;
-  bool resultSigned=false;
   usint byteSize=0;
   switch(format)
   {
@@ -214,14 +218,12 @@ addr_t decodeEHPointer(byte* data,int len,addr_t dataStartAddress,byte encoding,
     byteSize=sizeof(addr_t);
     break;
   case DW_EH_PE_sdata2:
-    resultSigned=true;
   case DW_EH_PE_udata2:
     assert(len>=2);
     memcpy(&result,data,2);
     byteSize=2;
     break;
   case DW_EH_PE_sdata4:
-    resultSigned=true;
   case DW_EH_PE_udata4:
     assert(len>=4);
     memcpy(&result,data,4);
@@ -232,35 +234,32 @@ addr_t decodeEHPointer(byte* data,int len,addr_t dataStartAddress,byte encoding,
     assert(len>=8);
     assert(sizeof(addr_t)>=8);
     memcpy(&result,data,8);
-    byteSize=4;
+    byteSize=8;
     break;
   case DW_EH_PE_uleb128:
-    {
-      usint numBytes;
-      byte* decodedLEB=decodeLEB128(data,false,&numBytes,&byteSize);
-      assert(numBytes<=sizeof(result));
-      memcpy(&result,decodedLEB,numBytes);
-      free(decodedLEB);
-    }
+    result=leb128ToUWord(data,&byteSize);
     break;
   case DW_EH_PE_sleb128:
-    {
-      resultSigned=true;
-      usint numBytes;
-      byte* decodedLEB=decodeLEB128(data,false,&numBytes,&byteSize);
-      assert(numBytes<=sizeof(result));
-      memcpy(&result,decodedLEB,numBytes);
-      free(decodedLEB);
-    }
+    result=leb128ToSWord(data,&byteSize);
     break;
   default:
     //todo: implement DW_EH_PE_omit
     death("decodeEHPointer not implemented for unknown eh_frame pointer encoding yet\n");
   }
 
+  if(DW_EH_PE_sdata2==format || DW_EH_PE_sdata4==format)
+  {
+    result=sextend(result,byteSize);
+  }
+
   if(bytesRead)
   {
     *bytesRead=byteSize;
+  }
+  if(!result)
+  {
+    //null stays zero under every encoding
+    return 0;
   }
 
   //DW_EH_PE_indirect can be ORd with one of the others.  we don't
@@ -273,10 +272,6 @@ addr_t decodeEHPointer(byte* data,int len,addr_t dataStartAddress,byte encoding,
   case DW_EH_PE_absptr:
     return result;
   case DW_EH_PE_pcrel:
-    //todo: do I need to treat signed any differently? I forget the
-    //details of how gcc munges arithmetic. Theoretically 2's
-    //complement requires no changes to addition since it's just
-    //overflow...
     if(!dataStartAddress)
     {
       logprintf(ELL_WARN,ELS_DWARF_FRAME,"decoding pc-relative pointer with null PC. This is probably not what is intended\n");
