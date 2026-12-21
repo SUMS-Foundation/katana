@@ -518,10 +518,6 @@ top_srcdir = @top_srcdir@
 SUBDIRS = src tests doc
 TESTS_ENVIRONMENT = PATH=$(PWD):$(PATH) CC="$(CC)"
 TESTS = tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh tests/shell/shell_test.sh tests/dwarfscript/round_trip_test.py tests/patch/patch_test.py ./run_dwarf_tests.sh  ./patch_unit_tests
-EXTRA_DIST = LICENSE KNOWN_BUGS $(TESTS) validator.py tests/hotpatch/check_plt_copy.py tests/patch/case.h tests/patch/cases
-SIGFILES_GZ = $(DIST_ARCHIVES:.gz=.gz.sig)
-SIGFILES_BZ = $(SIGFILES_GZ:.bz2=.bz2.sig)
-SIGFILES = $(SIGFILES_BZ) 
 all: config.h
 	$(MAKE) $(AM_MAKEFLAGS) all-recursive
 
@@ -967,6 +963,9 @@ distdir-am: $(DISTFILES)
 	      || exit 1; \
 	  fi; \
 	done
+	$(MAKE) $(AM_MAKEFLAGS) \
+	  top_distdir="$(top_distdir)" distdir="$(distdir)" \
+	  dist-hook
 	-test -n "$(am__skip_mode_fix)" \
 	|| find "$(distdir)" -type d ! -perm -755 \
 		-exec chmod u+rwx,go+rx {} \; -o \
@@ -1217,8 +1216,8 @@ uninstall-am:
 .PHONY: $(am__recursive_targets) CTAGS GTAGS TAGS all all-am all-local \
 	am--refresh check check-TESTS check-am clean clean-cscope \
 	clean-generic cscope cscopelist-am ctags ctags-am dist \
-	dist-all dist-bzip2 dist-gzip dist-lzip dist-shar dist-tarZ \
-	dist-xz dist-zip dist-zstd distcheck distclean \
+	dist-all dist-bzip2 dist-gzip dist-hook dist-lzip dist-shar \
+	dist-tarZ dist-xz dist-zip dist-zstd distcheck distclean \
 	distclean-generic distclean-hdr distclean-tags distcleancheck \
 	distdir distuninstallcheck dvi dvi-am html html-am info \
 	info-am install install-am install-data install-data-am \
@@ -1236,14 +1235,9 @@ uninstall-am:
 all-local : src/katana
 	if [ ! -x katana ]; then ln -s src/katana katana ;fi
 
-release : dist
-	stat=`git status -uno -s`; if [[ $$stat ]]; then echo "commit your changes first"; exit 1; fi
-	gpg -b $(DIST_ARCHIVES)
-	git tag $(PACKAGE_VERSION)
-	scp $(DIST_ARCHIVES) $(SIGFILES) electron@dl.sv.nongnu.org:/releases/katana/
-	scp $(DIST_ARCHIVES) $SIGFILES) electron100@frs.sourceforge.net:/home/frs/project/katana-patcher/
-#TODO: if anyone else ever gains admin rights on the project the
-#name above will not always be electron
+#the archive holds every file of the repository besides the generated ones
+dist-hook :
+	cd $(srcdir) && git ls-files -z | tar -cf - --null -T - | tar -xf - -C $(abs_top_builddir)/$(distdir)
 
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.

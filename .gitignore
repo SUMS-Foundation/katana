@@ -13,7 +13,6 @@
 *~
 .#*
 /Makefile
-/apache_info.ksh
 /autom4te.cache
 /config.h
 /config.h.in~

@@ -141,14 +141,10 @@ am__objects_7 = shell/variableTypes/katana-elfVariableData.$(OBJEXT) \
 	shell/variableTypes/katana-arrayData.$(OBJEXT) \
 	shell/variableTypes/katana-elfSectionData.$(OBJEXT) \
 	shell/variableTypes/katana-stringData.$(OBJEXT)
-am__objects_8 = shell/dwarfscript/katana-dwarfscript.yy.$(OBJEXT) \
-	shell/dwarfscript/katana-dwarfscript.tab.$(OBJEXT)
-am__objects_9 = shell/katana-shell.$(OBJEXT) \
-	shell/katana-shell.yy.$(OBJEXT) \
-	shell/katana-shell.tab.$(OBJEXT) shell/katana-param.$(OBJEXT) \
-	shell/katana-variable.$(OBJEXT) \
+am__objects_8 = shell/katana-shell.$(OBJEXT) \
+	shell/katana-param.$(OBJEXT) shell/katana-variable.$(OBJEXT) \
 	shell/katana-arrayAccessParam.$(OBJEXT) $(am__objects_6) \
-	$(am__objects_7) $(am__objects_8)
+	$(am__objects_7)
 am_katana_OBJECTS = katana-katana.$(OBJEXT) \
 	katana-dwarftypes.$(OBJEXT) katana-elfparse.$(OBJEXT) \
 	katana-elfutil.$(OBJEXT) katana-types.$(OBJEXT) \
@@ -160,8 +156,12 @@ am_katana_OBJECTS = katana-katana.$(OBJEXT) \
 	katana-commandLine.$(OBJEXT) katana-elfwriter.$(OBJEXT) \
 	katana-eh_pe.$(OBJEXT) $(am__objects_1) $(am__objects_2) \
 	$(am__objects_3) $(am__objects_4) $(am__objects_5) \
-	$(am__objects_9)
-katana_OBJECTS = $(am_katana_OBJECTS)
+	$(am__objects_8)
+nodist_katana_OBJECTS = shell/katana-shell.yy.$(OBJEXT) \
+	shell/katana-shell.tab.$(OBJEXT) \
+	shell/dwarfscript/katana-dwarfscript.yy.$(OBJEXT) \
+	shell/dwarfscript/katana-dwarfscript.tab.$(OBJEXT)
+katana_OBJECTS = $(am_katana_OBJECTS) $(nodist_katana_OBJECTS)
 katana_DEPENDENCIES =
 katana_LINK = $(CXXLD) $(AM_CXXFLAGS) $(CXXFLAGS) $(katana_LDFLAGS) \
 	$(LDFLAGS) -o $@
@@ -271,7 +271,7 @@ AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
-SOURCES = $(katana_SOURCES)
+SOURCES = $(katana_SOURCES) $(nodist_katana_SOURCES)
 DIST_SOURCES = $(katana_SOURCES)
 RECURSIVE_TARGETS = all-recursive check-recursive cscopelist-recursive \
 	ctags-recursive dvi-recursive html-recursive info-recursive \
@@ -459,26 +459,16 @@ katana_CPPFLAGS = $(INCLUDEFLAGS) -g -Wall  $(DEFINEFLAGS)
 katana_LDFLAGS = -L ../external/
 katana_LDADD = -ldwarf -lelf -lm -lunwind  -lunwind-ptrace -l$(LIBUNWIND) -lreadline
 PATCHER_SRC = patcher/hotpatch.c patcher/target.c patcher/patchapply.c patcher/versioning.c patcher/linkmap.c patcher/safety.c patcher/pmap.c
-PATCHER_H = patcher/hotpatch.h patcher/target.h patcher/patchapply.h patcher/versioning.h patcher/linkmap.h patcher/safety.h patcher/pmap.h
 PATCHWRITE_SRC = patchwrite/patchwrite.c patchwrite/codediff.c patchwrite/typediff.c  patchwrite/sourcetree.c patchwrite/write_to_dwarf.c patchwrite/elfcmp.c
-PATCHWRITE_H = patchwrite/patchwrite.h patchwrite/codediff.h patchwrite/typediff.h patchwrite/sourcetree.h patchwrite/write_to_dwarf.h patchwrite/elfcmp.h
 UTIL_SRC = util/dictionary.c util/hash.c util/util.c util/map.c util/list.c util/logging.c util/path.c util/refcounted.c util/stack.c util/cxxutil.cpp util/growingBuffer.c util/file.c
-UTIL_H = util/dictionary.h util/hash.h util/util.h util/map.h util/list.h util/logging.h util/path.h util/refcounted.h util/stack.h util/cxxutil.h util/growingBuffer.h util/file.h
 SHELL_VARIABLE_SRC = shell/variableTypes/elfVariableData.cpp shell/variableTypes/rawVariableData.cpp shell/variableTypes/arrayData.cpp shell/variableTypes/elfSectionData.cpp shell/variableTypes/stringData.cpp
-SHELL_VARIABLE_H = shell/variableTypes/elfVariableData.h shell/variableTypes/rawVariableData.h shell/variableTypes/arrayData.h shell/variableTypes/elfSectionData.h shell/variableTypes/stringData.h
 SHELL_COMMANDS_SRC = shell/commands/command.cpp shell/commands/loadCommand.cpp shell/commands/saveCommand.cpp shell/commands/replaceCommand.cpp shell/commands/dwarfscriptCommand.cpp shell/commands/shellCommand.cpp shell/commands/infoCommand.cpp  shell/commands/hashCommand.cpp shell/commands/patchCommand.cpp shell/commands/extractCommand.cpp
-SHELL_COMMANDS_H = shell/commands/command.h shell/commands/loadCommand.h shell/commands/saveCommand.h shell/commands/replaceCommand.h shell/commands/dwarfscriptCommand.h shell/commands/shellCommand.h shell/commands/infoCommand.h shell/commands/hashCommand.cpp shell/commands/patchCommand.h shell/commands/extractCommand.h
-DWARFSCRIPT_SRC = shell/dwarfscript/dwarfscript.yy.c shell/dwarfscript/dwarfscript.tab.c
-DWARFSCRIPT_H = shell/dwarfscript/dwarfscript.tab.h
-SHELL_SRC = shell/shell.cpp  shell/shell.yy.cpp shell/shell.tab.cpp shell/param.cpp shell/variable.cpp shell/arrayAccessParam.cpp $(SHELL_COMMANDS_SRC) $(SHELL_VARIABLE_SRC) $(DWARFSCRIPT_SRC)
-SHELL_H = shell/shell.h shell/parse_helper.h shell/shell.tab.hpp shell/param.h shell/variable.h  shell/arrayAccessParam.h $(SHELL_COMMANDS_SRC) $(SHELL_VARIABLE_H) $(DWARFSCRIPT_H)
+SHELL_SRC = shell/shell.cpp shell/param.cpp shell/variable.cpp shell/arrayAccessParam.cpp $(SHELL_COMMANDS_SRC) $(SHELL_VARIABLE_SRC)
 INFO_SRC = info/fdedump.c info/dwinfo_dump.c  info/unsafe_funcs_dump.c
-INFO_H = info/fdedump.h info/dwinfo_dump.h  info/unsafe_funcs_dump.h
 REWRITER_SRC = rewriter/rewrite.c
-REWRITER_H = rewriter/rewrite.h
-H_FILES = dwarftypes.h elfparse.h elfutil.h types.h dwarf_instr.h register.h relocation.h symbol.h fderead.h dwarfvm.h katana_config.h arch.h constants.h leb.h callFrameInfo.h  elfwriter.h eh_pe.h $(PATCHER_H) $(PATCHWRITE_H) $(UTIL_H) $(INFO_H) $(REWRITER_H) $(SHELL_H)
-EXTRA_DIST = $(H_FILES)
 katana_SOURCES = katana.c dwarftypes.c   elfparse.c elfutil.c  types.c  dwarf_instr.c register.c relocation.c symbol.c fderead.c dwarfvm.c katana_config.c leb.c callFrameInfo.c exceptTable.c commandLine.c  elfwriter.c eh_pe.c $(PATCHWRITE_SRC) $(PATCHER_SRC) $(UTIL_SRC) $(INFO_SRC) $(REWRITER_SRC) $(SHELL_SRC)
+#generated by flex and bison
+nodist_katana_SOURCES = shell/shell.yy.cpp shell/shell.tab.cpp shell/dwarfscript/dwarfscript.yy.c shell/dwarfscript/dwarfscript.tab.c
 BFLAGS = -d -v
 all: all-recursive
 
@@ -652,10 +642,6 @@ shell/$(DEPDIR)/$(am__dirstamp):
 	@: > shell/$(DEPDIR)/$(am__dirstamp)
 shell/katana-shell.$(OBJEXT): shell/$(am__dirstamp) \
 	shell/$(DEPDIR)/$(am__dirstamp)
-shell/katana-shell.yy.$(OBJEXT): shell/$(am__dirstamp) \
-	shell/$(DEPDIR)/$(am__dirstamp)
-shell/katana-shell.tab.$(OBJEXT): shell/$(am__dirstamp) \
-	shell/$(DEPDIR)/$(am__dirstamp)
 shell/katana-param.$(OBJEXT): shell/$(am__dirstamp) \
 	shell/$(DEPDIR)/$(am__dirstamp)
 shell/katana-variable.$(OBJEXT): shell/$(am__dirstamp) \
@@ -719,6 +705,10 @@ shell/variableTypes/katana-elfSectionData.$(OBJEXT):  \
 shell/variableTypes/katana-stringData.$(OBJEXT):  \
 	shell/variableTypes/$(am__dirstamp) \
 	shell/variableTypes/$(DEPDIR)/$(am__dirstamp)
+shell/katana-shell.yy.$(OBJEXT): shell/$(am__dirstamp) \
+	shell/$(DEPDIR)/$(am__dirstamp)
+shell/katana-shell.tab.$(OBJEXT): shell/$(am__dirstamp) \
+	shell/$(DEPDIR)/$(am__dirstamp)
 shell/dwarfscript/$(am__dirstamp):
 	@$(MKDIR_P) shell/dwarfscript
 	@: > shell/dwarfscript/$(am__dirstamp)
@@ -1560,34 +1550,6 @@ shell/katana-shell.obj: shell/shell.cpp
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.obj `if test -f 'shell/shell.cpp'; then $(CYGPATH_W) 'shell/shell.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.cpp'; fi`
 
-shell/katana-shell.yy.o: shell/shell.yy.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.yy.o -MD -MP -MF shell/$(DEPDIR)/katana-shell.yy.Tpo -c -o shell/katana-shell.yy.o `test -f 'shell/shell.yy.cpp' || echo '$(srcdir)/'`shell/shell.yy.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.yy.Tpo shell/$(DEPDIR)/katana-shell.yy.Po
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.yy.cpp' object='shell/katana-shell.yy.o' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.yy.o `test -f 'shell/shell.yy.cpp' || echo '$(srcdir)/'`shell/shell.yy.cpp
-
-shell/katana-shell.yy.obj: shell/shell.yy.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.yy.obj -MD -MP -MF shell/$(DEPDIR)/katana-shell.yy.Tpo -c -o shell/katana-shell.yy.obj `if test -f 'shell/shell.yy.cpp'; then $(CYGPATH_W) 'shell/shell.yy.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.yy.cpp'; fi`
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.yy.Tpo shell/$(DEPDIR)/katana-shell.yy.Po
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.yy.cpp' object='shell/katana-shell.yy.obj' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.yy.obj `if test -f 'shell/shell.yy.cpp'; then $(CYGPATH_W) 'shell/shell.yy.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.yy.cpp'; fi`
-
-shell/katana-shell.tab.o: shell/shell.tab.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.tab.o -MD -MP -MF shell/$(DEPDIR)/katana-shell.tab.Tpo -c -o shell/katana-shell.tab.o `test -f 'shell/shell.tab.cpp' || echo '$(srcdir)/'`shell/shell.tab.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.tab.Tpo shell/$(DEPDIR)/katana-shell.tab.Po
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.tab.cpp' object='shell/katana-shell.tab.o' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.tab.o `test -f 'shell/shell.tab.cpp' || echo '$(srcdir)/'`shell/shell.tab.cpp
-
-shell/katana-shell.tab.obj: shell/shell.tab.cpp
-@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.tab.obj -MD -MP -MF shell/$(DEPDIR)/katana-shell.tab.Tpo -c -o shell/katana-shell.tab.obj `if test -f 'shell/shell.tab.cpp'; then $(CYGPATH_W) 'shell/shell.tab.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.tab.cpp'; fi`
-@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.tab.Tpo shell/$(DEPDIR)/katana-shell.tab.Po
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.tab.cpp' object='shell/katana-shell.tab.obj' libtool=no @AMDEPBACKSLASH@
-@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.tab.obj `if test -f 'shell/shell.tab.cpp'; then $(CYGPATH_W) 'shell/shell.tab.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.tab.cpp'; fi`
-
 shell/katana-param.o: shell/param.cpp
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-param.o -MD -MP -MF shell/$(DEPDIR)/katana-param.Tpo -c -o shell/katana-param.o `test -f 'shell/param.cpp' || echo '$(srcdir)/'`shell/param.cpp
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-param.Tpo shell/$(DEPDIR)/katana-param.Po
@@ -1839,6 +1801,34 @@ shell/variableTypes/katana-stringData.obj: shell/variableTypes/stringData.cpp
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/variableTypes/stringData.cpp' object='shell/variableTypes/katana-stringData.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/variableTypes/katana-stringData.obj `if test -f 'shell/variableTypes/stringData.cpp'; then $(CYGPATH_W) 'shell/variableTypes/stringData.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/variableTypes/stringData.cpp'; fi`
+
+shell/katana-shell.yy.o: shell/shell.yy.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.yy.o -MD -MP -MF shell/$(DEPDIR)/katana-shell.yy.Tpo -c -o shell/katana-shell.yy.o `test -f 'shell/shell.yy.cpp' || echo '$(srcdir)/'`shell/shell.yy.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.yy.Tpo shell/$(DEPDIR)/katana-shell.yy.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.yy.cpp' object='shell/katana-shell.yy.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.yy.o `test -f 'shell/shell.yy.cpp' || echo '$(srcdir)/'`shell/shell.yy.cpp
+
+shell/katana-shell.yy.obj: shell/shell.yy.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.yy.obj -MD -MP -MF shell/$(DEPDIR)/katana-shell.yy.Tpo -c -o shell/katana-shell.yy.obj `if test -f 'shell/shell.yy.cpp'; then $(CYGPATH_W) 'shell/shell.yy.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.yy.cpp'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.yy.Tpo shell/$(DEPDIR)/katana-shell.yy.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.yy.cpp' object='shell/katana-shell.yy.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.yy.obj `if test -f 'shell/shell.yy.cpp'; then $(CYGPATH_W) 'shell/shell.yy.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.yy.cpp'; fi`
+
+shell/katana-shell.tab.o: shell/shell.tab.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.tab.o -MD -MP -MF shell/$(DEPDIR)/katana-shell.tab.Tpo -c -o shell/katana-shell.tab.o `test -f 'shell/shell.tab.cpp' || echo '$(srcdir)/'`shell/shell.tab.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.tab.Tpo shell/$(DEPDIR)/katana-shell.tab.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.tab.cpp' object='shell/katana-shell.tab.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.tab.o `test -f 'shell/shell.tab.cpp' || echo '$(srcdir)/'`shell/shell.tab.cpp
+
+shell/katana-shell.tab.obj: shell/shell.tab.cpp
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -MT shell/katana-shell.tab.obj -MD -MP -MF shell/$(DEPDIR)/katana-shell.tab.Tpo -c -o shell/katana-shell.tab.obj `if test -f 'shell/shell.tab.cpp'; then $(CYGPATH_W) 'shell/shell.tab.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.tab.cpp'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) shell/$(DEPDIR)/katana-shell.tab.Tpo shell/$(DEPDIR)/katana-shell.tab.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='shell/shell.tab.cpp' object='shell/katana-shell.tab.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(katana_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -c -o shell/katana-shell.tab.obj `if test -f 'shell/shell.tab.cpp'; then $(CYGPATH_W) 'shell/shell.tab.cpp'; else $(CYGPATH_W) '$(srcdir)/shell/shell.tab.cpp'; fi`
 
 # This directory's subdirectories are mostly independent; you can cd
 # into them and run 'make' without going through this Makefile.

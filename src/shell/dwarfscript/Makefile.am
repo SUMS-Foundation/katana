@@ -10,7 +10,7 @@ dwarfscript.tab.c : dwarfscript.y
 
 
 dwarfscript.tab.h : dwarfscript.y
-	bison $(BFLAGS) -o dwarfscript.tab.cpp $<
+	bison $(BFLAGS) -o dwarfscript.tab.c $<
 
 
 all-local: dwarfscript.yy.c dwarfscript.tab.c

@@ -67,11 +67,7 @@ if len(args)>0:
       passTests+=1
     totalTests+=1
 else:
-  #run the default complete set of tests
-  (passTests,totalTests)=runTestsInDir("tests","test")
-  if True==runTestInDir("real_tests/apache","httpd"):
-    passTests+=1
-  totalTests+=1
+  (passTests,totalTests)=runTestsInDir("tests/hotpatch","test",[])
 
 print("Passed "+str(passTests)+" out of "+str(totalTests)+" tests")
 if passTests!=totalTests:

@@ -28,6 +28,10 @@
 
 	Add shell, Dwarfscript round-trip and hot-patch case tests
 
+	Install only the katana program
+
+	Put every file needed to build and test in the make dist archive
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin

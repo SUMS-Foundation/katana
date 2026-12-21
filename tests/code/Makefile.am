@@ -1,5 +1,5 @@
 AUTOMAKE_OPTIONS = subdir-objects
-bin_PROGRAMS=listsort lebtest configtest peektest
+check_PROGRAMS=listsort lebtest configtest peektest
 COMMON_CFLAGS=-Wall -g -std=c99 -D_POSIX_SOURCE -D_BSD_SOURCE -D_XOPEN_SOURCE -D_GNU_SOURCE -D_DEFAULT_SOURCE -I $(abs_top_srcdir)/src/ -I $(top_builddir)
 listsort_CFLAGS=$(COMMON_CFLAGS)
 lebtest_CFLAGS=$(COMMON_CFLAGS)

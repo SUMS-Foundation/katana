@@ -1,7 +1,7 @@
 include ../../Makefile_vars
 #malloc comes from a library with DT_GNU_HASH only (see gnuhashalloc.c)
 AM_CFLAGS+=-DGNUHASH_ALLOC
-bin_PROGRAMS=test
+check_PROGRAMS=test
 test_SOURCES=main.c
 test_DEPENDENCIES=libgnuhashalloc.so
 test_LDADD=-lgnuhashalloc
