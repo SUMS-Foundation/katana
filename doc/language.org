@@ -1,121 +1,163 @@
+#+TITLE: Dwarfscript Reference
+#+OPTIONS: ^:nil
 
-This document details brainstorming for the katana scripting language
+Dwarfscript is a text form of the call frame information in =.eh_frame=
+or =.debug_frame= and of the exception tables in =.gcc_except_table=.
+The Katana shell writes it with =dwarfscript emit= and compiles it with
+=dwarfscript compile=. The Katana User Guide (=katana.org=) describes
+the shell commands.
 
-* Overview
-  The scripting language allows programs to be written to transform
-  ELF files. This is similar to elfsh. Unlike elfsh, there is a much
-  greater emphasis on DWARF, which is really the purpose of writing a
-  new tool (aside from the fact that this tool already does
-  patching). If you just want normal static modification of binaries,
-  elfsh is a more complete and polished tool.
+* File Structure
+  A file holds top-level properties, followed by CIE, FDE and LSDA
+  blocks. The names follow the DWARF standard and the GCC exception
+  tables.
 
-* Language Elements
-  The language is very simple. Most lines consist of a command followed
-  by parameters. These commands can return values and thus assignment
-  is possible. All variable names are prefixed with $. Variables do
-  not need to be declared but they must be assigned before they are
-  used. 
-* Commands
-  Quick quide
-  | Command         | Arguments               | Description                                |
-  |-----------------+-------------------------+--------------------------------------------|
-  | load            | filename                | Load an ELF file. Return the ELF object    |
-  | save            | ELF,filename            | writes the given ELF object to disk        |
-  | print           | specier,ELF,[outfile]   | print various things about an elf object   |
-  | dwarfscript     | compile,input,[outfile] | operates on dwarfscript.                   |
-  | replace section | ELF,section,input       | replaces the given data section in the ELF |
-  |                 |                         |                                            |
-  |                 |                         |                                            |
-  |                 |                         |                                            |
+  + A property has the form =KEY: VALUE=.
+  + A block starts with =begin NAME= and ends with =end NAME=.
+  + A comment starts with =#= and ends with the line.
 
-** load
-** save
-** dwarfscript
-   Usage 'dwarscript COMMAND PARAMETERS'
-   Where PARAMETERS depend on COMMAND. The possible COMMAND choices
-   are as follows
-*** compile
-    Usage 'dwarfscript compile INPUT [OUTFILE]' input should be a file
-    or variable resolving to a textual representation of a dwarfscript
-    file. This input is resolved into an ELF section. If outfile is
-    specified, the binary data in this section is written into
-    outfile. The command returns an array with two items, the first
-    being the binary data for the .eh_frame section and the second
-    being the binary data for the .eh_frame_hdr section.
-*** emit
-    Usage 'dwarfscript emit (".eh_frame"|".debug_frame") ELF [outfile]'
-    Creates dwarfscript (writing it to [outfile] if specified) for
-    either the eh or debug_frame section of the given ELF object
-** replace
-   Usage 'replace WHAT ELF PARAMETERS'
-   where PARAMETERS depend on COMMAND. The possible choices for WHAT
-   to replace are as follows
-*** section
-    Usage 'replace section ELF SECTION_NAME SECTION_DATA'
-    
-** info
-   Usage 'info WHAT ELF [OUTFILE]'
-   Where the values of WHAT are as follows
-*** eh
-    Prints out information about .eh_frame and .gcc_except_table
-* Reserved Words
-  + load
-  + save
-  + translate
-  + dwarfscript
-  + data
-  + replace
-  + section
-  + compile
-  + emit
+  Integers are decimal or hexadecimal (=0x1f=), and registers are written
+  =r0=, =r1= and so on. Strings use double quotes. A pointer encoding is
+  one or more =DW_EH_PE_*= names separated by commas, such as
+  =DW_EH_PE_sdata4, DW_EH_PE_pcrel=.
 
-* Dwarfscript
-  Dwarfscript is a language for describing the contents of .eh_frame
-  or .debug_frame. It has the following types of statements
-** begin statements
-   syntax: begin SECTION
-   where SECTION is one of the following
-   + FDE
-   + CIE
-   + INSTRUCTIONS
-   
-   This is used to begin a new section describing a CIE or
-   FDE. INSTRUCTIONS sections reside within CIE or FDE sections
-** end statements
-   syntax: end SECTION
-   The analog of begin. Each begin statement must be matched by a
-   corresponding end
-** property statements
-   syntax: KEY : VALUE
-   (where the spaces on either side of the colon are optional)
-   
-   All statements inside FDE and CIE sections other than INSTRUCTIONS
-   sections are property statements. These statements are used to
-   describe the CIE or FDE.
-*** Top-level properties
-**** section_type
-**** section_location
-*** CIE properties
-**** index
-**** length
-**** version
-**** augmentation
-**** augmentation_data
-**** address_size
-**** segment_size
-**** data_align
-**** code_align
-**** return_addr_rule
-*** FDE properties
-**** index
-**** length
-**** cie_index
-**** initial_location
-**** address_range
-**** augmentation_data
-** instruction statements
-   These are statements describing dwarf instructions. They begin with
-   a dwarf opcode and are followed by parameters. There is no complete
-   treatment of them given here at this time but most can be inferred
-   from reading the DWARF standard. At a later date they will be fully
-   documented here
+  =CIE=, =FDE= and =LSDA= blocks have no names. Other blocks and
+  properties refer to them by position, starting at 0.
+
+* Top-Level Properties
+  | Property          | Value                                                            |
+  |-------------------+------------------------------------------------------------------|
+  | section_type      | ".eh_frame" or ".debug_frame"                                    |
+  | section_addr      | address of that section                                          |
+  | eh_hdr_addr       | address of .eh_frame_hdr                                         |
+  | eh_hdr_table_enc  | encoding of the .eh_frame_hdr table (default: datarel, sdata4)   |
+  | except_table_addr | address of .gcc_except_table                                     |
+
+* CIE
+  A CIE block holds the properties below and one =INSTRUCTIONS= block.
+
+  | Property            | Value                                          |
+  |---------------------+------------------------------------------------|
+  | index               | position of this CIE in the file               |
+  | version             | CIE version                                    |
+  | augmentation        | "S" for a signal frame, omitted otherwise      |
+  | data_align          | data alignment factor (may be negative)        |
+  | code_align          | code alignment factor                          |
+  | return_addr_rule    | number of the return address register           |
+  | fde_ptr_enc         | encoding of the addresses in the FDEs          |
+  | fde_lsda_ptr_enc    | encoding of the LSDA pointers in the FDEs      |
+  | personality_ptr_enc | encoding of the personality routine pointer    |
+  | personality         | address of the personality routine or its slot |
+  | address_size        | size of an address in bytes                    |
+  | segment_size        | size of a segment selector in bytes            |
+  | length              | ignored, because Katana computes it            |
+
+* FDE
+  An FDE block holds the properties below and one =INSTRUCTIONS= block.
+
+  | Property         | Value                               |
+  |------------------+-------------------------------------|
+  | index            | position of this FDE in the file    |
+  | cie_index        | index of its CIE, defined earlier   |
+  | initial_location | address of the first instruction    |
+  | address_range    | size of the code range in bytes     |
+  | lsda_idx         | position of its LSDA, if it has one |
+
+* INSTRUCTIONS
+  Each line holds one =DW_CFA_*= instruction followed by its operands,
+  separated by spaces. Offsets are factored, as in the binary form:
+  =DW_CFA_offset r6 2= with a =data_align= of -8 places the saved
+  register at CFA-16.
+
+  =DW_CFA_def_cfa_expression=, =DW_CFA_expression= and
+  =DW_CFA_val_expression= take an =EXPRESSION= block as their last
+  operand.
+
+* EXPRESSION
+  Each line holds one =DW_OP_*= operation followed by its operands. A
+  line can also hold a label, written =NAME:=. =DW_OP_skip= and
+  =DW_OP_bra= take a label or a byte offset.
+
+  Katana does not support =DW_OP_call2=, =DW_OP_call4=,
+  =DW_OP_call_ref=, =DW_OP_bit_piece= and =DW_OP_implicit_value=, and
+  stops when it finds one.
+
+* LSDA
+  An LSDA block describes the exception handling of one function. It
+  holds the properties below, =CALL_SITE= blocks and =ACTION= blocks.
+
+  | Property     | Value                                                 |
+  |--------------+-------------------------------------------------------|
+  | lpstart      | base of the landing pads (0: start of the function)   |
+  | typeinfo_enc | encoding of the type table                            |
+  | typeinfo     | one type table entry, repeated for each caught type   |
+
+** CALL_SITE
+   | Property     | Value                                                   |
+   |--------------+---------------------------------------------------------|
+   | position     | start of the call site, from the start of the function  |
+   | length       | size of the call site in bytes                          |
+   | landing_pad  | landing pad, from the landing pad base (0: none)        |
+   | has_action   | true or false                                           |
+   | first_action | position of the first ACTION, when has_action is true   |
+
+** ACTION
+   | Property | Value                                               |
+   |----------+-----------------------------------------------------|
+   | type_idx | position of a typeinfo entry, or match_all          |
+   | next     | position of the next ACTION in the chain, or none   |
+
+* Example
+  This is an excerpt of the output of =dwarfscript emit= for a C++
+  program. The FDE belongs to a function that catches one type.
+
+  #+BEGIN_EXAMPLE
+  section_type: ".eh_frame"
+  section_addr: 0x2040
+  eh_hdr_addr: 0x200c
+  except_table_addr: 0x2118
+  eh_hdr_table_enc: DW_EH_PE_sdata4, DW_EH_PE_datarel
+  begin CIE
+  index: 0
+  version: 1
+  data_align: -8
+  code_align: 1
+  return_addr_rule: 16
+  fde_ptr_enc: DW_EH_PE_sdata4, DW_EH_PE_pcrel
+  fde_lsda_ptr_enc: DW_EH_PE_sdata4, DW_EH_PE_pcrel
+  personality_ptr_enc: DW_EH_PE_sdata4, DW_EH_PE_indirect, DW_EH_PE_pcrel
+  personality: 0x4017
+  begin INSTRUCTIONS
+  DW_CFA_def_cfa r7 8
+  DW_CFA_offset r16 1
+  end INSTRUCTIONS
+  end CIE
+  begin FDE
+  index: 0
+  cie_index: 0
+  initial_location: 0x1229
+  address_range: 0xd1
+  lsda_idx: 0x0
+  begin INSTRUCTIONS
+  DW_CFA_advance_loc 5
+  DW_CFA_def_cfa_offset 16
+  DW_CFA_offset r6 2
+  end INSTRUCTIONS
+  end FDE
+  begin LSDA
+  lpstart: 0x0
+  typeinfo_enc: DW_EH_PE_sdata4, DW_EH_PE_indirect, DW_EH_PE_pcrel
+  begin CALL_SITE
+  position: 0x47
+  length: 0x5
+  landing_pad: 0x66
+  has_action: true
+  first_action: 0
+  end CALL_SITE
+  begin ACTION
+  type_idx: 0
+  next: none
+  end ACTION
+  typeinfo: 0x4010
+  end LSDA
+  #+END_EXAMPLE

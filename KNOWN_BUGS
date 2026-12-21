@@ -41,3 +41,6 @@ Known bugs and limitations in Katana
 
 * info eh ignores DW_CFA_same_value, DW_CFA_val_offset(_sf),
   DW_CFA_expression and DW_CFA_val_expression, with a warning.
+
+* libdwarf 0.x is not supported. Katana needs release 20210528 or
+  older.

@@ -1,13 +1,14 @@
-#File: katana.org
-#Author: James Oakley
-#Copyright (C): 2010 Dartmouth College
-#License: GNU Free Documentation License
-#Date, January, 2010
-#Description: validate the output of a single unit test for katana
-#+OPTIONS: LaTeX:t
-#+OPTIONS: Tex:t
-#+OPTIONS ^:nil
-#+OPTIONS _:nil
+# File: katana.org
+# Author: James Oakley
+# Copyright (C): 2010 Dartmouth College
+# License: GNU Free Documentation License
+# Date, January, 2010
+# Description: Katana User Guide
+#+TITLE: Katana: An ELF/DWARF Manipulation Tool with Hotpatching Capabilities
+#+AUTHOR: James Oakley
+#+EMAIL: electron100@gmail.com
+#+DATE: December 2026
+#+OPTIONS: ^:nil email:t timestamp:nil
 #+LATEX_HEADER:  \usepackage{graphicx}
 
        Katana User Guide
@@ -15,10 +16,10 @@
 * Introduction
   Katana is a research system for ELF/DWARF manipulation. It was
   originally developed for research into hotpatching. It was later
-  revised for research into security implication of gcc/C++ exception
+  revised for research into security implications of gcc/C++ exception
   handling, which is implemented primarily using DWARF call frame
   information. Therefore, if you are interested in vulnerabilities
-  related to exceptiong handling/DWARF you may probably ignore the
+  related to exception handling/DWARF you may probably ignore the
   parts of this manual which discuss hotpatching. If you are instead
   interested in hotpatching, you may probably ignore the parts of this
   manual that deal with manipulating exception handling structures.
@@ -34,22 +35,22 @@
   lifecycle with hotpatching is shown below (unless you are reading this in plain text)
 
 
-#+BEGIN_LaTeX
+#+BEGIN_EXPORT latex
 \begin{figure}[h!]
 \includegraphics[width=3in]{./softwarelifecycle.pdf}
 \end{figure}
-#+END_LaTeX
+#+END_EXPORT
 #+HTML: <img src="./software_lifecycle.png" /><br /><br />
 
 
-  This document is intended to provide a users guide to Katana,
+  This document is intended to provide a user's guide to Katana,
   insight into its inner workings, and discussion of its flaws and
   plans for the future. As the software is not complete, making use of
   Katana without understanding the inner workings and technical
   shortcomings is not recommended. Nevertheless, the only sections of
   this document necessary for "Users' Guide" purposes are 
   [[*What Katana Does]["What Katana Does"]], [[*What Katana Does Not Do (Yet)]["What Katana Does Not Do (Yet)"]], and most importantly 
-  [[*How to Use Katana]["How to Use Katana For Hotpatching"]].
+  [[*How to Use Katana For Hotpatching]["How to Use Katana For Hotpatching"]].
  
   This document is a work in progress. It is not a polished guide yet.
 
@@ -66,9 +67,11 @@
     structures, only commands and variables. A line is terminated by a
     semicolon (;) or a newline character. Each line may be either
     blank, contain exactly one COMMAND, or contain an ASSIGNMENT.
+    A comment line starts with =#= or =//=. Text between =/*= and =*/=
+    is also a comment.
 
     A COMMAND is of the form COMMAND_IDENTIFIER PARAM PARAM PARAM ...., where
-    tokens are seperated by spaces and the number of PARAMs depends on
+    tokens are separated by spaces and the number of PARAMs depends on
     the command.
 
     An ASSIGNMENT is currently of the form VARIABLE=COMMAND although
@@ -76,19 +79,19 @@
     assignments.
 
     A VARIABLE reference consists of a dollar-sign ($) followed by a
-    letter or underscore followed by any number of letters,
-    underscores, or digits.
+    name made of letters, underscores, and digits. If the variable holds
+    an array, $NAME[N] refers to its item N, starting from 0.
 
     A COMMAND_IDENTIFIER is one or more words which identify a
     COMMAND. In many cases a command is identified by only one word,
     but sometimes similar commands are grouped by sharing the first
     word in their identifier.
 
-    A PARAM is a VARIABLE reference, STRING, or NUMBER
+    A PARAM is a VARIABLE reference, STRING, or NUMBER.
 
     A STRING is any literal beginning and ending with the character ".
 
-    A NUMBER is a decimal, hex, or float literal.
+    A NUMBER is a non-negative decimal or hex integer literal.
 
 **** Data Types
      The following types of variables exist
@@ -101,7 +104,7 @@
 *** Available Commands
 **** load
      /Usage/: =load FILENAME=\\
-     /Params/: FILENAME must a string literal or variable that can be interpreted
+     /Params/: FILENAME must be a string literal or variable that can be interpreted
                as a string.\\
      /Function/: Loads the data in the given file as an ELF object if
                possible. If not, loads it as raw data.
@@ -122,77 +125,86 @@
       /Function/: Writes the Dwarfscript representation of the given
                   SECTION from the given ELF to OUTFILE.
 ***** dwarfscript compile
-      /Usage/: =dwarfscript compile INFILE=\\
-      /Params/: INFILE must be a string containing the name of a file.\\
+      /Usage/: =dwarfscript compile INFILE [OUTFILE]=\\
+      /Params/: INFILE must be a string containing the name of a
+                file. OUTFILE, if present, must be the name of a file
+                to write the binary .eh_frame_hdr and .eh_frame data
+                to.\\
       /Function/: Interprets the contents of the file named by INFILE
                   as Dwarfscript and compiles the Dwarfscript into
-                  beinary form. Returns an array with 3 items
-                  0: raw data for .eh_frame 
-                  1: raw data for .eh_frame_hdr
-                  2: raw data for .gcc_except_table.
+                  binary form. Returns an array with 3 items:
+                  item 0 holds .eh_frame (or .debug_frame, if the
+                  Dwarfscript describes that section), item 1
+                  .eh_frame_hdr and item 2 .gcc_except_table.
 **** extract
 ***** extract section
-      /Usage/: =extract section ELF SECTION_NAME=
+      /Usage/: =extract section ELF SECTION_NAME=\\
       /Params/: ELF must be an ELF object. SECTION_NAME must be a
-                string. 
+                string.\\
       /Function/: Returns the data and header information for the
                   specified section
 ***** extract section_data
-      /Usage/: =extract section ELF SECTION_NAME=
+      /Usage/: =extract section_data ELF SECTION_NAME=\\
       /Params/: ELF must be an ELF object. SECTION_NAME must be a
-                string. 
+                string.\\
       /Function/: Like extract section except extracts only the raw
                  data stored in the section and not any header information.
 **** replace
 ***** replace section
-      /Usage/: =replace section ELF SECTION_NAME NEW_SECTION=
+      /Usage/: =replace section ELF SECTION_NAME NEW_SECTION=\\
       /Params/: ELF must be an ELF object. SECTION_NAME must be a
-      string. NEW_SECTION must be either an ELF section or raw data.
+      string. NEW_SECTION must be either an ELF section or raw data.\\
       /Function/: Replaces the section with the name SECTION_NAME in
-      the oject ELF with the data from NEW_SECTION. Section headers
+      the object ELF with the data from NEW_SECTION. Section headers
       are replaced if NEW_SECTION is able to provide them, but not if
       it is only raw data.
                    
 ***** replace raw
-      /Usage/: =replace raw ELF OFFSET NEW_DATA=
-      /Params/: ELF must be an ELF object. ADDRESS must be an
-                integer. NEW_DATA must be raw data.
+      /Usage/: =replace raw ELF OFFSET NEW_DATA=\\
+      /Params/: ELF must be an ELF object. OFFSET must be an
+                integer. NEW_DATA must be raw data, or the name of a
+                file to read it from.\\
       /Function/: Replaces the raw data at OFFSET in the ELF object
                   with NEW_DATA. OFFSET must refer to a location in an
                   existing section.
 **** info
 ***** info eh
-      /Usage/: =info eh ELF [OUTFILE]=
+      /Usage/: =info eh ELF [OUTFILE]=\\
       /Params/: ELF must be an ELF object. OUTFILE, if present, must
                 be the name of a writable file (which may or may not
-                exist yet). 
+                exist yet).\\
       /Function/: Prints out information about the exception-handling
                   structures in ELF. If OUTFILE is present, this
                   information is written to it.
+***** info patch
+      /Usage/: =info patch PO=\\
+      /Params/: PO must be an ELF patch object.\\
+      /Function/: Prints the types, functions, unsafe functions, and
+                  type transformations in the patch object.
 **** hash
 ***** hash elf
-      /Usage/: =hash elf STR=
-      /Params/: STR must be a string.
+      /Usage/: =hash elf STR=\\
+      /Params/: STR must be a string.\\
       /Function/: Prints the result of running elf_hash (from libelf)
                   on the string.
                   
 **** patch
 ***** gen
-      /Usage/: =patch gen OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE=
+      /Usage/: =patch gen OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE=\\
       /Params/: All three params are strings. The first two are the
                 old and new object file directories respectively. The
                 last is the name of the executable that can be found
-                in both directories.
+                in both directories.\\
       /Function/: Generates (and returns) a patch object ELF.
 ***** apply
-      /Usage/: =patch apply PO PID=
+      /Usage/: =patch apply PO PID=\\
       /Params/: The PO parameter should be an ELF patch object. PID
                 should be the (integer) pid of the process that PO is
-                to be applied to.
+                to be applied to.\\
       /Function/: Applies the patch object PO to the running process
                   described by PID.
 **** ! (shell command)
-     The rest of the line following by ! is executed in a shell.
+     The rest of the line following ! is executed in a shell.
 *** History
     Command history is saved using libreadline in =$HOME/.katana_history=.
 * Hotpatching
@@ -218,6 +230,10 @@
    + Generates patches for simple programs
    + Applies simple patches
 ** What Katana Does Not Do (Yet)
+   + Patch position-independent executables (PIE). Link the target
+     with -no-pie
+   + Patch a function too short for the jump to its new version,
+     which takes 14 bytes on x86-64 and 10 on i386
    + Patch any major programs: it has not yet been demonstrated on
      anything more than toy examples
    + Provide any method to handle opaque data it cannot patch (void*,
@@ -231,14 +247,15 @@
      code model features of the x86-64 ABI.
    + And much more
 
-   See [[*Roadmap][Roadmap]] for more things which are not complete
+   The file KNOWN_BUGS in the Katana source tree lists the known bugs
+   and limits. See [[*Roadmap][Roadmap]] for more things which are not complete
 
 ** What Katana May Never Do
    + Work on any binary formats besides ELF
 ** How to Use Katana For Hotpatching
    Katana is intended to be used in two stages. The first stage
    generates a patch object from two different versions of an
-   treee. By an object tree, we mean the set of object files (.o files)
+   object tree. By an object tree, we mean the set of object files (.o files)
    and the executable binary they comprise. Katana works completely at
    the object level, so the source code itself is not strictly
    required, although all objects must be compiled with debugging
@@ -251,7 +268,7 @@
    purposes of sanity-checking, determining what changes the patch
    makes, etc.
 *** Preparing a Package for Patching Support
-     Katana aims to be much less invasive than other hot-patching system
+     Katana aims to be much less invasive than other hot-patching systems
      and require minimal work to be used with any project. It does,
      however, have some requirements.\\
 *** Source Code Practices
@@ -273,6 +290,9 @@
 *** Compilation/Linking
     Required CFLAGS:
     + -g
+
+    Required LDFLAGS for the program to be patched:
+    + -no-pie
 
     Recommended CFLAGS:
     + -ffunction-sections
@@ -298,7 +318,7 @@
 
     or more formally
 
-    =katana [OPTIONS] -g [-o OUTUT_FILE] OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE_NAME=
+    =katana [OPTIONS] -g [-o OUTPUT_FILE] OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE_NAME=
 
     If =-o OUTPUT_FILE= is not specified, the output file will be =OLD_OBJECTS_DIR/EXECUTABLE_NAME.po=
 *** To Apply a Patch
@@ -379,7 +399,7 @@
     + S. Bratus, J. Oakley, A. Ramaswamy, S. Smith,
       M. Locasto. /Katana: Towards Patching as a Runtime part of the
       Compiler-Linker-Loader Toolchain/. International Journal of
-      Secure Software Engineering (IJSEE). 1, 3 (2010).
+      Secure Software Engineering (IJSSE). 1, 3 (2010).
 ** Patch Object Format
    We have developed a patch object (PO) format which we hope will
    eventually pave the way for a standardized vendor-neutral patch
@@ -402,7 +422,7 @@
    code injection (in the case of patching data where the desired
    actions cannot be determined automatically) already exist as the
    .init and .fini sections. It is our view, however, that it is
-   important to have a seperate patch format as opposed to patches
+   important to have a separate patch format as opposed to patches
    merely being dynamic libraries which contain both the patch data
    and the logic to perform the patching (as is done by some other
    hotpatching systems). We view this as an unnecessary mixing of data
@@ -424,7 +444,7 @@
      Contains listings of the variables and functions which need to be
      patched using the DWARF data format. This section is standard and
      is used here with validly formatted data, but is used for
-     patching instead of debugging. The use of the the .debug_ name is
+     patching instead of debugging. The use of the .debug_ name is
      preserved for compatibility with libdwarf and tools such as
      readelf, objdump, dwarfdump capable of listing DWARF
      information. It can be, however, confusing and the name will
@@ -446,23 +466,23 @@
    Katana reads configuration files (in order, with later
    configuration files overriding options found in earlier ones) from
    =/etc/katana=, =$HOME/.katana=, =$HOME/.config/katana=, =./.katana=,
-   and the file given with =-c=. See [[Configuration Files]] for the
+   and the file given with =-c=. See [[*Configuration Files][Configuration Files]] for the
    format.
 
 ** Initializing the patch object
    Katana sets up a patch object ELF file with the necessary sections,
-   see [[Patch Object Format]]
+   see [[*Patch Object Format][Patch Object Format]]
 ** Comparing source trees
    High level view:
-   + Katana compare the old and new source trees, looking at the object (.o)
+   + Katana compares the old and new source trees, looking at the object (.o)
      files.
-   + For object files which exist only in the new tree, their contents
-     are added to the patch object being created.
+   + For object files which exist only in the new tree, Katana stops
+     with an error, because it cannot patch them in yet.
    + For object files which exist only in the old tree, a warning
      about their removal is issued and nothing further is done.
    + For object files which exist in both trees, type diffing and
      function diffing are performed and the differences are written
-     tot he patch object being created.
+     to the patch object being created.
 
    A more detailed (although still very rough) algorithm:
    #+BEGIN_EXAMPLE
@@ -471,8 +491,7 @@
        If the new object does not exist
          Issue a warning and continue
        If the old object does not exist
-         Add all functions and vars to patch
-         Continue
+         Stop with an error
        If the two objects are the same
          Continue
        If the two objects differ
@@ -496,12 +515,12 @@
              If the functions differ
                Add the new text to the patch
                Add the function to the unsafe functions list.
-         For ever function only in the new object
+         For every function only in the new object
            Add the function to the patch
    Write out the patch ELF!
    #+END_EXAMPLE
 ** Type Diffing
-   The general idea is that structures are examined for for added
+   The general idea is that structures are examined for added
    members, moved members, and changed members. If you need more
    detail than this, please contact the Authors.
 ** Function Diffing
@@ -553,8 +572,9 @@
 * DWARF Manipulation
   For information on how katana can be used specifically for DWARF
   manipulation, please see Dartmouth College Tech Report TR2011-680.
+  The Dwarfscript language is described in language.org.
 * Credits and Licensing
-  Katana is under development at Dartmouth College and Copyright 2010
+  Katana was developed at Dartmouth College and is Copyright 2010
   Dartmouth College. It may be distributed under the terms of the GNU
   General Public License with attribution to Dartmouth College as
   specified in the file COPYING distributed with Katana. This document
@@ -564,6 +584,6 @@
   documentation. If it was not, it may be found at
   http://www.gnu.org/licenses/fdl.txt.
 
-  Katana is being written by James Oakley and was designed by Sergey
+  Katana was written by James Oakley and was designed by Sergey
   Bratus, James Oakley, Ashwin Ramaswamy, Michael Locasto, and Sean
   Smith.

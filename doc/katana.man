@@ -1,4 +1,4 @@
-.\ manpage for katana
+.\" manpage for katana
 .TH "KATANA" 1 2011-04-13 "Dartmouth College" "Katana Manual"
 .SH NAME
 .B katana
@@ -6,7 +6,7 @@
 general-purpose ELF and DWARF manipulation shell.
 .SH SYNOPSIS
 
-.\ disable filling
+.\" disable filling
 .nf
 Run the Katana shell interactively:
 \fBkatana\fP
@@ -15,7 +15,7 @@ Run a Katana shell script:
 \fBkatana\fP SCRIPT_FILENAME
 
 Generate a patch:
-\fBkatana\fP [-c CONFIG]-g [-o OUTPUT_FILE] OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE_NAME
+\fBkatana\fP [-c CONFIG] -g [-o OUTPUT_FILE] OLD_OBJECTS_DIR NEW_OBJECTS_DIR EXECUTABLE_NAME
 
 Apply a patch:
 \fBkatana\fP [-c CONFIG] -p [-s] PATCH_FILENAME PID
@@ -33,7 +33,7 @@ Read an ELF file and write it back out (for debugging Katana):
 \fBkatana\fP -r -o OUTPUT_FILE ELF_FILE
 
 
-.\ enable filling again
+.\" enable filling again
 .fi
 
 
@@ -50,7 +50,7 @@ documentation.
 
 As a patcher, Katana is intended to be used in two stages. The first
 stage generates a patch object from two different versions of an
-treee. By an object tree, we mean the set of object files (.o files)
+object tree. By an object tree, we mean the set of object files (.o files)
 and the executable binary they comprise. Katana works completely at
 the object level, so the source code itself is not strictly required,
 although all objects must be compiled with debugging information. This
@@ -63,12 +63,15 @@ human-readable way for the purposes of sanity-checking, determining
 what changes the patch makes, etc.
 
 .SH Preparing a Package for Patching Support
-Katana aims to be much less invasive than other hot-patching system
+Katana aims to be much less invasive than other hot-patching systems
 and require minimal work to be used with any project. It does,
 however, have some requirements.
 
 Required CFLAGS:
   -g
+
+Required LDFLAGS for the program to be patched:
+  -no-pie
 
 Recommended CFLAGS:
   -ffunction-sections
@@ -110,7 +113,7 @@ Katana.
 Katana requires permission to ptrace the target process. This can
 always be performed by running Katana as root. When that is not
 desirable but ptrace is limited (e.g. by Yama LSM), Katana can be
-granted CAP_PTRACE by running
+granted CAP_SYS_PTRACE by running
 
 setcap cap_sys_ptrace=eip /path/to/katana
 
@@ -146,8 +149,7 @@ subdirectory of your system's standard location for installing
 documentation.
 
 .SH AUTHORS
-Katana was written by James Oakley (<james.oakley@dartmouth.edu> or
-<electron100@gmail.com>). It was designed by Sergey Bratus, James
+Katana was written by James Oakley <electron100@gmail.com>. It was designed by Sergey Bratus, James
 Oakley, Ashwin Ramaswamy, Michael E. Locasto, and Sean
 W. Smith. Portions of Katana are Copyright (C) 2010-2011 Dartmouth
 College.

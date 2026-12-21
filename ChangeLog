@@ -1,184 +1,85 @@
 2026-12-21  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
-	Round-trip every supported DW_CFA and DW_OP instruction through Dwarfscript
+	Version 0.3.0e.
 
-	Keep 64-bit operands, signs and null pointers in Dwarfscript
+	Hot-patch programs with CET, MPX, .plt.got and -fno-plt calls
 
-	Keep the signal frame flag of CIEs, read libc.so.6
+	Hot-patch programs linked with -z now
+
+	Unwind targets stopped in the vDSO
+
+	Apply R_X86_64_PLT32, R_386_GOT32 and R_386_GOT32X relocations, and
+	write R_X86_64_32S relocations as 4 bytes
+
+	Fix the i386 PLT0 copy, and look up i386 PLT entries by their GOT slot
+
+	Match versioned symbol names, and look up symbols through DT_GNU_HASH
+
+	Place patch pages after the executable's mappings, and stop when the
+	target cannot map memory
+
+	Read target memory without crossing the end of the range
+
+	Reject PIE targets and functions too short for the jump to the new
+	version
+
+	Patch functions whose code changed right after a call
+
+	Patch structs that lost a field, structs with array members and arrays
+	that grew
+
+	Look at every compilation unit of a changed object file
+
+	Round-trip every supported DW_CFA and DW_OP instruction through
+	Dwarfscript, with 64-bit operands, signs and null pointers
+
+	Keep the signal frame flag of CIEs and the exact address of the
+	personality function in Dwarfscript
 
 	Compile .debug_frame into a .debug_frame section
 
-	Give the personality function its exact address in Dwarfscript
+	Report wrong operands, unknown characters and unknown labels in
+	Dwarfscript
 
 	Refuse exception specifications in .gcc_except_table
 
 	Stop when a section that grew overlaps the next one in the file
 
-	Patch functions whose code changed right after a call
+	List C++ programs, DWARF 5 type information and binaries without
+	.debug_frame
 
-	Patch structs that lost a field and arrays that grew
+	Fix "info eh" on DW_CFA_def_cfa_expression, DW_CFA_advance_loc4,
+	DW_CFA_GNU_args_size and DW_CFA_def_cfa_offset_sf
 
-	Refuse to patch functions too short for the jump to the new version
-
-	Stop when the target cannot map memory for the patch
-
-	Report the object files a patch cannot add by name
-
-	Stop scripts when load, save or info gets an unusable parameter
-
-	Add shell, Dwarfscript round-trip and hot-patch case tests
-
-	Install only the katana program
-
-	Put every file needed to build and test in the make dist archive
-
-	Describe every DW_CFA and DW_OP instruction in one table
-
-	Report the operands a Dwarfscript instruction expects
-
-	Refuse unknown characters and labels in Dwarfscript
-
-	List programs with types of the same name in different scopes
-
-	Patch structs with array members and members of unchanged types
-
-	Look at every compilation unit of a changed object file
-
-	Look up PLT entries by their GOT slot on i386
-
-	Describe the sections of patches and ELF files in tables
-
-	Report the files katana -l, -p and -r cannot open
-
-	Build without LIBS=-lm
-
-	Check every value in the logs of the hot-patch tests
-
-	Stop Katana when a KatanaPlugin run is interrupted
-
-2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
-
-	Tidy KatanaPlugin
-
-	Close the shell script file on a parse error and test C++20 listing
-
-	Tidy the ptrace, vDSO unwind and patch directory code
-
-	Tidy the configuration parser and katana -l
-
-	Tidy the link map symbol lookup
-
-	Fix the i386 PLT0 copy and check PLT copies in the hot-patch tests
-
-	Reword error messages that named a person
-
-	Prepare the Katana shell off the Swing thread in KatanaPlugin
-
-	Find the shell history file when HOME is not set
-
-	Share the test programs between the KatanaPlugin tests
-
-	Simplify the PLT entry lookup
-
-	Run the Ghidra integration tests with the KatanaPlugin tests
-
-	Read section names from the ELF file in KatanaPlugin
-
-	Read library names longer than 32 bytes from the link map
-
-	Simplify the configuration parser and share the t5_pointers sources
-
-	Simplify KatanaPlugin
-
-	Simplify command-line, DWARF, PLT/GOT, ptrace and configuration code
-
-	Add a hot-patch test with a GNU-hash-only malloc
-
-	Look up runtime symbols through DT_GNU_HASH
-
-	Read target memory without crossing the end of the range
-
-	Copy the live GOT for programs linked with -z now
-
-	Unwind targets stopped in the vDSO
-
-	Print the failing address correctly in memcpyFromTargetNoDeath
-
-	Restore registers the CIE has no rule for
-
-	Handle R_386_GOT32 and R_386_GOT32X
-
-	Declare dwarfErrorHandler in write_to_dwarf.c
-
-	Locate FDE augmentation data without a byte search
-
-	Fix the DWARF expression stack in dwarfvm.c
-
-	Patch programs built with -fno-plt
-
-	Write R_X86_64_32S relocations as 4 bytes
-
-	Apply DWARF relocations only for relocatable objects
-
-	Add a classic-PLT copy of the t1 hot-patch test
-
-	Support CET, MPX and .plt.got PLT layouts
-
-	Apply R_X86_64_PLT32 relocations
-
-	List C++ programs and DWARF 5 type information
-
-	List call frame information from binaries without .debug_frame
-
-	Use raw strings in the hot-patch validators
-
-	Check for a supported libdwarf in configure
-
-	Place patch pages after the executable's mappings
-
-	Match versioned symbol names
-
-	Reject PIE targets, and build the hot-patch tests with -no-pie
-
-	Read DW_FORM_sec_offset attributes
-
-	Make the /tmp/katana-USER work directory private
-
-	Fix -s, unknown options and -r, and document -H and -r
-
-	Document configuration files
-
-	Parse configuration files, and add configuration tests
+	Fix DW_CFA_restore for registers the CIE has no rule for, and the
+	DWARF expression stack
 
 	Load configuration files from the default paths and from -c
 
-	Fix the lebtest link and the passthrough test program
+	Stop with status 1 when a Katana script fails, also on an unusable
+	parameter of load, save or info
 
-	Name programs imported by KatanaPlugin after their project file
+	Fix -s, unknown options and -r, and add -V and a -h usage summary
 
-	Fix "info eh" on DW_CFA_def_cfa_expression, DW_CFA_advance_loc4,
-	DW_CFA_GNU_args_size and DW_CFA_def_cfa_offset_sf, and add a test
+	Report the files katana -l, -p and -r cannot open
 
-	Add -V and a -h usage summary, and report bugs to the GitHub issues
-	page
+	Make the /tmp/katana-USER work directory private
 
-	Remove unused Ghidra template files from KatanaPlugin, and fill in its
-	help contents entry and description
+	Find the shell history file when HOME is not set
+
+	Check for a supported libdwarf in configure
+
+	Install only the katana program, and put every file needed to build
+	and test in the make dist archive
 
 	License Katana under the GPL version 2 or later
 
-2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
+	Run Katana from KatanaPlugin in the background with a timeout, stop it
+	when the run is interrupted, quote paths in its scripts, and report
+	Katana failures
 
-	Version 0.3.0e.
-
-2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
-
-	Run Katana from KatanaPlugin in the background with a timeout, quote
-	paths in its scripts, report Katana failures, and add plugin tests
-
-2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
-
-	Exit with status 1 when a Katana script fails
+	Read section names from the ELF file in KatanaPlugin, and name
+	imported programs after their project file
 
 2026-12-19  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 

@@ -1,6 +1,6 @@
 # KatanaPlugin
 
-KatanaPlugin is a Ghidra extension for Katana. It adds a panel that runs Katana on the program open in Ghidra, emits its `.eh_frame` as Dwarfscript for editing, compiles the edited Dwarfscript and replaces the section, and opens a Katana shell.
+KatanaPlugin is a Ghidra extension for Katana. It adds a panel that runs Katana on the program open in Ghidra, emits its `.eh_frame` as Dwarfscript for editing, compiles the edited Dwarfscript and replaces the exception-handling sections, and opens a Katana shell.
 
 Katana itself is built from the top of this repository and is not bundled with the extension. The plugin runs `katana` from `PATH`, or the path set in Edit > Tool Options > Katana.
 
