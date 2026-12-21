@@ -137,29 +137,34 @@ public final class KatanaRunner {
 	public static Result run(Path katana, Path workDir, Path script, long timeoutSeconds,
 			BooleanSupplier cancelled) throws IOException, InterruptedException {
 		Process p = start(katana, workDir, script.toString());
-		p.getOutputStream().close();
+		try {
+			p.getOutputStream().close();
 
-		StringBuffer log = new StringBuffer();
-		Thread pump = pumpLines(p.getInputStream(), line -> log.append(line).append('\n'),
-			() -> {}, "katana-output");
+			StringBuffer log = new StringBuffer();
+			Thread pump = pumpLines(p.getInputStream(), line -> log.append(line).append('\n'),
+				() -> {}, "katana-output");
 
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
-		Outcome outcome = Outcome.EXITED;
-		while (!p.waitFor(200, TimeUnit.MILLISECONDS)) {
-			if (cancelled.getAsBoolean()) {
-				outcome = Outcome.CANCELLED;
-			}
-			else if (System.nanoTime() - deadline > 0) {
-				outcome = Outcome.TIMED_OUT;
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+			Outcome outcome = Outcome.EXITED;
+			while (outcome == Outcome.EXITED && !p.waitFor(200, TimeUnit.MILLISECONDS)) {
+				if (cancelled.getAsBoolean()) {
+					outcome = Outcome.CANCELLED;
+				}
+				else if (System.nanoTime() - deadline > 0) {
+					outcome = Outcome.TIMED_OUT;
+				}
 			}
 			if (outcome != Outcome.EXITED) {
 				p.destroyForcibly();
 				p.waitFor(5, TimeUnit.SECONDS);
-				break;
 			}
+			pump.join(2000);
+			int exit = p.isAlive() ? -1 : p.exitValue();
+			return new Result(exit, log.toString(), outcome);
 		}
-		pump.join(2000);
-		int exit = p.isAlive() ? -1 : p.exitValue();
-		return new Result(exit, log.toString(), outcome);
+		finally {
+			// Do not leave Katana running if this thread was interrupted.
+			p.destroyForcibly();
+		}
 	}
 }

@@ -84,7 +84,6 @@ class KatanaProvider extends ComponentProvider {
 	private Path workDir;
 	private Path srcElf;
 	private Path dsFile;
-	private Path dsEdit;
 	private Path patchedElf;
 
 	/** The active program. Read on the Swing thread and in tasks. */
@@ -153,7 +152,6 @@ class KatanaProvider extends ComponentProvider {
 			editor.setText("");
 			editorProgram = null;
 			deleteQuietly(dsFile);
-			deleteQuietly(dsEdit);
 			setStatus(p == null ? "No active program."
 					: "Active program changed. Run Emit for " + p.getName() + ".");
 		}
@@ -217,7 +215,6 @@ class KatanaProvider extends ComponentProvider {
 		workDir = Files.createTempDirectory("katana_gh_");
 		srcElf = workDir.resolve("input.elf");
 		dsFile = workDir.resolve("eh_frame.ds");
-		dsEdit = workDir.resolve("eh_frame_edit.ds");
 		patchedElf = workDir.resolve("patched.elf");
 		// Fail early if the temporary directory path cannot go into a script.
 		KatanaScripts.quote(workDir);
@@ -321,10 +318,10 @@ class KatanaProvider extends ComponentProvider {
 	}
 
 	/**
-	 * Runs a script and returns its log. Throws if Katana fails, is cancelled,
-	 * times out, or prints a failure line.
+	 * Runs a script. Throws if Katana fails, is cancelled, times out, or
+	 * prints a failure line.
 	 */
-	private String runScript(String script, String tag, TaskMonitor monitor)
+	private void runScript(String script, String tag, TaskMonitor monitor)
 			throws IOException, InterruptedException, CancelledException {
 		Path katana = KatanaRunner.findExecutable(plugin.getKatanaPathOption());
 		Path scriptPath = workDir.resolve(tag + "_input.ds");
@@ -346,7 +343,6 @@ class KatanaProvider extends ComponentProvider {
 			String detail = failures.isEmpty() ? r.log().strip() : failures.get(0).strip();
 			throw new IOException("Katana failed (exit " + r.exitCode() + "): " + detail);
 		}
-		return r.log();
 	}
 
 	/** Runs work as a background task with the buttons disabled. */
@@ -397,7 +393,6 @@ class KatanaProvider extends ComponentProvider {
 				throw new IOException("Katana wrote no Dwarfscript");
 			}
 			String ds = Files.readString(dsFile, StandardCharsets.UTF_8);
-			Files.copy(dsFile, dsEdit, StandardCopyOption.REPLACE_EXISTING);
 			Swing.runNow(() -> {
 				editor.setText(ds);
 				editor.setCaretPosition(0);
@@ -420,11 +415,11 @@ class KatanaProvider extends ComponentProvider {
 		String text = editor.getText();
 		launch("Replace", p, monitor -> {
 			prepareSourceElf(p, monitor);
-			Files.writeString(dsEdit, text, StandardCharsets.UTF_8);
+			Files.writeString(dsFile, text, StandardCharsets.UTF_8);
 			Files.deleteIfExists(patchedElf);
 			Swing.runNow(() -> patchedProgram = null);
 			Set<String> sections = sectionNames(srcElf);
-			runScript(KatanaScripts.replaceScript(srcElf, dsEdit, sections, patchedElf),
+			runScript(KatanaScripts.replaceScript(srcElf, dsFile, sections, patchedElf),
 				"replace", monitor);
 			if (!Files.isRegularFile(patchedElf)) {
 				throw new IOException("Katana saved no patched file");

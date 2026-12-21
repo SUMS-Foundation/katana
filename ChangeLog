@@ -54,6 +54,8 @@
 
 	Check every value in the logs of the hot-patch tests
 
+	Stop Katana when a KatanaPlugin run is interrupted
+
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>
 
 	Tidy KatanaPlugin
