@@ -517,11 +517,6 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   wait(NULL);
   getTargetRegs(&newRegs);//get the return value from the syscall
   word_t retval=REG_AX(newRegs);
-  if((void*)retval==MAP_FAILED)
-  {
-    fprintf(stderr,"mmap in target failed\n");
-    death(NULL);
-  }
   //printf("now at eip 0x%x\n",REG_IP(newRegs));
   #ifndef OLD_MMAP_TARGET
   //restore the old code
@@ -529,6 +524,10 @@ addr_t mmapTarget(word_t size,int prot,addr_t desiredAddress)
   #endif
   //restore the old registers
   setTargetRegs(&oldRegs);
+  if(retval>=(word_t)-4095)//the system call returns -errno
+  {
+    death("mmap in target failed: %s\n",strerror(-(int)retval));
+  }
   printf("mmapped in new page successfully\n");
   return retval;
 }

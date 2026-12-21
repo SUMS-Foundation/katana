@@ -70,6 +70,18 @@ int cmpRelocs(void* a,void* b)
   return relocA->r_offset-relocB->r_offset;
 }
 
+//number of bytes that a relocation fills in
+static int relocFieldSize(byte relocType)
+{
+#ifdef KATANA_X86_64_ARCH
+  if(R_X86_64_64==relocType || R_X86_64_PC64==relocType)
+  {
+    return 8;
+  }
+#endif
+  return 4;
+}
+
 //compare program text modulo relocations which refer to the same
 //symbol, symbol of changed type, or changed offset on symbol
 bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patchedFunc,
@@ -108,8 +120,8 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
   }
 
   //sort both lists
-  sortList(oldRelocations,&cmpRelocs);
-  sortList(newRelocations,&cmpRelocs);
+  oldRelocations=sortList(oldRelocations,&cmpRelocs);
+  newRelocations=sortList(newRelocations,&cmpRelocs);
   //if -ffunction-sections is used, the function might have its own text section
   Elf_Scn* textScn=NULL;
   char buf[1024];
@@ -178,7 +190,9 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
       if(symOld.st_size != symNew.st_size &&
          oldType!=STT_FUNC)
       {
-        logprintf(ELL_INFO_V1,ELS_CODEDIFF,"subprogram for %s changed, symbols (for %s) differ in size (and are not symbols for a function\n",patcheeFunc->name,oldSymName);
+        retval=false;
+        logprintf(ELL_INFO_V1,ELS_CODEDIFF,"subprogram for %s changed, symbols (for %s) differ in size (and are not symbols for a function)\n",patcheeFunc->name,oldSymName);
+        break;
       }
 
       char* scnNameNew=NULL;
@@ -210,17 +224,11 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
           break;
         }
       }
-      else if((symOld.st_shndx==SHN_UNDEF || symOld.st_shndx==SHN_COMMON ||
-               symOld.st_shndx==SHN_ABS) && symNew.st_shndx!=symOld.st_shndx)
+      else if(symNew.st_shndx!=symOld.st_shndx)
       {
-           logprintf(ELL_INFO_V1,ELS_CODEDIFF,"subprogram for %s changed, symbols differ in section, special section types don't match\n",patcheeFunc->name);
-          break;
-      }
-      else if((symNew.st_shndx==SHN_UNDEF || symNew.st_shndx==SHN_COMMON ||
-               symNew.st_shndx==SHN_ABS) && symNew.st_shndx!=symOld.st_shndx)
-      {
-           logprintf(ELL_INFO_V1,ELS_CODEDIFF,"subprogram for %s changed, symbols differ in section, special section types don't match\n",patcheeFunc->name);
-          break;
+        retval=false;
+        logprintf(ELL_INFO_V1,ELS_CODEDIFF,"subprogram for %s changed, symbols differ in section, special section types don't match\n",patcheeFunc->name);
+        break;
       }
 
       //check the addend
@@ -242,7 +250,7 @@ bool areSubprogramsIdentical(SubprogramInfo* patcheeFunc,SubprogramInfo* patched
       logprintf(ELL_INFO_V4,ELS_CODEDIFF,"Relocations at byte 0x%x determined to be the same\n",i);
       oldLi=oldLi->next;
       newLi=newLi->next;
-      i+=sizeof(addr_t)-1;//since we compared on a whole address, not just the one byte
+      i+=relocFieldSize(relocOld->relocType)-1;//the loop adds the last byte
       continue;
     }
     else if(relocOld && patcheeFunc->lowpc+i==relocOld->r_offset) //somehow just one matches

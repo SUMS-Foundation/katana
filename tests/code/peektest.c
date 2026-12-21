@@ -2,8 +2,8 @@
   File: peektest.c
   Project: Katana
   License: GPLv2 or later, as in src/patcher/target.c
-  Description: unit tests for reading target memory with ptrace,
-  including ranges that end at the end of a mapping
+  Description: unit tests for using target memory with ptrace,
+  including reads that end at the end of a mapping
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +39,47 @@ static void checkRead(int len,int endOffset)
   check(what,ok && 0==memcmp(buf,start,len));
 }
 
+//start a process that waits to be read and changed
+static pid_t startTarget()
+{
+  pid_t child=fork();
+  if(0==child)
+  {
+    alarm(10);//in case nobody kills it
+    for(;;)
+    {
+      pause();
+    }
+  }
+  startPtrace(child);
+  return child;
+}
+
+static void checkMmap()
+{
+  addr_t mapped=mmapTarget(pageSize,PROT_READ|PROT_WRITE,0);
+  byte buf[8]={0};
+  memcpyToTarget(mapped,page,sizeof(buf));
+  memcpyFromTarget(buf,mapped,sizeof(buf));
+  check("memory mapped in the target holds data",0==memcmp(buf,page,sizeof(buf)));
+}
+
+//death aborts when the target cannot map memory, so try it in a child
+static void checkFailingMmap()
+{
+  pid_t tracer=fork();
+  if(0==tracer)
+  {
+    startTarget();
+    mmapTarget((word_t)-pageSize,PROT_READ,0);
+    _exit(0);
+  }
+  int status;
+  waitpid(tracer,&status,0);
+  check("mapping the whole address space fails",
+        WIFSIGNALED(status) && SIGABRT==WTERMSIG(status));
+}
+
 int main()
 {
   pageSize=sysconf(_SC_PAGESIZE);
@@ -55,15 +96,7 @@ int main()
     page[i]=(byte)(i*7+3);
   }
   //the child shares the layout through fork; we read its copy
-  pid_t child=fork();
-  if(0==child)
-  {
-    for(;;)
-    {
-      pause();
-    }
-  }
-  startPtrace(child);
+  pid_t child=startTarget();
   int lens[]={1,3,4,7,8,9,13,16,17,33};
   for(int i=0;i<sizeof(lens)/sizeof(lens[0]);i++)
   {
@@ -74,6 +107,8 @@ int main()
   byte buf[16];
   check("read crossing into the hole fails",
         !memcpyFromTargetNoDeath(buf,(long)(page+pageSize-4),8));
+  checkMmap();
+  checkFailingMmap();
   kill(child,SIGKILL);
   waitpid(child,NULL,0);
   if(failures)

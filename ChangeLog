@@ -14,6 +14,16 @@
 
 	Stop when a section that grew overlaps the next one in the file
 
+	Patch functions whose code changed right after a call
+
+	Patch structs that lost a field and arrays that grew
+
+	Refuse to patch functions too short for the jump to the new version
+
+	Stop when the target cannot map memory for the patch
+
+	Report the object files a patch cannot add by name
+
 	Stop scripts when load, save or info gets an unusable parameter
 
 2026-12-20  Rodrigo Branco (BSDaemon)  <rodrigo@kernelhacking.com>

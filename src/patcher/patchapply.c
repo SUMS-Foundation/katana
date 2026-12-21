@@ -135,31 +135,48 @@ void relocateVar(VarInfo* var,ElfInfo* targetBin)
   applyRelocations(relocItems,IN_MEM);
 }
 
+//an indirect jmp (6 bytes) followed by the address it jumps to
+#define TRAMPOLINE_LEN (6+sizeof(addr_t))
+
+//The trampoline overwrites the start of the old function, so stop
+//before changing anything if it would run into whatever comes next
+static void checkRoomForTrampoline(SubprogramInfo* func)
+{
+  int idx=getSymtabIdx(targetBin,func->name,0);
+  if(STN_UNDEF==idx)
+  {
+    return;//a new function, nothing jumps to it from an old one
+  }
+  addr_t start=getSymAddress(targetBin,idx);
+  for(int i=1;i<targetBin->symTabCount;i++)
+  {
+    GElf_Sym sym;
+    getSymbol(targetBin,i,&sym);
+    if(SHN_UNDEF!=sym.st_shndx && SHN_ABS!=sym.st_shndx &&
+       STT_TLS!=ELF64_ST_TYPE(sym.st_info) &&
+       sym.st_value>start && sym.st_value-start<TRAMPOLINE_LEN)
+    {
+      death("Cannot patch function %s: the jump to its new version needs %i bytes and only %i are free\n",
+            func->name,(int)TRAMPOLINE_LEN,(int)(sym.st_value-start));
+    }
+  }
+}
+
 void insertTrampolineJump(addr_t insertAt,addr_t jumpTo)
 {
   printf("inserting at 0x%zx, address to jump to is 0x%zx\n",insertAt,jumpTo);
   
-  //remember that the JMP absolute is indirect, have to specify
-  //memory location which hold the memory location to jump to
+  int len=TRAMPOLINE_LEN;
+  byte code[TRAMPOLINE_LEN]={0xFF,0x25};//jmp through a memory location
 #ifdef KATANA_X86_ARCH
-  int len=2+sizeof(addr_t)*2;
-  byte *code=zmalloc(len);
-  code[0]=0xFF;//jmp instruction for a near absolute jump
-  code[1]=0x25;//specify the addressing mode
-  addr_t addrAddr=insertAt+2+sizeof(addr_t);//address of mem location holding jmp target
-  memcpy(code+2,&addrAddr,sizeof(addr_t));
-  memcpy(code+2+sizeof(addr_t),&jumpTo,sizeof(addr_t));
-  #elif defined(KATANA_X86_64_ARCH)
-  int len=2+4+sizeof(addr_t);
-  byte *code=zmalloc(len);
-  code[0]=0xFF;//jmp instruction for a near absolute jump
-  code[1]=0x25;//specify the addressing mode
-  addr_t addrAddr=0;//insertAt+2+4;//address of mem location holding jmp target
-  memcpy(code+2,&addrAddr,sizeof(addr_t));
-  memcpy(code+2+4,&jumpTo,sizeof(addr_t));
-  #else
+  uint32 operand=insertAt+6;//absolute address of that location
+#elif defined(KATANA_X86_64_ARCH)
+  uint32 operand=0;//relative to the end of the jmp
+#else
   #error Unknown architecture
-  #endif
+#endif
+  memcpy(code+2,&operand,sizeof(operand));
+  memcpy(code+6,&jumpTo,sizeof(jumpTo));
   
   memcpyToTarget(insertAt,code,len);
   //todo: probably don't need verify as memcpyToTarget can
@@ -170,7 +187,6 @@ void insertTrampolineJump(addr_t insertAt,addr_t jumpTo)
   {
     death("failed to copy code into target properly\n");
   }
-  free(code);
   free(verify);
 }
 
@@ -874,6 +890,17 @@ void readAndApplyPatch(int pid,ElfInfo* targetBin_,ElfInfo* patch)
   setTargetTextStart(targetBin->textStart[IN_MEM]);
 
   
+  for(List* cuLi=diPatch->compilationUnits;cuLi;cuLi=cuLi->next)
+  {
+    CompilationUnit* cu=cuLi->value;
+    SubprogramInfo** subprograms=(SubprogramInfo**)dictValues(cu->subprograms);
+    for(int i=0;subprograms[i];i++)
+    {
+      checkRoomForTrampoline(subprograms[i]);
+    }
+    free(subprograms);
+  }
+
   bringTargetToSafeState(targetBin,patch,pid);
 
   //reserve memory in a big block so that we'll have as much as we need

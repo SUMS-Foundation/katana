@@ -4,6 +4,13 @@ Known bugs and limitations in Katana
   Katana rejects ET_DYN targets (src/patcher/patchapply.c). Build the
   target with -no-pie.
 
+* A function can be patched only if the jump to its new version, 14 bytes
+  on x86-64 and 10 on i386, ends before the next symbol. Katana refuses
+  shorter functions.
+
+* katana -g does not support new object files, structs with an array
+  member or object files built by clang. It stops with an error.
+
 * Programs built with -fno-plt: GOT-relative relocations
   (R_X86_64_GOTPCREL, GOTPCRELX, REX_GOTPCRELX) are handled only for
   calls to functions in shared libraries, not for data symbols or

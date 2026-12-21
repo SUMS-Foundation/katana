@@ -155,7 +155,7 @@ bool compareTypesAndGenTransforms(TypeInfo* a,TypeInfo* b)
       if(a->fieldTypes[i]->length!=b->fieldTypes[i]->length ||
          strcmp(a->fieldTypes[i]->name,b->fieldTypes[i]->name) || strcmp(a->fields[i],b->fields[i]))
       {
-        if(!strncmp(a->fieldTypes[i]->name,"anon_",5) && !strncmp(a->fieldTypes[i]->name,"anon_",5) && a->fieldTypes[i]->type==b->fieldTypes[i]->type && !strcmp(a->fields[i],b->fields[i]) && a->fieldTypes[i]->length==b->fieldTypes[i]->length)
+        if(!strncmp(a->fieldTypes[i]->name,"anon_",5) && !strncmp(b->fieldTypes[i]->name,"anon_",5) && a->fieldTypes[i]->type==b->fieldTypes[i]->type && !strcmp(a->fields[i],b->fields[i]) && a->fieldTypes[i]->length==b->fieldTypes[i]->length)
         {
           logprintf(ELL_WARN,ELS_TYPEDIFF,"Struct or union %s has member %s of type %s/%s. Because this is an anonymous type, we aren't automatically assuming that a small name change means a change of type, but this may not be what you want\n",a->name,a->fields[i],a->fieldTypes[i]->name,b->fieldTypes[i]->name);
         }
@@ -247,11 +247,11 @@ bool compareTypesAndGenTransforms(TypeInfo* a,TypeInfo* b)
   {
     int idxInB=getIndexForField(b,a->fields[i]);
     TypeInfo* fieldTypeOld=a->fieldTypes[i];
-    TypeInfo* fieldTypeNew=b->fieldTypes[idxInB];
-    if(fieldTypeOld->type != fieldTypeNew->type)
+    TypeInfo* fieldTypeNew=FIELD_DELETED==idxInB?NULL:b->fieldTypes[idxInB];
+    if(!fieldTypeNew || fieldTypeOld->type != fieldTypeNew->type)
     {
-      //type changed too drastically even if the name hasn't,
-      //so we can't really patch that
+      //the field is gone, or its type changed too drastically even if
+      //the name hasn't, so we can't really patch that
       //todo: issue a warning?
       transform->fieldOffsets[i]=FIELD_DELETED;
       transform->fieldTransformTypes[i]=EFTT_DELETE;

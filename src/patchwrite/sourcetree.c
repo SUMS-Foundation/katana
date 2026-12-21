@@ -92,6 +92,26 @@ int filterOnlyObjAndDirs(const struct dirent* d)
   return 0;
 }
 
+//add an entry that exists only in the new tree to the list. path is
+//its full path
+static void addNewEntry(struct dirent* entry,char* path,List** head,List** tail)
+{
+  if(DT_DIR==entry->d_type)
+  {
+    *head=concatLists(*head,*tail,
+                      getChangedObjectFilesInSourceTree(NULL,path),
+                      NULL,tail);
+    free(path);
+    return;
+  }
+  List* li=zmalloc(sizeof(List));
+  ObjFileInfo* obj=zmalloc(sizeof(ObjFileInfo));
+  obj->state=EOS_NEW;
+  obj->pathToModified=path;
+  li->value=obj;
+  listAppend(head,tail,li);
+}
+
 //returns list of ObjFileInfo, will not include any with state EOS_UNCHANGED
 List* getChangedObjectFilesInSourceTree(char* origSourceTree,char* modSourceTree)
 {
@@ -196,25 +216,7 @@ List* getChangedObjectFilesInSourceTree(char* origSourceTree,char* modSourceTree
     }
     else if (cmp>0)
     {
-      if(DT_DIR==dirEntriesOrig[i]->d_type)
-      {
-        //recurse on the directories, only
-        //the old version is present though
-        head=concatLists(head,tail,
-                         getChangedObjectFilesInSourceTree(NULL,fullPathMod),
-                         NULL,&tail);
-      }
-      else
-      {
-        
-        //file only exists in new version
-        List* li=zmalloc(sizeof(List));
-        ObjFileInfo* obj=zmalloc(sizeof(ObjFileInfo));
-        obj->state=EOS_NEW;
-        obj->pathToModified=fullPathMod;
-        li->value=obj;
-        listAppend(&head,&tail,li);
-      }
+      addNewEntry(dirEntriesMod[j],fullPathMod,&head,&tail);
       free(fullPathOrig);
       free(dirEntriesMod[j]);
       j++;
@@ -229,14 +231,7 @@ List* getChangedObjectFilesInSourceTree(char* origSourceTree,char* modSourceTree
   }
   for(;j<numEntriesMod;j++)
   {
-    char* fullPathMod=joinPaths(modSourceTree,dirEntriesMod[i]->d_name);
-    //file only exists in new version
-    List* li=zmalloc(sizeof(List));
-    ObjFileInfo* obj=zmalloc(sizeof(ObjFileInfo));
-    obj->state=EOS_NEW;
-    obj->pathToModified=fullPathMod;
-    li->value=obj;
-    listAppend(&head,&tail,li);
+    addNewEntry(dirEntriesMod[j],joinPaths(modSourceTree,dirEntriesMod[j]->d_name),&head,&tail);
   }
   free(dirEntriesOrig);
   if(dirEntriesMod)

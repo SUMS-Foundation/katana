@@ -73,8 +73,8 @@ typedef struct ElfInfo
   Elf_Data* textRelocData;
   int textRelocCount;
   int sectionIndices[ERS_CNT];
-  int dataStart[2];//in memory and on disk
-  int textStart[2];//in memory and on disk
+  int dataStart[ON_DISK+1];//indexed by ELF_STORAGE_TYPE
+  int textStart[ON_DISK+1];//indexed by ELF_STORAGE_TYPE
   int fd;//file descriptor for elf file
   char* fname;//file name associated with descriptor. Not always set
   DwarfInfo* dwarfInfo;

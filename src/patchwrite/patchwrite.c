@@ -717,16 +717,6 @@ void writeTypeAndFuncTransformationInfo(ElfInfo* patchee,ElfInfo* patched)
   }
 }
 
-//takes an elf object that only has a pached version, no patchee version
-//and writes it all out
-void writeAllTypeAndFuncTransformationInfo(ElfInfo* elf)
-{
-  death("writeAllTypeAndFuncTransformationInfo is not implemented yet\n");
-}
-
-
-
-
 //todo: in the future only copy rodata from object files which changed,
 //don't necessarily need *all* the rodata
 void writeROData(ElfInfo* binary)
@@ -804,7 +794,7 @@ ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinName,ch
   //so far there should be only local sections in symtab. Can set sh_info
   //apropriately
   ElfXX_Shdr* shdr=elfxx_getshdr(getSectionByERS(patch,ERS_SYMTAB));
-  shdr->sh_info=getDataByERS(patch,ERS_SYMTAB)->d_off/sizeof(ElfXX_Sym)+1;
+  shdr->sh_info=getDataByERS(patch,ERS_SYMTAB)->d_size/sizeof(ElfXX_Sym);
   
   //now that we've created the necessary things, actually run through
   //the stuff to write in our data
@@ -844,11 +834,7 @@ ElfInfo* createPatch(char* oldSourceTree,char* newSourceTree,char* oldBinName,ch
       }
     break;
     case EOS_NEW:
-      {
-        ElfInfo* elf=getModifiedObject(obj);
-        readDWARFTypes(elf,newSourceTree);
-        writeAllTypeAndFuncTransformationInfo(elf);
-      }
+      death("Cannot patch in the new object file %s: only changes to existing object files are supported\n",obj->pathToModified);
     default:
       death("should only be seeing changed object files\n");
     }

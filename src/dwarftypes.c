@@ -343,7 +343,11 @@ int getRangeFromDie(Dwarf_Debug dbg,Dwarf_Die die,int** lowerBound,int** upperBo
       }
       else
       {
-        (*upperBound)[cnt-1]=0;
+        //clang gives the count instead. Neither means an array of unknown
+        //length, which counts as empty
+        res=dwarf_attr(child,DW_AT_count,&attr,&err);
+        int count=DW_DLV_OK==res?readAttributeAsInt(attr):0;
+        (*upperBound)[cnt-1]=(*lowerBound)[cnt-1]+count-1;
       }
       
     }while(DW_DLV_OK==dwarf_siblingof(dbg,child,&child,&err));
@@ -371,8 +375,10 @@ char* getNameForDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
     {
     case DW_TAG_base_type:
       snprintf(buf,64,"anon_base_%i",(int)offset);
+      break;
     case DW_TAG_member:
       snprintf(buf,64,"anon_member_%i",(int)offset);
+      break;
     case DW_TAG_variable:
       snprintf(buf,64,"anon_var_%i",(int)offset);
       break;
@@ -925,10 +931,10 @@ void* addArrayTypeFromDie(Dwarf_Debug dbg,Dwarf_Die die,CompilationUnit* cu)
   type->pointedType=pointedType;
   type->depth=getRangeFromDie(dbg,die,&type->lowerBounds,&type->upperBounds);
 
-  type->length=0;
+  type->length=type->pointedType->length;
   for(int i=0;i<type->depth;i++)
   {
-    type->length+=type->pointedType->length*(type->upperBounds[i]-type->lowerBounds[i]);
+    type->length*=type->upperBounds[i]-type->lowerBounds[i]+1;
   }
   
   //check for fde info for transformation

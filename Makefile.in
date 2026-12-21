@@ -517,8 +517,8 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 SUBDIRS = src tests doc
 TESTS_ENVIRONMENT = PATH=$(PWD):$(PATH) CC="$(CC)"
-TESTS = tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh tests/shell/shell_test.sh tests/dwarfscript/round_trip_test.py ./run_dwarf_tests.sh  ./patch_unit_tests
-EXTRA_DIST = LICENSE KNOWN_BUGS $(TESTS) validator.py tests/hotpatch/check_plt_copy.py
+TESTS = tests/code/listsort tests/code/lebtest tests/code/configtest tests/code/peektest tests/config/config_files_test.sh tests/shell/shell_test.sh tests/dwarfscript/round_trip_test.py tests/patch/patch_test.py ./run_dwarf_tests.sh  ./patch_unit_tests
+EXTRA_DIST = LICENSE KNOWN_BUGS $(TESTS) validator.py tests/hotpatch/check_plt_copy.py tests/patch/case.h tests/patch/cases
 SIGFILES_GZ = $(DIST_ARCHIVES:.gz=.gz.sig)
 SIGFILES_BZ = $(SIGFILES_GZ:.bz2=.bz2.sig)
 SIGFILES = $(SIGFILES_BZ) 
@@ -868,6 +868,13 @@ tests/shell/shell_test.sh.log: tests/shell/shell_test.sh
 tests/dwarfscript/round_trip_test.py.log: tests/dwarfscript/round_trip_test.py
 	@p='tests/dwarfscript/round_trip_test.py'; \
 	b='tests/dwarfscript/round_trip_test.py'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+tests/patch/patch_test.py.log: tests/patch/patch_test.py
+	@p='tests/patch/patch_test.py'; \
+	b='tests/patch/patch_test.py'; \
 	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
