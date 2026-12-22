@@ -1,5 +1,7 @@
 Known bugs and limitations in Katana
 
+Report other bugs at https://github.com/SUMS-Foundation/katana/issues
+
 * Position-independent executables (PIE) cannot be patched.
   Katana rejects ET_DYN targets (src/patcher/patchapply.c). Build the
   target with -no-pie.

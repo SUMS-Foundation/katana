@@ -9,6 +9,8 @@ Katana works on object files and executables, and does not read source code. Its
 
 The `KatanaPlugin/` directory holds a Ghidra extension that runs Katana from inside Ghidra. See [KatanaPlugin/README.md](KatanaPlugin/README.md).
 
+The repository is [SUMS-Foundation/katana](https://github.com/SUMS-Foundation/katana). Report bugs in its [issue tracker](https://github.com/SUMS-Foundation/katana/issues).
+
 ## Building
 
 Katana needs a C and C++ compiler, flex, bison, libelf, libdwarf, libunwind and libreadline. On Ubuntu 24.04:

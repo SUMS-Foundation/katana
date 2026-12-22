@@ -142,6 +142,11 @@ configuration file stops katana with the file name and line number.
 For a complete guide to configuration options, see the Katana User's
 Guide.
 
+.SH REPORTING BUGS
+The file KNOWN_BUGS in the Katana source tree lists the known bugs and
+limits. Report other bugs at
+https://github.com/SUMS-Foundation/katana/issues.
+
 .SH SEE ALSO
 Read the complete Katana User's Guide, doc/katana.org in the Katana
 source tree, which is also installed in several formats in the katana
