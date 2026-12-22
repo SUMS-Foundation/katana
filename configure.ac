@@ -30,7 +30,7 @@ AC_DEFUN([fndlibPlaceholder],[
 
 
 
-AC_INIT([katana],[0.3.0e],[https://github.com/rrbranco/katana-dev-sandbox/issues])
+AC_INIT([katana],[0.3.0e],[https://github.com/SUMS-Foundation/katana/issues])
 
 
 AC_CANONICAL_TARGET
